@@ -1,0 +1,398 @@
+const STORAGE_KEY = 'tradio-language';
+export const LANGUAGES = { fr: 'Français', en: 'English', es: 'Español' };
+const ORDER = ['fr', 'en', 'es'];
+
+// Each row: [français, English, español]
+const ROWS = [
+    // Navigation and home
+    ['Graphiques', 'Charts', 'Gráficos'],
+    ['Marchés', 'Markets', 'Mercados'],
+    ['Tarifs', 'Pricing', 'Precios'],
+    ['Accueil', 'Home', 'Inicio'],
+    ['Compte démo · 100 000 $ virtuels', 'Demo account · $100,000 virtual', 'Cuenta demo · 100 000 $ virtuales'],
+    ['Entraîne-toi à trader actions, indices, crypto et forex avec un compte démo de 100 000 $, puis compare ton P&L à celui des autres traders.', 'Practice trading stocks, indices, crypto and forex with a $100,000 demo account, then compare your P&L with other traders.', 'Practica el trading de acciones, índices, cripto y forex con una cuenta demo de 100 000 $ y compara tu P&L con el de otros traders.'],
+    ['Ouvrir les graphiques', 'Open the charts', 'Abrir los gráficos'],
+    ['Créer un compte gratuit', 'Create a free account', 'Crear una cuenta gratis'],
+    ['solde de départ', 'starting balance', 'saldo inicial'],
+    ['classes d’actifs', 'asset classes', 'clases de activos'],
+    ['levier maximum', 'max leverage', 'apalancamiento máximo'],
+    ['Classement P&L', 'Leaderboard P&L', 'Clasificación P&L'],
+    ['Semaine', 'Week', 'Semana'],
+    ['Mois', 'Month', 'Mes'],
+    ['Graphiques et indicateurs', 'Charts and indicators', 'Gráficos e indicadores'],
+    ['Volume, volume profile, moyennes mobiles, bandes de Bollinger et Fibonacci, chacun avec ses réglages.', 'Volume, volume profile, moving averages, Bollinger bands and Fibonacci, each with its own settings.', 'Volumen, perfil de volumen, medias móviles, bandas de Bollinger y Fibonacci, cada uno con sus ajustes.'],
+    ['Plusieurs marchés', 'Several markets', 'Varios mercados'],
+    ['Actions et ETF américains, indices, cryptos comme BTC/USD et paires forex comme EUR/USD.', 'US stocks and ETFs, indices, crypto such as BTC/USD and forex pairs such as EUR/USD.', 'Acciones y ETF de EE. UU., índices, criptos como BTC/USD y pares forex como EUR/USD.'],
+    ['Classement', 'Leaderboard', 'Clasificación'],
+    ['Les comptes sont classés par P&L sur la dernière semaine ou le dernier mois.', 'Accounts are ranked by P&L over the last week or month.', 'Las cuentas se clasifican por P&L de la última semana o del último mes.'],
+    ['Le classement est momentanément indisponible.', 'Leaderboard is temporarily unavailable.', 'La clasificación no está disponible por el momento.'],
+    ['S’inscrire', 'Register', 'Registrarse'],
+    ['À propos', 'About us', 'Sobre nosotros'],
+    ['À propos', 'About Us', 'Sobre nosotros'],
+    ['Tradio réunit graphiques, outils de marché et paramètres de compte au même endroit. Notre but est de rendre l’exploration des marchés plus claire et plus accessible, avec les outils utiles toujours à portée de main.', 'Tradio brings charts, market tools and account settings together in one place. Our aim is to make exploring the markets feel clearer and more approachable, with a focused experience that keeps the tools you need close at hand.', 'Tradio reúne gráficos, herramientas de mercado y ajustes de cuenta en un solo lugar. Nuestro objetivo es que explorar los mercados sea más claro y accesible, con las herramientas útiles siempre a mano.'],
+    ['Langue', 'Language', 'Idioma'],
+    ['Choisissez la langue de l’interface.', 'Choose the interface language.', 'Elige el idioma de la interfaz.'],
+
+    // Auth pages
+    ['Bon retour', 'Welcome back', 'Bienvenido de nuevo'],
+    ['Mot de passe oublié ?', 'Forgot password?', '¿Olvidaste tu contraseña?'],
+    ['Se connecter', 'Login', 'Iniciar sesión'],
+    ['Pas encore de compte ?', "Don't have an account?", '¿Aún no tienes cuenta?'],
+    ['Mot de passe', 'Password', 'Contraseña'],
+    ['Adresse e-mail', 'Email address', 'Correo electrónico'],
+    ['Crée ton compte', 'Create your account', 'Crea tu cuenta'],
+    ['Créer le compte', 'Create account', 'Crear cuenta'],
+    ['Déjà un compte ?', 'Already have an account?', '¿Ya tienes cuenta?'],
+    ['Confirmer le mot de passe', 'Confirm password', 'Confirmar contraseña'],
+    ['Mot de passe oublié ?', 'Forgot your password?', '¿Olvidaste tu contraseña?'],
+    ['Saisis ton e-mail pour recevoir un lien de réinitialisation.', 'Enter your email to receive a reset link.', 'Introduce tu correo para recibir un enlace de restablecimiento.'],
+    ['Envoyer le lien', 'Send reset link', 'Enviar enlace'],
+    ['Retour à la connexion', 'Back to login', 'Volver al inicio de sesión'],
+    ['Choisir un nouveau mot de passe', 'Choose a new password', 'Elegir una nueva contraseña'],
+    ['Modifier le mot de passe', 'Change password', 'Cambiar contraseña'],
+    ['Nouveau mot de passe', 'New password', 'Nueva contraseña'],
+    ['Confirmer le nouveau mot de passe', 'Confirm new password', 'Confirmar nueva contraseña'],
+    ['Connexion…', 'Connecting...', 'Conectando…'],
+
+    // Profile
+    ['Retour à l’accueil', 'Back to home', 'Volver al inicio'],
+    ['PARAMÈTRES DU COMPTE', 'ACCOUNT SETTINGS', 'AJUSTES DE LA CUENTA'],
+    ['Mon profil', 'My profile', 'Mi perfil'],
+    ['Gérez vos informations et les paramètres de votre compte.', 'Manage your details and account settings.', 'Gestiona tus datos y los ajustes de tu cuenta.'],
+    ['Photo de profil', 'Profile picture', 'Foto de perfil'],
+    ['Choisissez une image pour personnaliser votre profil.', 'Choose an image to personalise your profile.', 'Elige una imagen para personalizar tu perfil.'],
+    ['Choisir une photo', 'Choose a photo', 'Elegir una foto'],
+    ['Supprimer la photo', 'Remove photo', 'Eliminar la foto'],
+    ['PNG, JPEG ou WebP · 5 Mo maximum', 'PNG, JPEG or WebP · 5 MB maximum', 'PNG, JPEG o WebP · 5 MB como máximo'],
+    ['Nom d’utilisateur', 'Username', 'Nombre de usuario'],
+    ['3 à 24 lettres, chiffres ou tirets bas. Le nom doit être unique.', '3 to 24 letters, digits or underscores. The name must be unique.', 'De 3 a 24 letras, cifras o guiones bajos. El nombre debe ser único.'],
+    ['Enregistrer les modifications', 'Save changes', 'Guardar cambios'],
+    ['Cette adresse est utilisée pour vous connecter et sécuriser votre compte.', 'This address is used to sign in and secure your account.', 'Esta dirección se usa para iniciar sesión y proteger tu cuenta.'],
+    ['E-mail du compte', 'Account email', 'Correo de la cuenta'],
+    ['Nous vous enverrons un lien de vérification à l’adresse e-mail de votre compte pour choisir un nouveau mot de passe.', 'We will send a verification link to your account email so you can choose a new password.', 'Te enviaremos un enlace de verificación al correo de tu cuenta para elegir una nueva contraseña.'],
+    ['Réinitialiser le mot de passe', 'Reset password', 'Restablecer contraseña'],
+    ['Apparence', 'Appearance', 'Apariencia'],
+    ['Choisissez le thème à utiliser sur Tradio.', 'Choose the theme to use on Tradio.', 'Elige el tema que quieres usar en Tradio.'],
+    ['Mode sombre', 'Dark mode', 'Modo oscuro'],
+    ['Mode clair', 'Light mode', 'Modo claro'],
+    ['Session', 'Session', 'Sesión'],
+    ['Déconnectez-vous ici ou changez de compte sur cet appareil.', 'Sign out here or switch account on this device.', 'Cierra sesión aquí o cambia de cuenta en este dispositivo.'],
+    ['Se déconnecter', 'Sign out', 'Cerrar sesión'],
+    ['Se connecter avec un autre compte', 'Sign in with another account', 'Iniciar sesión con otra cuenta'],
+    ['Supprimer le compte', 'Delete account', 'Eliminar la cuenta'],
+    ['Cette action est définitive. Votre compte et votre profil seront supprimés.', 'This action is permanent. Your account and profile will be deleted.', 'Esta acción es definitiva. Se eliminarán tu cuenta y tu perfil.'],
+    ['Supprimer définitivement mon compte', 'Permanently delete my account', 'Eliminar mi cuenta definitivamente'],
+
+    // Chart page: actions and toolbar
+    ['Acheter / Long', 'Buy / Long', 'Comprar / Long'],
+    ['Vendre / Short', 'Sell / Short', 'Vender / Short'],
+    ['Historique', 'History', 'Historial'],
+    ['Glisse l’entrée vers le haut (TP) ou le bas (SL) · double-clic sur un dessin pour le paramétrer · compte démo 100 000 $', 'Drag the entry up (TP) or down (SL) · double-click a drawing to configure it · $100,000 demo account', 'Arrastra la entrada hacia arriba (TP) o abajo (SL) · doble clic en un dibujo para configurarlo · cuenta demo de 100 000 $'],
+    ['Dessin sélectionné', 'Selected drawing', 'Dibujo seleccionado'],
+    ['Paramètres', 'Settings', 'Ajustes'],
+    ['Supprimer', 'Delete', 'Eliminar'],
+    ['○ Hors ligne', '○ Offline', '○ Sin conexión'],
+    ['● Temps réel', '● Live', '● Tiempo real'],
+    ['● Actualisé chaque minute', '● Refreshed every minute', '● Actualizado cada minuto'],
+    ['Indicateurs', 'Indicators', 'Indicadores'],
+    ['⚙ Apparence', '⚙ Appearance', '⚙ Apariencia'],
+    ['▶ Lecture', '▶ Play', '▶ Reproducir'],
+    ['⏸ Pause', '⏸ Pause', '⏸ Pausa'],
+    ['⏭ +1 bougie', '⏭ +1 candle', '⏭ +1 vela'],
+    ['Vitesse', 'Speed', 'Velocidad'],
+    ['Quitter le replay', 'Exit replay', 'Salir del replay'],
+    ['Clique sur une bougie pour choisir le point de départ.', 'Click a candle to choose the starting point.', 'Haz clic en una vela para elegir el punto de inicio.'],
+    ['Un graphique', 'One chart', 'Un gráfico'],
+    ['Deux graphiques côte à côte', 'Two charts side by side', 'Dos gráficos en paralelo'],
+    ['Trois graphiques', 'Three charts', 'Tres gráficos'],
+    ['Quatre graphiques', 'Four charts', 'Cuatro gráficos'],
+    ['Rechercher un symbole', 'Search for a symbol', 'Buscar un símbolo'],
+    ['Recherche de symbole', 'Symbol search', 'Búsqueda de símbolo'],
+    ['Symbole ou nom (ex. AAPL, Bitcoin, EUR/USD)', 'Symbol or name (e.g. AAPL, Bitcoin, EUR/USD)', 'Símbolo o nombre (p. ej. AAPL, Bitcoin, EUR/USD)'],
+    ['Entrée pour charger le symbole saisi · Échap pour fermer', 'Enter to load the typed symbol · Esc to close', 'Intro para cargar el símbolo · Esc para cerrar'],
+    ['Utiliser ce symbole', 'Use this symbol', 'Usar este símbolo'],
+    ['Tout', 'All', 'Todo'],
+    ['Actions', 'Stocks', 'Acciones'],
+    ['Indices', 'Indices', 'Índices'],
+    ['Matières premières', 'Commodities', 'Materias primas'],
+    ['Récents', 'Recent', 'Recientes'],
+    ['Populaires', 'Popular', 'Populares'],
+    ['Aucun résultat', 'No results', 'Sin resultados'],
+    ['Unité de temps', 'Timeframe', 'Temporalidad'],
+    ['Curseur : sélectionner, déplacer, glisser TP / SL', 'Cursor: select, move, drag TP / SL', 'Cursor: seleccionar, mover, arrastrar TP / SL'],
+    ['Ligne horizontale', 'Horizontal line', 'Línea horizontal'],
+    ['Ligne horizontale (double-clic : réglages)', 'Horizontal line (double-click: settings)', 'Línea horizontal (doble clic: ajustes)'],
+    ['Ligne de tendance', 'Trend line', 'Línea de tendencia'],
+    ['Ligne de tendance (double-clic : réglages)', 'Trend line (double-click: settings)', 'Línea de tendencia (doble clic: ajustes)'],
+    ['Rectangle (double-clic : réglages)', 'Rectangle (double-click: settings)', 'Rectángulo (doble clic: ajustes)'],
+    ['Retracement de Fibonacci', 'Fibonacci retracement', 'Retroceso de Fibonacci'],
+    ['Retracement de Fibonacci (double-clic : réglages)', 'Fibonacci retracement (double-click: settings)', 'Retroceso de Fibonacci (doble clic: ajustes)'],
+    ['Volume profile à plage fixe : glisser pour délimiter', 'Fixed-range volume profile: drag to set the range', 'Perfil de volumen de rango fijo: arrastra para delimitar'],
+    ['Volume profile à plage fixe : glisser pour délimiter (double-clic : réglages)', 'Fixed-range volume profile: drag to set the range (double-click: settings)', 'Perfil de volumen de rango fijo: arrastra para delimitar (doble clic: ajustes)'],
+    ['Volume profile à plage fixe', 'Fixed-range volume profile', 'Perfil de volumen de rango fijo'],
+    ['Rayon', 'Ray', 'Rayo'],
+    ['Rayon (double-clic : réglages)', 'Ray (double-click: settings)', 'Rayo (doble clic: ajustes)'],
+    ['Ligne verticale', 'Vertical line', 'Línea vertical'],
+    ['Ligne verticale (double-clic : réglages)', 'Vertical line (double-click: settings)', 'Línea vertical (doble clic: ajustes)'],
+    ['Flèche', 'Arrow', 'Flecha'],
+    ['Flèche (double-clic : réglages)', 'Arrow (double-click: settings)', 'Flecha (doble clic: ajustes)'],
+    ['Texte', 'Text', 'Texto'],
+    ['Texte (double-clic : réglages)', 'Text (double-click: settings)', 'Texto (doble clic: ajustes)'],
+    ['Règle : écart de prix et durée', 'Ruler: price change and duration', 'Regla: variación de precio y duración'],
+    ['Règle : écart de prix et durée (double-clic : réglages)', 'Ruler: price change and duration (double-click: settings)', 'Regla: variación de precio y duración (doble clic: ajustes)'],
+    ['Règle (prix et durée)', 'Ruler (price and duration)', 'Regla (precio y duración)'],
+    ['Position longue', 'Long position', 'Posición larga'],
+    ['Position courte', 'Short position', 'Posición corta'],
+    ['Position longue : cible, stop et ratio risque / rendement', 'Long position: target, stop and risk / reward ratio', 'Posición larga: objetivo, stop y ratio riesgo / beneficio'],
+    ['Position longue : cible, stop et ratio risque / rendement (double-clic : réglages)', 'Long position: target, stop and risk / reward ratio (double-click: settings)', 'Posición larga: objetivo, stop y ratio riesgo / beneficio (doble clic: ajustes)'],
+    ['Position courte : cible, stop et ratio risque / rendement', 'Short position: target, stop and risk / reward ratio', 'Posición corta: objetivo, stop y ratio riesgo / beneficio'],
+    ['Position courte : cible, stop et ratio risque / rendement (double-clic : réglages)', 'Short position: target, stop and risk / reward ratio (double-click: settings)', 'Posición corta: objetivo, stop y ratio riesgo / beneficio (doble clic: ajustes)'],
+    ['Afficher / masquer les dessins', 'Show / hide drawings', 'Mostrar / ocultar dibujos'],
+    ['Masquer les dessins', 'Hide drawings', 'Ocultar dibujos'],
+    ['Afficher les dessins', 'Show drawings', 'Mostrar dibujos'],
+    ['Effacer tous les dessins du ticker', 'Clear all drawings for this symbol', 'Borrar todos los dibujos del símbolo'],
+    ['Mode replay : rejouer l’historique bougie par bougie', 'Replay mode: replay history candle by candle', 'Modo replay: reproducir el historial vela a vela'],
+    ['Apparence du graphique', 'Chart appearance', 'Apariencia del gráfico'],
+    ['Avancer d’une bougie', 'Step one candle forward', 'Avanzar una vela'],
+    ['Préparer l’ordre', 'Prepare the order', 'Preparar la orden'],
+    ['Définir par défaut', 'Set as default', 'Establecer por defecto'],
+    ['Valeurs par défaut', 'Default values', 'Valores por defecto'],
+
+    // Indicators and settings labels
+    ['Moyenne mobile simple', 'Simple moving average', 'Media móvil simple'],
+    ['Moyenne mobile exponentielle', 'Exponential moving average', 'Media móvil exponencial'],
+    ['Bandes de Bollinger', 'Bollinger bands', 'Bandas de Bollinger'],
+    ['Stochastique', 'Stochastic', 'Estocástico'],
+    ['Couleur', 'Colour', 'Color'],
+    ['Épaisseur', 'Width', 'Grosor'],
+    ['Période', 'Period', 'Periodo'],
+    ['Source', 'Source', 'Fuente'],
+    ['Style de ligne', 'Line style', 'Estilo de línea'],
+    ['Fond', 'Background', 'Fondo'],
+    ['Bougie haussière', 'Bullish candle', 'Vela alcista'],
+    ['Bougie baissière', 'Bearish candle', 'Vela bajista'],
+    ['Mèches colorées', 'Coloured wicks', 'Mechas de color'],
+    ['Grille', 'Grid', 'Cuadrícula'],
+    ['Ligne du dernier cours', 'Last price line', 'Línea del último precio'],
+    ['Opacité', 'Opacity', 'Opacidad'],
+    ['Afficher le prix', 'Show price', 'Mostrar precio'],
+    ['Afficher les prix', 'Show prices', 'Mostrar precios'],
+    ['Taille du compte (USD)', 'Account size (USD)', 'Tamaño de la cuenta (USD)'],
+    ['Risque par trade (%)', 'Risk per trade (%)', 'Riesgo por operación (%)'],
+    ['Zone de gain', 'Profit zone', 'Zona de ganancia'],
+    ['Zone de perte', 'Loss zone', 'Zona de pérdida'],
+
+    // Order ticket
+    ['Ordre simulé', 'Simulated order', 'Orden simulada'],
+    ['Connecte-toi', 'Sign in', 'Inicia sesión'],
+    ['pour ouvrir et retrouver tes positions.', 'to open and keep track of your positions.', 'para abrir y recuperar tus posiciones.'],
+    ['Créer un compte', 'Creating an account', 'Crear una cuenta'],
+    ['te donne 100 000 $ virtuels.', 'gives you $100,000 in virtual funds.', 'te da 100 000 $ virtuales.'],
+    ['Long · achat', 'Long · buy', 'Long · compra'],
+    ['Short · vente à découvert', 'Short · short sale', 'Short · venta en corto'],
+    ['Valeur du portefeuille', 'Portfolio value', 'Valor de la cartera'],
+    ['Liquidités disponibles', 'Available cash', 'Efectivo disponible'],
+    ['P&L total', 'Total P&L', 'P&L total'],
+    ['Actualisation horaire', 'Hourly refresh', 'Actualización cada hora'],
+    ['Les cours et les ordres sont vérifiés chaque minute.', 'Prices and orders are checked every minute.', 'Los precios y las órdenes se comprueban cada minuto.'],
+    ['Long (achat)', 'Long (buy)', 'Long (compra)'],
+    ['Short (vente)', 'Short (sell)', 'Short (venta)'],
+    ['Au marché', 'Market', 'A mercado'],
+    ['Limite', 'Limit', 'Límite'],
+    ['Symbole (action, ETF, indice, crypto, forex)', 'Symbol (stock, ETF, index, crypto, forex)', 'Símbolo (acción, ETF, índice, cripto, forex)'],
+    ['Quantité (décimales acceptées)', 'Quantity (decimals allowed)', 'Cantidad (se aceptan decimales)'],
+    ['Levier', 'Leverage', 'Apalancamiento'],
+    ['Prix d’entrée estimé (dernier cours, USD)', 'Estimated entry price (last price, USD)', 'Precio de entrada estimado (último precio, USD)'],
+    ['Prix d’entrée estimé · USD', 'Estimated entry price · USD', 'Precio de entrada estimado · USD'],
+    ['Buy limit · prix maximum d’achat (USD)', 'Buy limit · maximum buy price (USD)', 'Buy limit · precio máximo de compra (USD)'],
+    ['Sell limit · prix minimum de vente (USD)', 'Sell limit · minimum sell price (USD)', 'Sell limit · precio mínimo de venta (USD)'],
+    ['Exposition', 'Exposure', 'Exposición'],
+    ['Marge investie', 'Margin invested', 'Margen invertido'],
+    ['Gain au TP', 'Profit at TP', 'Ganancia en TP'],
+    ['Perte au SL', 'Loss at SL', 'Pérdida en SL'],
+    ['Ratio risque / rendement', 'Risk / reward ratio', 'Ratio riesgo / beneficio'],
+    ['TP du mauvais côté', 'TP on the wrong side', 'TP en el lado equivocado'],
+    ['SL du mauvais côté', 'SL on the wrong side', 'SL en el lado equivocado'],
+    ['Acheter au marché', 'Buy at market', 'Comprar a mercado'],
+    ['Acheter au marché (long)', 'Buy at market (long)', 'Comprar a mercado (long)'],
+    ['Vendre au marché (short)', 'Sell at market (short)', 'Vender a mercado (short)'],
+    ['Placer le buy limit', 'Place buy limit', 'Colocar buy limit'],
+    ['Placer le sell limit', 'Place sell limit', 'Colocar sell limit'],
+    ['Long : tu gagnes si le cours monte. TP au-dessus de l’entrée, SL en dessous.', 'Long: you profit if the price rises. TP above the entry, SL below.', 'Long: ganas si el precio sube. TP por encima de la entrada, SL por debajo.'],
+    ['Short : tu gagnes si le cours baisse. TP en dessous de l’entrée, SL au-dessus.', 'Short: you profit if the price falls. TP below the entry, SL above.', 'Short: ganas si el precio baja. TP por debajo de la entrada, SL por encima.'],
+    ['Buy limit : l’ordre s’exécute quand le cours descend à ta limite ou en dessous. La marge est réservée en attendant.', 'Buy limit: the order fills when the price drops to your limit or below. The margin is reserved meanwhile.', 'Buy limit: la orden se ejecuta cuando el precio baja a tu límite o menos. El margen queda reservado mientras tanto.'],
+    ['Sell limit : l’ordre ouvre un short quand le cours monte à ta limite ou au-dessus. La marge est réservée en attendant.', 'Sell limit: the order opens a short when the price rises to your limit or above. The margin is reserved meanwhile.', 'Sell limit: la orden abre un short cuando el precio sube a tu límite o más. El margen queda reservado mientras tanto.'],
+    ['Ordres limite en attente', 'Pending limit orders', 'Órdenes límite pendientes'],
+    ['Positions ouvertes', 'Open positions', 'Posiciones abiertas'],
+    ['Aucune position ouverte.', 'No open positions.', 'Ninguna posición abierta.'],
+    ['Derniers mouvements', 'Latest activity', 'Últimos movimientos'],
+    ['Ton historique apparaîtra ici.', 'Your history will appear here.', 'Tu historial aparecerá aquí.'],
+    ['Enregistrer TP / SL', 'Save TP / SL', 'Guardar TP / SL'],
+    ['Enregistrer la sortie limite', 'Save limit exit', 'Guardar salida límite'],
+    ['Laisser vide annule la sortie limite en attente.', 'Leave empty to cancel the pending limit exit.', 'Déjalo vacío para cancelar la salida límite pendiente.'],
+    ['Fermer au marché', 'Close at market', 'Cerrar a mercado'],
+    ['Annuler l’ordre', 'Cancel order', 'Cancelar orden'],
+    ['Vendre à ce prix ou plus · USD', 'Sell at this price or higher · USD', 'Vender a este precio o más · USD'],
+    ['Racheter à ce prix ou moins · USD', 'Buy back at this price or lower · USD', 'Recomprar a este precio o menos · USD'],
+    ['Facultatif', 'Optional', 'Opcional'],
+    ['Prix en USD', 'Price in USD', 'Precio en USD'],
+    ['Fermer', 'Close', 'Cerrar'],
+    ['Fermer le panneau', 'Close panel', 'Cerrar panel'],
+    ['Vérification du cours et enregistrement…', 'Checking the price and saving…', 'Comprobando el precio y guardando…'],
+    ['Niveaux TP / SL enregistrés.', 'TP / SL levels saved.', 'Niveles TP / SL guardados.'],
+    ['Ouverture long', 'Long opened', 'Apertura long'],
+    ['Clôture long', 'Long closed', 'Cierre long'],
+    ['Ouverture short', 'Short opened', 'Apertura short'],
+    ['Clôture short', 'Short closed', 'Cierre short'],
+    ['Liquidation', 'Liquidation', 'Liquidación'],
+
+    // History
+    ['Historique des trades', 'Trade history', 'Historial de operaciones'],
+    ['Courbe du capital', 'Equity curve', 'Curva de capital'],
+    ['P&L par trade', 'P&L per trade', 'P&L por operación'],
+    ['Trades clôturés', 'Closed trades', 'Operaciones cerradas'],
+    ['Taux de réussite', 'Win rate', 'Tasa de acierto'],
+    ['P&L réalisé', 'Realised P&L', 'P&L realizado'],
+    ['Meilleur trade', 'Best trade', 'Mejor operación'],
+    ['Pire trade', 'Worst trade', 'Peor operación'],
+    ['Aucun trade clôturé pour le moment.', 'No closed trades yet.', 'Aún no hay operaciones cerradas.'],
+    ['Connecte-toi pour voir l’historique de tes trades.', 'Sign in to see your trade history.', 'Inicia sesión para ver tu historial de operaciones.'],
+    ['Symbole', 'Symbol', 'Símbolo'],
+    ['Sens', 'Side', 'Sentido'],
+    ['Quantité', 'Quantity', 'Cantidad'],
+    ['Entrée', 'Entry', 'Entrada'],
+    ['Sortie', 'Exit', 'Salida'],
+    ['Investi (marge)', 'Invested (margin)', 'Invertido (margen)'],
+    ['Rendement', 'Return', 'Rendimiento'],
+    ['Ouverture', 'Open time', 'Apertura'],
+    ['Clôture', 'Close time', 'Cierre'],
+    ['Durée', 'Duration', 'Duración'],
+    ['Issue', 'Outcome', 'Resultado'],
+    ['Clôturé', 'Closed', 'Cerrado'],
+    ['Liquidé', 'Liquidated', 'Liquidado']
+];
+
+// Patterns for texts that contain values: [regex per language source, builder per language]
+const PATTERNS = [
+    {
+        match: [/^Repli maximal : (.+)$/, /^Max drawdown: (.+)$/, /^Caída máxima: (.+)$/],
+        build: [(v) => `Repli maximal : ${v}`, (v) => `Max drawdown: ${v}`, (v) => `Caída máxima: ${v}`]
+    },
+    {
+        match: [/^Chargement de (.+)…$/, /^Loading (.+)…$/, /^Cargando (.+)…$/],
+        build: [(v) => `Chargement de ${v}…`, (v) => `Loading ${v}…`, (v) => `Cargando ${v}…`]
+    },
+    {
+        match: [/^Impossible de charger les cotations de (.+)\.$/, /^Unable to load quotes for (.+)\.$/, /^No se pueden cargar las cotizaciones de (.+)\.$/],
+        build: [(v) => `Impossible de charger les cotations de ${v}.`, (v) => `Unable to load quotes for ${v}.`, (v) => `No se pueden cargar las cotizaciones de ${v}.`]
+    },
+    {
+        match: [/^(.+) UTC · (\d+) bougie\(s\) restante\(s\)$/, /^(.+) UTC · (\d+) candle\(s\) left$/, /^(.+) UTC · (\d+) vela\(s\) restante\(s\)$/],
+        build: [(d, n) => `${d} UTC · ${n} bougie(s) restante(s)`, (d, n) => `${d} UTC · ${n} candle(s) left`, (d, n) => `${d} UTC · ${n} vela(s) restante(s)`]
+    }
+];
+
+const lookup = new Map();
+ROWS.forEach((row) => row.forEach((text) => {
+    if (!lookup.has(text)) lookup.set(text, row);
+}));
+
+const readLanguage = () => {
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (LANGUAGES[saved]) return saved;
+    } catch {}
+    return null;
+};
+let language = readLanguage();
+
+export const getLanguage = () => language ?? 'fr';
+
+const translate = (text) => {
+    const index = ORDER.indexOf(language);
+    const core = text.trim();
+    if (!core) return text;
+    const normalised = core.replace(/\s+/g, ' ');
+    let result = lookup.get(normalised)?.[index] ?? lookup.get(normalised.replace(/'/g, '’'))?.[index];
+    if (result == null) {
+        for (const pattern of PATTERNS) {
+            for (const expression of pattern.match) {
+                const found = expression.exec(normalised);
+                if (found) {
+                    result = pattern.build[index](...found.slice(1));
+                    break;
+                }
+            }
+            if (result != null) break;
+        }
+    }
+    if (result == null || result === core) return text;
+    return text.replace(core, () => result);
+};
+
+const ATTRIBUTES = ['title', 'placeholder', 'aria-label', 'alt'];
+const SKIP = new Set(['SCRIPT', 'STYLE', 'CANVAS', 'SVG', 'TEXTAREA']);
+
+const translateNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+        const next = translate(node.nodeValue);
+        if (next !== node.nodeValue) node.nodeValue = next;
+        return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE || SKIP.has(node.tagName.toUpperCase()) || node.closest?.('[data-no-translate]')) return;
+    for (const attribute of ATTRIBUTES) {
+        const value = node.getAttribute(attribute);
+        if (value) {
+            const next = translate(value);
+            if (next !== value) node.setAttribute(attribute, next);
+        }
+    }
+    node.childNodes.forEach(translateNode);
+};
+
+const syncSelects = () => {
+    document.querySelectorAll('[data-language-select]').forEach((select) => {
+        if (select.options.length === 0) {
+            for (const [code, label] of Object.entries(LANGUAGES)) select.append(new Option(label, code));
+            select.addEventListener('change', () => setLanguage(select.value));
+        }
+        select.value = language ?? '';
+        if (!language) select.selectedIndex = -1;
+    });
+};
+
+export const setLanguage = (next) => {
+    if (!LANGUAGES[next]) throw new TypeError('Unknown language');
+    language = next;
+    try {
+        localStorage.setItem(STORAGE_KEY, next);
+    } catch {}
+    document.documentElement.lang = next;
+    translateNode(document.body);
+    document.title = translate(document.title);
+    syncSelects();
+};
+
+const start = () => {
+    syncSelects();
+    if (language) {
+        document.documentElement.lang = language;
+        translateNode(document.body);
+        document.title = translate(document.title);
+    }
+    new MutationObserver((mutations) => {
+        if (!language) return;
+        for (const mutation of mutations) {
+            if (mutation.type === 'characterData') translateNode(mutation.target);
+            else if (mutation.type === 'attributes') translateNode(mutation.target);
+            else mutation.addedNodes.forEach(translateNode);
+        }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES });
+};
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();
+
+window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY && LANGUAGES[event.newValue]) setLanguage(event.newValue);
+});

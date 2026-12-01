@@ -880,3 +880,7 @@
   .features { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .home__orb, .hero__pulse { animation: none; } .home__trend { animation: none; stroke-dashoffset: 0; } }
+
+.language-select { padding: 6px 10px; border: 1px solid #36303d; border-radius: 8px; background: #1f1a27; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.language-select:hover, .language-select:focus-visible { border-color: #8b5cf6; outline: none; }
+:root[data-theme="light"] .language-select { background: #fff; border-color: #ded7e6; }

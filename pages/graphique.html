@@ -18,6 +18,7 @@
         <a class="topbar__link topbar__link--active" href="./graphique.html" aria-current="page">Marchés</a>
         <a class="topbar__link" href="../index.html">Accueil</a>
       </nav>
+      <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
       <span class="topbar__label">Graphiques</span>
     </header>
 
@@ -223,6 +224,16 @@
         </header>
       <dl id="trade-history-stats" class="trade-history__stats"></dl>
       <p id="trade-history-empty" class="trade-history__empty" hidden></p>
+      <div id="trade-history-charts" class="trade-history__charts" hidden>
+        <figure class="trade-history__chart">
+          <figcaption>Courbe du capital <span id="trade-history-drawdown"></span></figcaption>
+          <div id="trade-history-equity" class="trade-history__canvas"></div>
+        </figure>
+        <figure class="trade-history__chart">
+          <figcaption>P&amp;L par trade</figcaption>
+          <div id="trade-history-pnl" class="trade-history__canvas"></div>
+        </figure>
+      </div>
       <div class="trade-history__scroll">
         <table class="trade-history__table">
           <thead>

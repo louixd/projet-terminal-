@@ -1,5 +1,6 @@
 import { supabase } from './supabase.js';
 import { createMarketChart } from './market-chart.js';
+import { renderHistoryCharts } from './history-charts.js';
 
 const authNotice = document.getElementById('paper-auth-notice');
 const content = document.getElementById('paper-content');
@@ -417,7 +418,9 @@ function renderPortfolio(portfolio) {
     extraCharts.forEach((item) => item.chart.setPositions(lastPositions));
     renderPendingOrders(portfolio.pending_orders ?? []);
     renderTrades(portfolio.trades ?? []);
-    renderHistory(portfolio.history ?? [], portfolio.stats ?? {});
+    historyData = { history: portfolio.history ?? [], stats: portfolio.stats ?? {}, initialBalance };
+    renderHistory(historyData.history, historyData.stats);
+    renderHistoryGraphs();
 }
 
 const formatDateTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
@@ -426,6 +429,22 @@ function formatDuration(from, to) {
     if (minutes < 60) return `${minutes} min`;
     if (minutes < 1440) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
     return `${Math.floor(minutes / 1440)} j ${Math.floor((minutes % 1440) / 60)} h`;
+}
+
+let historyData = { history: [], stats: {}, initialBalance: 100000 };
+function renderHistoryGraphs() {
+    const charts = document.getElementById('trade-history-charts');
+    const hasTrades = historyData.history.length > 0;
+    charts.hidden = !hasTrades;
+    if (!historyDialog.open) return;
+    const curve = renderHistoryCharts({
+        equityHost: document.getElementById('trade-history-equity'),
+        pnlHost: document.getElementById('trade-history-pnl'),
+        history: historyData.history,
+        initialBalance: historyData.initialBalance,
+        totalRealized: historyData.stats.total_realized
+    });
+    document.getElementById('trade-history-drawdown').textContent = hasTrades ? `Repli maximal : ${curve.drawdown.toFixed(2)} %` : '';
 }
 
 function renderHistory(history, stats) {
@@ -482,6 +501,7 @@ document.getElementById('open-history').addEventListener('click', () => {
         historyEmpty.textContent = 'Connecte-toi pour voir l’historique de tes trades.';
     }
     historyDialog.showModal();
+    renderHistoryGraphs();
 });
 document.getElementById('close-history').addEventListener('click', () => historyDialog.close());
 historyDialog.addEventListener('click', (event) => {

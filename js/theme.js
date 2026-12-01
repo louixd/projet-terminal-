@@ -1,3 +1,4 @@
+import './i18n.js';
 const themeStorageKey = 'tradio-theme';
 const legacyThemeStorageKey = 'tradio-profile-theme';
 const root = document.documentElement;
