@@ -1,6 +1,7 @@
 import { createChart, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries } from 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs';
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
+import { scheduleWorkspacePush } from './workspace-sync.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
 const DRAWINGS_KEY = 'tradio-chart-drawings';
@@ -18,6 +19,7 @@ const readDrawings = () => {
 const writeDrawings = (drawings) => {
     try {
         localStorage.setItem(DRAWINGS_KEY, JSON.stringify(drawings));
+        scheduleWorkspacePush();
     } catch {
         // Stockage indisponible : les dessins restent en mémoire.
     }
@@ -189,7 +191,7 @@ const RISK_TOOLS = new Set(['longpos', 'shortpos']);
 const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
 const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
 
-export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onDraftChange, onRiskTool }) => {
+export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onDraftChange, onRiskTool, onReplayStart, onReplayStep, onReplayEnd }) => {
     const settings = loadSettings();
     const drawingsBySymbol = readDrawings();
 
@@ -520,6 +522,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         candleSeries.update({ time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
         renderIndicators();
         updateReplayUi();
+        onReplayStep?.(candle);
     };
     const playReplay = () => {
         if (!replay) return;
@@ -539,6 +542,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         showCandles(allCandles.slice(0, replay.index + 1));
         setLiveBadge('replay');
         updateReplayUi();
+        onReplayStart?.(candles.at(-1));
     };
     const exitReplay = () => {
         const wasActive = Boolean(replay);
@@ -550,6 +554,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (wasActive) {
             showCandles(allCandles);
             setLiveBadge(liveSocket ? 'live' : liveTimer ? 'polling' : 'off');
+            onReplayEnd?.();
         }
     };
     const toggleReplay = () => {
@@ -1352,6 +1357,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     return {
         get symbol() {
             return symbol;
+        },
+        get replayPrice() {
+            return replay ? candles.at(-1)?.close ?? null : null;
         },
         get lastPrice() {
             return allCandles.at(-1)?.close ?? null;

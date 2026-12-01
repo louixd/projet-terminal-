@@ -356,8 +356,8 @@ const syncSelects = () => {
             for (const [code, label] of Object.entries(LANGUAGES)) select.append(new Option(label, code));
             select.addEventListener('change', () => setLanguage(select.value));
         }
-        select.value = language ?? '';
-        if (!language) select.selectedIndex = -1;
+        const pageLanguage = document.documentElement.lang?.slice(0, 2);
+        select.value = language ?? (LANGUAGES[pageLanguage] ? pageLanguage : 'fr');
     });
 };
 

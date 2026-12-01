@@ -1,3 +1,5 @@
+import { scheduleWorkspacePush } from './workspace-sync.js';
+
 const STORAGE_KEY = 'tradio-chart-settings-v2';
 
 const LINE_STYLES = [
@@ -263,6 +265,7 @@ export const loadSettings = () => {
 export const saveSettings = (settings) => {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+        scheduleWorkspacePush();
     } catch {
         // Stockage indisponible : les réglages restent valables pour la session.
     }

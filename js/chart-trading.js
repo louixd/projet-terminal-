@@ -1,6 +1,8 @@
 import { supabase } from './supabase.js';
 import { createMarketChart } from './market-chart.js';
 import { renderHistoryCharts } from './history-charts.js';
+import { pullWorkspace, scheduleWorkspacePush } from './workspace-sync.js';
+import { createReplayAccount, FEE_RATE } from './replay-trading.js';
 
 const authNotice = document.getElementById('paper-auth-notice');
 const content = document.getElementById('paper-content');
@@ -65,6 +67,9 @@ const syncDraft = () => {
     });
 };
 
+await pullWorkspace();
+let replayAccount = null;
+
 const primaryChartElement = document.getElementById('market-chart');
 const chartTemplate = primaryChartElement.innerHTML;
 const chartPanel = primaryChartElement.parentElement;
@@ -72,7 +77,7 @@ const LAYOUT_KEY = 'tradio-chart-layout';
 const EXTRA_SYMBOLS = ['BTC/USD', 'EUR/USD', 'SPY'];
 const extraCharts = [];
 const bracketsHandler = (position, levels) => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated && !replayAccount) return;
     submitTrade({
         action: 'set_brackets',
         position_id: position.id,
@@ -93,8 +98,16 @@ const marketChart = createMarketChart({
         updateEstimatedTotal();
     },
     onBracketsChange: bracketsHandler,
-    onRiskTool: (plan) => useRiskPlan(plan)
+    onRiskTool: (plan) => useRiskPlan(plan),
+    onReplayStart: (candle) => startReplaySession(candle),
+    onReplayStep: (candle) => {
+        if (!replayAccount) return;
+        replayAccount.onCandle(marketChart.symbol, candle);
+        renderPortfolio(replayAccount.snapshot());
+    },
+    onReplayEnd: () => endReplaySession()
 });
+const currentPrice = () => (replayAccount ? marketChart.replayPrice : marketChart.lastPrice);
 
 let lastPositions = [];
 const applyLayout = (count) => {
@@ -115,6 +128,7 @@ const applyLayout = (count) => {
     document.querySelectorAll('[data-layout]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.layout) === layout)));
     try {
         localStorage.setItem(LAYOUT_KEY, String(layout));
+        scheduleWorkspacePush();
     } catch {}
 };
 document.querySelectorAll('[data-layout]').forEach((button) => button.addEventListener('click', () => applyLayout(Number(button.dataset.layout))));
@@ -136,8 +150,8 @@ function setOrderMode(side, type) {
     const isLimit = type === 'limit';
     limitPriceInput.readOnly = !isLimit;
     limitPriceInput.required = isLimit;
-    if (!isLimit && marketChart.lastPrice && marketChart.symbol === symbolInput.value.trim().toUpperCase()) {
-        limitPriceInput.value = marketChart.lastPrice.toFixed(2);
+    if (!isLimit && currentPrice() && marketChart.symbol === symbolInput.value.trim().toUpperCase()) {
+        limitPriceInput.value = currentPrice().toFixed(2);
     }
     panelTitle.textContent = side === 'long' ? 'Long · achat' : 'Short · vente à découvert';
     limitCaption.textContent = isLimit
@@ -206,6 +220,7 @@ function updateEstimatedTotal() {
     const risk = valid && stopLoss > 0 ? direction * (entry - stopLoss) * quantity : null;
     estimatedTotal.textContent = valid ? formatCurrency.format(entry * quantity) : '—';
     estimatedMargin.textContent = valid ? formatCurrency.format((entry * quantity) / leverage) : '—';
+    document.getElementById('paper-estimated-fees').textContent = valid ? formatCurrency.format(entry * quantity * FEE_RATE * 2) : '—';
     rewardElement.textContent = reward == null ? '—' : reward > 0 ? `+${formatCurrency.format(reward)}` : 'TP du mauvais côté';
     riskElement.textContent = risk == null ? '—' : risk > 0 ? `-${formatCurrency.format(risk)}` : 'SL du mauvais côté';
     ratioElement.textContent = reward > 0 && risk > 0 ? `1 : ${(reward / risk).toFixed(2)}` : '—';
@@ -458,7 +473,8 @@ function renderHistory(history, stats) {
         ['Taux de réussite', closedCount ? `${Math.round((Number(stats.win_count ?? 0) / closedCount) * 100)} %` : '—'],
         ['P&L réalisé', closedCount ? formatPnl(stats.total_realized) : '—', stats.total_realized],
         ['Meilleur trade', stats.best_trade == null ? '—' : formatPnl(stats.best_trade), stats.best_trade],
-        ['Pire trade', stats.worst_trade == null ? '—' : formatPnl(stats.worst_trade), stats.worst_trade]
+        ['Pire trade', stats.worst_trade == null ? '—' : formatPnl(stats.worst_trade), stats.worst_trade],
+        ['Frais payés', closedCount ? formatCurrency.format(Number(stats.total_fees ?? 0)) : '—']
     ];
     for (const [label, value, pnl] of statItems) {
         const item = makeElement('div', 'trade-history__stat');
@@ -482,6 +498,7 @@ function renderHistory(history, stats) {
         cell(trade.exit_price == null ? '—' : formatCurrency.format(Number(trade.exit_price)));
         cell(formatCurrency.format(Number(trade.invested)));
         cell(formatCurrency.format(Number(trade.exposure)));
+        cell(formatCurrency.format(Number(trade.fees_paid ?? 0)));
         const pnlCell = makeElement('td', 'trade-history__pnl', formatPnl(trade.realized_pnl ?? 0));
         setPnlClass(pnlCell, trade.realized_pnl ?? 0);
         const returnCell = makeElement('td', 'trade-history__pnl', trade.return_percent == null ? '—' : `${Number(trade.return_percent) > 0 ? '+' : ''}${Number(trade.return_percent).toFixed(2)} %`);
@@ -496,7 +513,7 @@ function renderHistory(history, stats) {
 }
 
 document.getElementById('open-history').addEventListener('click', () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated && !replayAccount) {
         historyEmpty.hidden = false;
         historyEmpty.textContent = 'Connecte-toi pour voir l’historique de tes trades.';
     }
@@ -509,10 +526,96 @@ historyDialog.addEventListener('click', (event) => {
 });
 
 async function loadPortfolio() {
+    if (replayAccount) return;
     const { data, error } = await supabase.rpc('get_paper_portfolio');
     if (error) throw error;
-    renderPortfolio(data);
+    if (!replayAccount) renderPortfolio(data);
 }
+
+const EMPTY_PORTFOLIO = { initial_balance: 100000, cash_balance: 100000, equity: 100000, positions: [], pending_orders: [], trades: [], history: [], stats: {} };
+const replayNotice = document.getElementById('paper-replay-notice');
+
+function startReplaySession(candle) {
+    replayAccount = createReplayAccount();
+    replayAccount.setClock(candle.time);
+    replayNotice.hidden = false;
+    authNotice.hidden = true;
+    content.hidden = false;
+    setMessage('');
+    renderPortfolio(replayAccount.snapshot());
+    setOrderMode(orderSide, orderType);
+}
+
+function endReplaySession() {
+    replayAccount = null;
+    replayNotice.hidden = true;
+    content.hidden = !isAuthenticated;
+    authNotice.hidden = isAuthenticated;
+    setMessage('');
+    renderPortfolio(EMPTY_PORTFOLIO);
+    if (isAuthenticated) loadPortfolio().catch(() => {});
+    setOrderMode(orderSide, orderType);
+}
+
+function submitReplayTrade(order, button) {
+    const price = marketChart.replayPrice;
+    const number = (value) => (value === null || value === undefined || value === '' ? null : Number(value));
+    try {
+        let result;
+        let text;
+        if (order.action === 'order') {
+            const symbol = String(order.symbol).trim().toUpperCase();
+            if (symbol !== marketChart.symbol) throw new Error(`En replay, les ordres portent sur le symbole rejoué (${marketChart.symbol}).`);
+            result = replayAccount.placeOrder({
+                symbol, side: order.side, quantity: Number(order.quantity), leverage: Number(order.leverage),
+                limitPrice: number(order.limit_price), takeProfit: number(order.take_profit), stopLoss: number(order.stop_loss)
+            }, price);
+            text = result.status === 'pending'
+                ? `${result.side === 'short' ? 'Sell' : 'Buy'} limit ${symbol} en attente à ${formatCurrency.format(result.limit_price)}.`
+                : `${result.side === 'short' ? 'Short' : 'Long'} ${symbol} ouvert à ${formatCurrency.format(result.price)}.`;
+        } else if (order.action === 'set_brackets') {
+            replayAccount.setBrackets(order.position_id, number(order.take_profit), number(order.stop_loss));
+            text = 'Niveaux TP / SL enregistrés.';
+        } else if (order.action === 'sell_limit') {
+            result = replayAccount.setLimitExit(order.position_id, number(order.limit_price));
+            text = result.status === 'cancelled' ? 'Sortie limite annulée.' : `Sortie limite enregistrée à ${formatCurrency.format(result.limit_exit_price)}.`;
+        } else if (order.action === 'cancel_limit') {
+            replayAccount.cancelOrder(order.order_id);
+            text = 'Ordre limite annulé; la marge réservée est libérée.';
+        } else {
+            result = replayAccount.closePosition(order.position_id, price);
+            text = `Position fermée à ${formatCurrency.format(result.price)} · P&L ${formatPnl(result.realized_pnl)}.`;
+        }
+        renderPortfolio(replayAccount.snapshot());
+        setMessage(text, 'success');
+    } catch (error) {
+        renderPortfolio(replayAccount.snapshot());
+        setMessage(error instanceof Error ? error.message : 'La transaction simulée a échoué.', 'error');
+    }
+    if (button) button.disabled = false;
+}
+
+document.getElementById('paper-reset-account').addEventListener('click', async (event) => {
+    if (replayAccount) {
+        if (!window.confirm('Remettre le compte d’entraînement du replay à 100 000 $ ?')) return;
+        replayAccount = createReplayAccount();
+        renderPortfolio(replayAccount.snapshot());
+        setMessage('Compte d’entraînement remis à 100 000 $.', 'success');
+        return;
+    }
+    if (!isAuthenticated) return;
+    if (!window.confirm('Réinitialiser le compte démo ? Toutes les positions, tous les ordres et tout l’historique seront supprimés définitivement, et le solde reviendra à 100 000 $.')) return;
+    event.currentTarget.disabled = true;
+    const button = event.currentTarget;
+    const { error } = await supabase.rpc('reset_paper_account');
+    button.disabled = false;
+    if (error) {
+        setMessage(error.message, 'error');
+        return;
+    }
+    setMessage('Compte démo remis à 100 000 $.', 'success');
+    loadPortfolio().catch(() => {});
+});
 
 async function getFunctionError(error, data) {
     if (typeof data?.error === 'string') return data.error;
@@ -528,6 +631,10 @@ async function getFunctionError(error, data) {
 }
 
 async function submitTrade(order, button) {
+    if (replayAccount) {
+        submitReplayTrade(order, button);
+        return;
+    }
     if (!isAuthenticated) return;
 
     button.disabled = true;
@@ -595,7 +702,7 @@ setOrderMode('long', 'market');
 window.setInterval(() => {
     if (panel.hidden || orderType !== 'market') return;
     const sameSymbol = marketChart.symbol === symbolInput.value.trim().toUpperCase();
-    const next = sameSymbol && marketChart.lastPrice ? marketChart.lastPrice.toFixed(2) : '';
+    const next = sameSymbol && currentPrice() ? currentPrice().toFixed(2) : '';
     if (limitPriceInput.value === next) return;
     limitPriceInput.value = next;
     updateEstimatedTotal();
