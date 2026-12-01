@@ -4,6 +4,11 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isUsdQuoted(quote: JsonRecord, symbol: string): boolean {
+  const currency = String(quote.currency ?? quote.currency_quote ?? '').toUpperCase();
+  return currency === 'USD' || currency === 'US DOLLAR' || symbol.endsWith('/USD');
+}
+
 export async function getPrices(
   symbols: string[],
   apiKey: string
@@ -13,7 +18,7 @@ export async function getPrices(
   const requests = Object.fromEntries(symbols.map((symbol, index) => [
     `quote_${index}`,
     {
-      url: `/quote?symbol=${encodeURIComponent(symbol)}&type=Common%20Stock&apikey=${encodeURIComponent(apiKey)}`
+      url: `/quote?symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(apiKey)}`
     }
   ]));
   const response = await fetch('https://api.twelvedata.com/batch', {
@@ -47,8 +52,8 @@ export async function getPrices(
 
     const quote = result.response;
     const symbol = requestedSymbol.toUpperCase();
-    if (String(quote.currency).toUpperCase() !== 'USD') {
-      throw new Error(`Only USD-denominated common stocks are supported: ${symbol}.`);
+    if (!isUsdQuoted(quote, symbol)) {
+      throw new Error(`Seuls les actifs cotés en dollars américains sont acceptés : ${symbol}.`);
     }
 
     const price = Number(quote.close);

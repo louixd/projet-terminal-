@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js';
+import { createMarketChart } from './market-chart.js';
 
 const authNotice = document.getElementById('paper-auth-notice');
 const content = document.getElementById('paper-content');
@@ -34,6 +35,44 @@ const formatQuantity = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6
 let isAuthenticated = false;
 let lastPanelTrigger = buyTrigger;
 
+const syncDraft = () => {
+    if (panel.hidden || orderForm.hidden) {
+        marketChart.setDraft(null);
+        return;
+    }
+    marketChart.setDraft({
+        symbol: symbolInput.value.trim().toUpperCase(),
+        limit: Number(limitPriceInput.value),
+        tp: Number(takeProfitInput.value),
+        sl: Number(stopLossInput.value)
+    });
+};
+
+const marketChart = createMarketChart({
+    container: document.getElementById('market-chart'),
+    onSymbolChange: (symbol) => {
+        symbolInput.value = symbol;
+        syncDraft();
+    },
+    onDraftChange: ({ tp, sl }) => {
+        takeProfitInput.value = tp ?? '';
+        stopLossInput.value = sl ?? '';
+    },
+    onBracketsChange: (position, levels) => {
+        if (!isAuthenticated) return;
+        submitTrade({
+            action: 'set_brackets',
+            position_id: position.id,
+            take_profit: levels.take_profit,
+            stop_loss: levels.stop_loss
+        }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
+    }
+});
+
+for (const input of [symbolInput, limitPriceInput, takeProfitInput, stopLossInput]) {
+    input.addEventListener('input', syncDraft);
+}
+
 function openPanel(mode, trigger) {
     lastPanelTrigger = trigger;
     panelTitle.textContent = mode === 'buy' ? 'Acheter' : 'Vendre';
@@ -41,12 +80,18 @@ function openPanel(mode, trigger) {
     orderForm.hidden = mode === 'sell';
     panel.hidden = false;
     panel.setAttribute('aria-hidden', 'false');
+    if (mode === 'buy' && !limitPriceInput.value && marketChart.lastPrice) {
+        limitPriceInput.value = marketChart.lastPrice.toFixed(2);
+        updateEstimatedTotal();
+    }
+    syncDraft();
     closePanelButton.focus();
 }
 
 function closePanel() {
     panel.hidden = true;
     panel.setAttribute('aria-hidden', 'true');
+    syncDraft();
     lastPanelTrigger.focus();
 }
 
@@ -110,7 +155,7 @@ function renderPositions(positions) {
         const bottom = makeElement('div', 'paper-position__bottom');
         const details = makeElement('div', 'paper-position__details');
         details.append(
-            makeElement('span', '', `${formatQuantity.format(Number(position.quantity))} action(s) · entrée ${formatCurrency.format(Number(position.entry_price))}`),
+            makeElement('span', '', `${formatQuantity.format(Number(position.quantity))} unité(s) · entrée ${formatCurrency.format(Number(position.entry_price))}`),
             makeElement('span', '', `Cours ${formatCurrency.format(Number(position.current_price))} · liquidation ${formatCurrency.format(Number(position.liquidation_price))}`)
         );
         const pnl = makeElement('span', 'paper-position__pnl', formatPnl(position.unrealized_pnl));
@@ -226,7 +271,7 @@ function renderTrades(trades) {
         }).format(new Date(trade.created_at));
         details.append(
             makeElement('strong', '', `${action} · ${trade.symbol}`),
-            makeElement('span', '', `${formatQuantity.format(Number(trade.quantity))} action(s) · ${date}`)
+            makeElement('span', '', `${formatQuantity.format(Number(trade.quantity))} unité(s) · ${date}`)
         );
         const pnl = trade.realized_pnl == null
             ? ''
@@ -260,6 +305,7 @@ function renderPortfolio(portfolio) {
         : 'Les cours et les ordres sont vérifiés chaque minute.';
 
     renderPositions(portfolio.positions ?? []);
+    marketChart.setPositions(portfolio.positions ?? []);
     renderPendingOrders(portfolio.pending_orders ?? []);
     renderTrades(portfolio.trades ?? []);
 }

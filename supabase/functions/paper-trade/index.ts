@@ -67,12 +67,12 @@ Deno.serve(async (request) => {
       const maxPrice = Number(body.max_price);
       const takeProfit = parseOptionalPrice(body.take_profit);
       const stopLoss = parseOptionalPrice(body.stop_loss);
-      if (!/^[A-Z][A-Z0-9.-]{0,14}$/.test(symbol)
+      if (!/^[A-Z0-9][A-Z0-9./-]{0,19}$/.test(symbol)
         || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000
         || !Number.isFinite(leverage) || leverage < 1 || leverage > 10
         || !Number.isFinite(maxPrice) || maxPrice <= 0 || maxPrice > 1_000_000
         || takeProfit === undefined || stopLoss === undefined) {
-        return jsonResponse({ error: 'Saisis un ticker américain, une quantité, un levier (1x–10x) et des prix valides.' }, 400);
+        return jsonResponse({ error: 'Saisis un symbole valide (ex. AAPL, SPY, BTC/USD), une quantité, un levier (1x–10x) et des prix valides.' }, 400);
       }
 
       const [price] = Object.values(await getPrices([symbol], marketDataApiKey));

@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.refresh-paper-market]
 verify_jwt = false
+
+[functions.market-candles]
+verify_jwt = false

@@ -17,7 +17,8 @@ form.addEventListener('submit', async (event) => {
 
         await login(email, password);
 
-        window.location.href = '../index.html';
+        const next = new URLSearchParams(window.location.search).get('next');
+        window.location.href = next && /^[a-z-]+\.html$/.test(next) ? `./${next}` : '../index.html';
 
     } catch (error) {
 

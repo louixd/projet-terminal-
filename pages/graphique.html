@@ -18,59 +18,77 @@
         <a class="topbar__link topbar__link--active" href="./graphique.html" aria-current="page">Marchés</a>
         <a class="topbar__link" href="../index.html">Accueil</a>
       </nav>
-      <span class="topbar__label">Graphiques TradingView</span>
+      <span class="topbar__label">Graphiques</span>
     </header>
 
     <section class="chart-section" aria-label="Graphique de marché">
       <div class="chart-actions" aria-label="Actions de trading">
         <button id="open-buy-panel" class="chart-action chart-action--buy" type="button">Acheter</button>
         <button id="open-sell-panel" class="chart-action chart-action--sell" type="button">Vendre</button>
-        <span class="chart-actions__hint">Outils TradingView à gauche · volume activé · ticker à saisir dans le ticket</span>
+        <span class="chart-actions__hint">Glisse l’entrée vers le haut (TP) ou le bas (SL) · double-clic sur un dessin pour le paramétrer · compte démo 100 000 $</span>
       </div>
       <div class="chart-workspace">
         <div class="chart-panel">
-          <div class="tradingview-widget-container">
-            <div class="tradingview-widget-container__widget"></div>
-            <div class="tradingview-widget-copyright">
-              <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
-                Graphiques et données du widget par TradingView
-              </a>
+          <div id="market-chart" class="market-chart">
+            <div class="chart-toolbar" role="toolbar" aria-label="Outils du graphique">
+              <form class="chart-toolbar__group" data-chart-symbol-form>
+                <input class="chart-input chart-input--symbol" data-chart-symbol value="AAPL" maxlength="20" list="chart-symbols" autocomplete="off" spellcheck="false" aria-label="Symbole : action, indice, crypto ou forex (Entrée pour charger)">
+                <datalist id="chart-symbols">
+                  <option value="AAPL">Apple</option>
+                  <option value="NVDA">Nvidia</option>
+                  <option value="TSLA">Tesla</option>
+                  <option value="MSFT">Microsoft</option>
+                  <option value="SPY">ETF S&amp;P 500</option>
+                  <option value="QQQ">ETF Nasdaq 100</option>
+                  <option value="DIA">ETF Dow Jones</option>
+                  <option value="SPX">Indice S&amp;P 500</option>
+                  <option value="NDX">Indice Nasdaq 100</option>
+                  <option value="DJI">Indice Dow Jones</option>
+                  <option value="BTC/USD">Bitcoin</option>
+                  <option value="ETH/USD">Ethereum</option>
+                  <option value="SOL/USD">Solana</option>
+                  <option value="EUR/USD">Euro / Dollar</option>
+                  <option value="XAU/USD">Or</option>
+                </datalist>
+                <select class="chart-input" data-chart-interval aria-label="Unité de temps">
+                  <option value="5min">5m</option>
+                  <option value="15min">15m</option>
+                  <option value="1h">1h</option>
+                  <option value="4h">4h</option>
+                  <option value="1day" selected>1J</option>
+                  <option value="1week">1S</option>
+                </select>
+              </form>
+              <span class="chart-toolbar__divider" aria-hidden="true"></span>
+              <div class="chart-toolbar__group" aria-label="Dessins (clic droit pour les réglages par défaut)">
+                <button class="chart-tool" type="button" data-tool="cursor" title="Curseur : sélectionner, déplacer, glisser TP / SL">↖</button>
+                <button class="chart-tool" type="button" data-tool="hline" title="Ligne horizontale (clic droit : réglages)">―</button>
+                <button class="chart-tool" type="button" data-tool="trend" title="Ligne de tendance (clic droit : réglages)">╱</button>
+                <button class="chart-tool" type="button" data-tool="rect" title="Rectangle (clic droit : réglages)">▭</button>
+                <button class="chart-tool" type="button" data-tool="fib" title="Retracement de Fibonacci (clic droit : réglages)">Fib</button>
+                <button class="chart-tool" type="button" data-tool="vprofile" title="Volume profile à plage fixe : glisser pour délimiter (clic droit : réglages)">VP</button>
+                <button class="chart-tool" type="button" data-tool-defaults title="Réglages par défaut de l’outil">⚙</button>
+                <button class="chart-tool" type="button" data-toggle-drawings title="Afficher / masquer les dessins">Masquer</button>
+                <button class="chart-tool" type="button" data-clear-drawings title="Effacer tous les dessins du ticker">Tout effacer</button>
+              </div>
+              <div class="chart-toolbar__group chart-toolbar__selection" data-selection-actions hidden>
+                <span>Dessin sélectionné</span>
+                <button class="chart-tool" type="button" data-edit-selection>Paramètres</button>
+                <button class="chart-tool chart-tool--danger" type="button" data-delete-selection>Supprimer</button>
+              </div>
+              <span class="chart-toolbar__spacer"></span>
+              <details class="chart-menu">
+                <summary class="chart-tool">Indicateurs</summary>
+                <div class="chart-menu__panel chart-menu__panel--right" data-indicator-list></div>
+              </details>
+              <button class="chart-tool" type="button" data-chart-settings title="Apparence du graphique">⚙ Apparence</button>
             </div>
-            <script
-              type="text/javascript"
-              src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"
-              async
-            >
-            ({
-              "autosize": true,
-              "allow_symbol_change": true,
-              "calendar": false,
-              "details": true,
-              "hide_side_toolbar": false,
-              "hide_top_toolbar": false,
-              "hide_legend": false,
-              "hide_volume": false,
-              "interval": "D",
-              "locale": "fr",
-              "save_image": true,
-              "style": "1",
-              "symbol": "NASDAQ:AAPL",
-              "theme": "dark",
-              "timezone": "Etc/UTC",
-              "backgroundColor": "#15111b",
-              "gridColor": "rgba(148, 163, 184, 0.12)",
-              "overrides": {
-                "mainSeriesProperties.candleStyle.upColor": "#34d399",
-                "mainSeriesProperties.candleStyle.downColor": "#f87171",
-                "mainSeriesProperties.candleStyle.borderUpColor": "#34d399",
-                "mainSeriesProperties.candleStyle.borderDownColor": "#f87171",
-                "mainSeriesProperties.candleStyle.wickUpColor": "#34d399",
-                "mainSeriesProperties.candleStyle.wickDownColor": "#f87171"
-              },
-              "withdateranges": true,
-              "support_host": "https://www.tradingview.com"
-            });
-            </script>
+            <div class="market-chart__canvas">
+              <div class="chart-legend" data-chart-legend></div>
+              <div class="market-chart__host" data-chart-host></div>
+              <canvas class="market-chart__overlay" data-chart-overlay></canvas>
+              <p class="market-chart__status" data-chart-status hidden></p>
+            </div>
           </div>
         </div>
 
@@ -84,7 +102,7 @@
           </header>
 
           <p id="paper-auth-notice" class="paper-notice" hidden>
-            <a href="./login.html">Connecte-toi</a> pour ouvrir et retrouver tes positions.
+            <a href="./login.html?next=graphique.html">Connecte-toi</a> pour ouvrir et retrouver tes positions. <a href="./register.html">Créer un compte</a> te donne 100 000 $ virtuels.
           </p>
 
           <div id="paper-content" hidden>
@@ -107,12 +125,12 @@
 
             <form id="paper-order-form" class="paper-order-form">
               <label>
-                Symbole de l’action
-                <input id="paper-symbol" name="symbol" type="text" value="AAPL" maxlength="15" pattern="[A-Za-z][A-Za-z0-9.-]{0,14}" autocomplete="off" required>
+                Symbole (action, ETF, indice, crypto, forex)
+                <input id="paper-symbol" name="symbol" type="text" value="AAPL" maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9.\/\-]{0,19}" list="chart-symbols" title="Ex. AAPL, SPY, BTC/USD, EUR/USD" autocomplete="off" required>
               </label>
               <div class="paper-order-form__row">
                 <label>
-                  Quantité
+                  Quantité (décimales acceptées)
                   <input id="paper-quantity" name="quantity" type="number" min="0.000001" max="1000000" step="0.000001" value="1" required>
                 </label>
                 <label>

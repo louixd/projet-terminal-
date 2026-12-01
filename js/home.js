@@ -112,7 +112,7 @@ setLeaderboardPeriod(
     [...leaderboardPeriodButtons].find((button) => button.getAttribute('aria-pressed') === 'true')?.dataset.period
         ?? 'month'
 );
-window.setInterval(() => setLeaderboardPeriod(selectedLeaderboardPeriod), 60 * 60 * 1000);
+window.setInterval(() => setLeaderboardPeriod(selectedLeaderboardPeriod), 60 * 1000);
 
 if (navbarToggle && navbarMenu) {
     navbarToggle.addEventListener('click', () => {
