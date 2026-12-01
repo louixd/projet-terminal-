@@ -23,8 +23,15 @@
 
     <section class="chart-section" aria-label="Graphique de marché">
       <div class="chart-actions" aria-label="Actions de trading">
-        <button id="open-buy-panel" class="chart-action chart-action--buy" type="button">Acheter</button>
-        <button id="open-sell-panel" class="chart-action chart-action--sell" type="button">Vendre</button>
+        <button id="open-buy-panel" class="chart-action chart-action--buy" type="button">Acheter / Long</button>
+        <button id="open-sell-panel" class="chart-action chart-action--sell" type="button">Vendre / Short</button>
+        <button id="open-history" class="chart-tool" type="button">Historique</button>
+        <div class="chart-layout" role="group" aria-label="Disposition des graphiques">
+          <button class="chart-tool" type="button" data-layout="1" title="Un graphique" aria-label="Un graphique"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/></svg></button>
+          <button class="chart-tool" type="button" data-layout="2" title="Deux graphiques côte à côte" aria-label="Deux graphiques côte à côte"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M14 6v16"/></svg></button>
+          <button class="chart-tool" type="button" data-layout="3" title="Trois graphiques" aria-label="Trois graphiques"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M11 6v16M17 6v16"/></svg></button>
+          <button class="chart-tool" type="button" data-layout="4" title="Quatre graphiques" aria-label="Quatre graphiques"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M14 6v16M5 14h18"/></svg></button>
+        </div>
         <span class="chart-actions__hint">Glisse l’entrée vers le haut (TP) ou le bas (SL) · double-clic sur un dessin pour le paramétrer · compte démo 100 000 $</span>
       </div>
       <div class="chart-workspace">
@@ -32,24 +39,7 @@
           <div id="market-chart" class="market-chart">
             <div class="chart-toolbar" role="toolbar" aria-label="Outils du graphique">
               <form class="chart-toolbar__group" data-chart-symbol-form>
-                <input class="chart-input chart-input--symbol" data-chart-symbol value="AAPL" maxlength="20" list="chart-symbols" autocomplete="off" spellcheck="false" aria-label="Symbole : action, indice, crypto ou forex (Entrée pour charger)">
-                <datalist id="chart-symbols">
-                  <option value="AAPL">Apple</option>
-                  <option value="NVDA">Nvidia</option>
-                  <option value="TSLA">Tesla</option>
-                  <option value="MSFT">Microsoft</option>
-                  <option value="SPY">ETF S&amp;P 500</option>
-                  <option value="QQQ">ETF Nasdaq 100</option>
-                  <option value="DIA">ETF Dow Jones</option>
-                  <option value="SPX">Indice S&amp;P 500</option>
-                  <option value="NDX">Indice Nasdaq 100</option>
-                  <option value="DJI">Indice Dow Jones</option>
-                  <option value="BTC/USD">Bitcoin</option>
-                  <option value="ETH/USD">Ethereum</option>
-                  <option value="SOL/USD">Solana</option>
-                  <option value="EUR/USD">Euro / Dollar</option>
-                  <option value="XAU/USD">Or</option>
-                </datalist>
+                <button class="chart-input chart-input--symbol symbol-trigger" type="button" data-chart-symbol title="Rechercher un symbole"><span aria-hidden="true">⌕</span> <strong data-chart-symbol-label>AAPL</strong></button>
                 <select class="chart-input" data-chart-interval aria-label="Unité de temps">
                   <option value="5min">5m</option>
                   <option value="15min">15m</option>
@@ -60,16 +50,22 @@
                 </select>
               </form>
               <span class="chart-toolbar__divider" aria-hidden="true"></span>
-              <div class="chart-toolbar__group" aria-label="Dessins (clic droit pour les réglages par défaut)">
-                <button class="chart-tool" type="button" data-tool="cursor" title="Curseur : sélectionner, déplacer, glisser TP / SL">↖</button>
-                <button class="chart-tool" type="button" data-tool="hline" title="Ligne horizontale (clic droit : réglages)">―</button>
-                <button class="chart-tool" type="button" data-tool="trend" title="Ligne de tendance (clic droit : réglages)">╱</button>
-                <button class="chart-tool" type="button" data-tool="rect" title="Rectangle (clic droit : réglages)">▭</button>
-                <button class="chart-tool" type="button" data-tool="fib" title="Retracement de Fibonacci (clic droit : réglages)">Fib</button>
-                <button class="chart-tool" type="button" data-tool="vprofile" title="Volume profile à plage fixe : glisser pour délimiter (clic droit : réglages)">VP</button>
-                <button class="chart-tool" type="button" data-tool-defaults title="Réglages par défaut de l’outil">⚙</button>
-                <button class="chart-tool" type="button" data-toggle-drawings title="Afficher / masquer les dessins">Masquer</button>
-                <button class="chart-tool" type="button" data-clear-drawings title="Effacer tous les dessins du ticker">Tout effacer</button>
+              <div class="chart-toolbar__group" aria-label="Dessins (double-clic sur un outil pour le régler)">
+                <button class="chart-tool" type="button" data-tool="cursor" title="Curseur : sélectionner, déplacer, glisser TP / SL" aria-label="Curseur : sélectionner, déplacer, glisser TP / SL"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M9 6v14l3.6-3.4 2.6 5.6 2.2-1-2.6-5.5H20z"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="hline" title="Ligne horizontale (double-clic : réglages)" aria-label="Ligne horizontale"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 14h20"/><circle cx="14" cy="14" r="2"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="trend" title="Ligne de tendance (double-clic : réglages)" aria-label="Ligne de tendance"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M7.5 20.5 20.5 7.5"/><circle cx="6.5" cy="21.5" r="2"/><circle cx="21.5" cy="6.5" r="2"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="rect" title="Rectangle (double-clic : réglages)" aria-label="Rectangle"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="6" y="8" width="16" height="12" rx="1"/><circle cx="6" cy="8" r="1.8"/><circle cx="22" cy="20" r="1.8"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="fib" title="Retracement de Fibonacci (double-clic : réglages)" aria-label="Retracement de Fibonacci"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 7h20M4 12h20M4 16h20M4 21h20"/><path d="M7 21 21 7" stroke-dasharray="2 2"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="vprofile" title="Volume profile à plage fixe : glisser pour délimiter (double-clic : réglages)" aria-label="Volume profile à plage fixe : glisser pour délimiter"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 5v18"/><path d="M5 7h7M5 10h11M5 13h15M5 16h9M5 19h5"/><path d="M22 4v20" stroke-dasharray="2 2"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="ray" title="Rayon (double-clic : réglages)" aria-label="Rayon"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M7 20 24 8"/><circle cx="6" cy="21" r="2"/><circle cx="15" cy="14.5" r="1.6"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="vline" title="Ligne verticale (double-clic : réglages)" aria-label="Ligne verticale"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4v20"/><circle cx="14" cy="14" r="2"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="arrow" title="Flèche (double-clic : réglages)" aria-label="Flèche"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M6 22 21 7"/><path d="M13 7h8v8"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="text" title="Texte (double-clic : réglages)" aria-label="Texte"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M7 8V6h14v2M14 6v16M11 22h6"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="measure" title="Règle : écart de prix et durée (double-clic : réglages)" aria-label="Règle : écart de prix et durée"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="4" y="10" width="20" height="8" rx="1" transform="rotate(-30 14 14)"/><path d="M10 13.5l1.2 2M13 11.8l1.2 2M16 10l1.2 2" /></svg></button>
+                <button class="chart-tool" type="button" data-tool="longpos" title="Position longue : cible, stop et ratio risque / rendement (double-clic : réglages)" aria-label="Position longue : cible, stop et ratio risque / rendement"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="5" width="18" height="9" rx="1" fill="rgba(52,211,153,.35)" stroke="#34d399"/><rect x="5" y="14" width="18" height="6" rx="1" fill="rgba(248,113,113,.3)" stroke="#f87171"/><path d="M14 12V7M11.5 9.5 14 7l2.5 2.5"/></svg></button>
+                <button class="chart-tool" type="button" data-tool="shortpos" title="Position courte : cible, stop et ratio risque / rendement (double-clic : réglages)" aria-label="Position courte : cible, stop et ratio risque / rendement"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="8" width="18" height="6" rx="1" fill="rgba(248,113,113,.3)" stroke="#f87171"/><rect x="5" y="14" width="18" height="9" rx="1" fill="rgba(52,211,153,.35)" stroke="#34d399"/><path d="M14 16v5M11.5 18.5 14 21l2.5-2.5"/></svg></button>
+                <button class="chart-tool" type="button" data-toggle-drawings title="Afficher / masquer les dessins" aria-label="Afficher / masquer les dessins"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg></button>
+                <button class="chart-tool" type="button" data-clear-drawings title="Effacer tous les dessins du ticker" aria-label="Effacer tous les dessins du ticker"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M6 8h16M11 8V5.5h6V8M8 8l1 14.5h10L20 8M12 12v7M16 12v7"/></svg></button>
               </div>
               <div class="chart-toolbar__group chart-toolbar__selection" data-selection-actions hidden>
                 <span>Dessin sélectionné</span>
@@ -124,6 +120,14 @@
             <p id="paper-updated-at" class="paper-updated-at">Actualisation horaire</p>
 
             <form id="paper-order-form" class="paper-order-form">
+              <div class="paper-segment" role="group" aria-label="Sens de la position">
+                <button type="button" class="paper-segment__button" data-side="long" aria-pressed="true">Long (achat)</button>
+                <button type="button" class="paper-segment__button" data-side="short" aria-pressed="false">Short (vente)</button>
+              </div>
+              <div class="paper-segment" role="group" aria-label="Type d’ordre">
+                <button type="button" class="paper-segment__button" data-order-type="market" aria-pressed="true">Au marché</button>
+                <button type="button" class="paper-segment__button" data-order-type="limit" aria-pressed="false">Limite</button>
+              </div>
               <label>
                 Symbole (action, ETF, indice, crypto, forex)
                 <input id="paper-symbol" name="symbol" type="text" value="AAPL" maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9.\/\-]{0,19}" list="chart-symbols" title="Ex. AAPL, SPY, BTC/USD, EUR/USD" autocomplete="off" required>
@@ -143,9 +147,9 @@
                   </select>
                 </label>
               </div>
-              <label>
-                Prix limite · USD / unité
-                <input id="paper-limit-price" name="max_price" type="number" min="0.000001" max="1000000" step="0.000001" inputmode="decimal" placeholder="Saisis ton prix maximum" required>
+              <label id="paper-limit-label">
+                <span id="paper-limit-caption">Prix d’entrée estimé · USD</span>
+                <input id="paper-limit-price" name="limit_price" type="number" min="0.000001" max="1000000" step="0.000001" inputmode="decimal" placeholder="Prix en USD">
               </label>
               <div class="paper-order-form__row paper-order-form__row--levels">
                 <label>
@@ -157,16 +161,22 @@
                   <input id="paper-stop-loss" name="stop_loss" type="number" min="0.000001" max="1000000" step="0.000001" inputmode="decimal" placeholder="Facultatif">
                 </label>
               </div>
-              <p class="paper-price-estimate">Montant estimé <strong id="paper-estimated-total">—</strong></p>
-              <p class="paper-order-hint">Si le cours dépasse ta limite, l’ordre reste en attente et la marge est réservée. Les seuils sont vérifiés chaque minute.</p>
-              <button id="paper-buy-button" class="paper-button paper-button--buy" type="submit">Placer l’achat limite</button>
+              <dl class="paper-risk">
+                <div><dt>Exposition</dt><dd id="paper-estimated-total">—</dd></div>
+                <div><dt>Marge investie</dt><dd id="paper-estimated-margin">—</dd></div>
+                <div><dt>Gain au TP</dt><dd id="paper-reward" class="is-positive">—</dd></div>
+                <div><dt>Perte au SL</dt><dd id="paper-risk" class="is-negative">—</dd></div>
+                <div class="paper-risk__ratio"><dt>Ratio risque / rendement</dt><dd id="paper-rr">—</dd></div>
+              </dl>
+              <p id="paper-order-hint" class="paper-order-hint"></p>
+              <button id="paper-buy-button" class="paper-button paper-button--buy" type="submit">Acheter au marché</button>
             </form>
 
             <p id="paper-message" class="paper-message" role="status" aria-live="polite"></p>
 
             <section id="paper-pending-orders-section" class="paper-list-section" aria-labelledby="paper-pending-orders-title" hidden>
               <div class="paper-list-section__heading">
-                <h3 id="paper-pending-orders-title">Achats limites en attente</h3>
+                <h3 id="paper-pending-orders-title">Ordres limite en attente</h3>
                 <span id="paper-pending-order-count">0</span>
               </div>
               <ul id="paper-pending-orders" class="paper-positions"></ul>
@@ -181,13 +191,50 @@
             </section>
 
             <details class="paper-history">
-              <summary>Historique récent</summary>
+              <summary>Derniers mouvements</summary>
               <ol id="paper-trades" class="paper-trades"></ol>
             </details>
           </div>
         </aside>
       </div>
     </section>
+
+    <dialog id="trade-history" class="chart-dialog trade-history" aria-labelledby="trade-history-title">
+      <header class="trade-history__header">
+        <h2 id="trade-history-title">Historique des trades</h2>
+        <button id="close-history" class="chart-dialog__close" type="button" aria-label="Fermer">×</button>
+        </header>
+      <dl id="trade-history-stats" class="trade-history__stats"></dl>
+      <p id="trade-history-empty" class="trade-history__empty" hidden></p>
+      <div class="trade-history__scroll">
+        <table class="trade-history__table">
+          <thead>
+            <tr>
+              <th>Symbole</th><th>Sens</th><th>Quantité</th><th>Levier</th><th>Entrée</th><th>Sortie</th>
+              <th>Investi (marge)</th><th>Exposition</th><th>P&amp;L</th><th>Rendement</th><th>Ouverture</th><th>Clôture</th><th>Durée</th><th>Issue</th>
+            </tr>
+          </thead>
+          <tbody id="trade-history-body"></tbody>
+        </table>
+      </div>
+    </dialog>
+  <datalist id="chart-symbols">
+                  <option value="AAPL">Apple</option>
+                  <option value="NVDA">Nvidia</option>
+                  <option value="TSLA">Tesla</option>
+                  <option value="MSFT">Microsoft</option>
+                  <option value="SPY">ETF S&amp;P 500</option>
+                  <option value="QQQ">ETF Nasdaq 100</option>
+                  <option value="DIA">ETF Dow Jones</option>
+                  <option value="SPX">Indice S&amp;P 500</option>
+                  <option value="NDX">Indice Nasdaq 100</option>
+                  <option value="DJI">Indice Dow Jones</option>
+                  <option value="BTC/USD">Bitcoin</option>
+                  <option value="ETH/USD">Ethereum</option>
+                  <option value="SOL/USD">Solana</option>
+                  <option value="EUR/USD">Euro / Dollar</option>
+                  <option value="XAU/USD">Or</option>
+                </datalist>
   </main>
   <script type="module" src="../js/theme.js"></script>
   <script type="module" src="../js/chart-trading.js"></script>

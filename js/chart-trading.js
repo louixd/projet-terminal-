@@ -25,6 +25,20 @@ const positionsTitle = document.getElementById('paper-positions-title');
 const buyTrigger = document.getElementById('open-buy-panel');
 const sellTrigger = document.getElementById('open-sell-panel');
 const closePanelButton = document.getElementById('close-paper-panel');
+const sideButtons = [...document.querySelectorAll('[data-side]')];
+const typeButtons = [...document.querySelectorAll('[data-order-type]')];
+const limitCaption = document.getElementById('paper-limit-caption');
+const orderHint = document.getElementById('paper-order-hint');
+const estimatedMargin = document.getElementById('paper-estimated-margin');
+const rewardElement = document.getElementById('paper-reward');
+const riskElement = document.getElementById('paper-risk');
+const ratioElement = document.getElementById('paper-rr');
+const historyDialog = document.getElementById('trade-history');
+const historyBody = document.getElementById('trade-history-body');
+const historyStats = document.getElementById('trade-history-stats');
+const historyEmpty = document.getElementById('trade-history-empty');
+let orderSide = 'long';
+let orderType = 'market';
 
 const formatCurrency = new Intl.NumberFormat('fr-FR', {
     style: 'currency',
@@ -42,14 +56,32 @@ const syncDraft = () => {
     }
     marketChart.setDraft({
         symbol: symbolInput.value.trim().toUpperCase(),
+        side: orderSide,
+        isLimit: orderType === 'limit',
         limit: Number(limitPriceInput.value),
         tp: Number(takeProfitInput.value),
         sl: Number(stopLossInput.value)
     });
 };
 
+const primaryChartElement = document.getElementById('market-chart');
+const chartTemplate = primaryChartElement.innerHTML;
+const chartPanel = primaryChartElement.parentElement;
+const LAYOUT_KEY = 'tradio-chart-layout';
+const EXTRA_SYMBOLS = ['BTC/USD', 'EUR/USD', 'SPY'];
+const extraCharts = [];
+const bracketsHandler = (position, levels) => {
+    if (!isAuthenticated) return;
+    submitTrade({
+        action: 'set_brackets',
+        position_id: position.id,
+        take_profit: levels.take_profit,
+        stop_loss: levels.stop_loss
+    }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
+};
+
 const marketChart = createMarketChart({
-    container: document.getElementById('market-chart'),
+    container: primaryChartElement,
     onSymbolChange: (symbol) => {
         symbolInput.value = symbol;
         syncDraft();
@@ -57,36 +89,95 @@ const marketChart = createMarketChart({
     onDraftChange: ({ tp, sl }) => {
         takeProfitInput.value = tp ?? '';
         stopLossInput.value = sl ?? '';
+        updateEstimatedTotal();
     },
-    onBracketsChange: (position, levels) => {
-        if (!isAuthenticated) return;
-        submitTrade({
-            action: 'set_brackets',
-            position_id: position.id,
-            take_profit: levels.take_profit,
-            stop_loss: levels.stop_loss
-        }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
-    }
+    onBracketsChange: bracketsHandler,
+    onRiskTool: (plan) => useRiskPlan(plan)
 });
+
+let lastPositions = [];
+const applyLayout = (count) => {
+    const layout = [1, 2, 3, 4].includes(count) ? count : 1;
+    while (extraCharts.length < layout - 1) {
+        const element = document.createElement('div');
+        element.className = 'market-chart';
+        element.innerHTML = chartTemplate;
+        chartPanel.append(element);
+        const chart = createMarketChart({ container: element, initialSymbol: EXTRA_SYMBOLS[extraCharts.length], onBracketsChange: bracketsHandler, onRiskTool: (plan) => useRiskPlan(plan) });
+        chart.setPositions(lastPositions);
+        extraCharts.push({ element, chart });
+    }
+    extraCharts.forEach((item, index) => {
+        item.element.hidden = index >= layout - 1;
+    });
+    chartPanel.dataset.layout = String(layout);
+    document.querySelectorAll('[data-layout]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.layout) === layout)));
+    try {
+        localStorage.setItem(LAYOUT_KEY, String(layout));
+    } catch {}
+};
+document.querySelectorAll('[data-layout]').forEach((button) => button.addEventListener('click', () => applyLayout(Number(button.dataset.layout))));
+let savedLayout = 1;
+try {
+    savedLayout = Number(localStorage.getItem(LAYOUT_KEY)) || 1;
+} catch {}
+applyLayout(savedLayout);
 
 for (const input of [symbolInput, limitPriceInput, takeProfitInput, stopLossInput]) {
     input.addEventListener('input', syncDraft);
 }
 
+function setOrderMode(side, type) {
+    orderSide = side;
+    orderType = type;
+    sideButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.side === side)));
+    typeButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.orderType === type)));
+    const isLimit = type === 'limit';
+    limitPriceInput.readOnly = !isLimit;
+    limitPriceInput.required = isLimit;
+    if (!isLimit && marketChart.lastPrice && marketChart.symbol === symbolInput.value.trim().toUpperCase()) {
+        limitPriceInput.value = marketChart.lastPrice.toFixed(2);
+    }
+    panelTitle.textContent = side === 'long' ? 'Long · achat' : 'Short · vente à découvert';
+    limitCaption.textContent = isLimit
+        ? (side === 'long' ? 'Buy limit · prix maximum d’achat (USD)' : 'Sell limit · prix minimum de vente (USD)')
+        : 'Prix d’entrée estimé (dernier cours, USD)';
+    buyButton.textContent = isLimit
+        ? (side === 'long' ? 'Placer le buy limit' : 'Placer le sell limit')
+        : (side === 'long' ? 'Acheter au marché (long)' : 'Vendre au marché (short)');
+    buyButton.className = `paper-button ${side === 'long' ? 'paper-button--buy' : 'paper-button--sell'}`;
+    orderHint.textContent = isLimit
+        ? (side === 'long'
+            ? 'Buy limit : l’ordre s’exécute quand le cours descend à ta limite ou en dessous. La marge est réservée en attendant.'
+            : 'Sell limit : l’ordre ouvre un short quand le cours monte à ta limite ou au-dessus. La marge est réservée en attendant.')
+        : (side === 'long'
+            ? 'Long : tu gagnes si le cours monte. TP au-dessus de l’entrée, SL en dessous.'
+            : 'Short : tu gagnes si le cours baisse. TP en dessous de l’entrée, SL au-dessus.');
+    updateEstimatedTotal();
+    syncDraft();
+}
+
 function openPanel(mode, trigger) {
     lastPanelTrigger = trigger;
-    panelTitle.textContent = mode === 'buy' ? 'Acheter' : 'Vendre';
-    positionsTitle.textContent = mode === 'buy' ? 'Positions ouvertes' : 'Choisis une position à fermer';
-    orderForm.hidden = mode === 'sell';
     panel.hidden = false;
     panel.setAttribute('aria-hidden', 'false');
-    if (mode === 'buy' && !limitPriceInput.value && marketChart.lastPrice) {
-        limitPriceInput.value = marketChart.lastPrice.toFixed(2);
-        updateEstimatedTotal();
-    }
-    syncDraft();
+    setOrderMode(mode === 'sell' ? 'short' : 'long', orderType);
     closePanelButton.focus();
 }
+
+function useRiskPlan(plan) {
+    symbolInput.value = plan.symbol;
+    quantityInput.value = String(Math.max(0.000001, Number(plan.quantity.toFixed(6))));
+    limitPriceInput.value = plan.entry.toFixed(2);
+    takeProfitInput.value = plan.target.toFixed(2);
+    stopLossInput.value = plan.stop.toFixed(2);
+    panel.hidden = false;
+    panel.setAttribute('aria-hidden', 'false');
+    setOrderMode(plan.side, 'limit');
+}
+
+sideButtons.forEach((button) => button.addEventListener('click', () => setOrderMode(button.dataset.side, orderType)));
+typeButtons.forEach((button) => button.addEventListener('click', () => setOrderMode(orderSide, button.dataset.orderType)));
 
 function closePanel() {
     panel.hidden = true;
@@ -103,15 +194,26 @@ document.addEventListener('keydown', (event) => {
 });
 
 function updateEstimatedTotal() {
-    const limitPrice = Number(limitPriceInput.value);
+    const entry = Number(limitPriceInput.value);
     const quantity = Number(quantityInput.value);
-    estimatedTotal.textContent = Number.isFinite(limitPrice * quantity) && limitPrice > 0 && quantity > 0
-        ? formatCurrency.format(limitPrice * quantity)
-        : '—';
+    const leverage = Number(leverageInput.value) || 1;
+    const takeProfit = Number(takeProfitInput.value);
+    const stopLoss = Number(stopLossInput.value);
+    const valid = Number.isFinite(entry * quantity) && entry > 0 && quantity > 0;
+    const direction = orderSide === 'short' ? -1 : 1;
+    const reward = valid && takeProfit > 0 ? direction * (takeProfit - entry) * quantity : null;
+    const risk = valid && stopLoss > 0 ? direction * (entry - stopLoss) * quantity : null;
+    estimatedTotal.textContent = valid ? formatCurrency.format(entry * quantity) : '—';
+    estimatedMargin.textContent = valid ? formatCurrency.format((entry * quantity) / leverage) : '—';
+    rewardElement.textContent = reward == null ? '—' : reward > 0 ? `+${formatCurrency.format(reward)}` : 'TP du mauvais côté';
+    riskElement.textContent = risk == null ? '—' : risk > 0 ? `-${formatCurrency.format(risk)}` : 'SL du mauvais côté';
+    ratioElement.textContent = reward > 0 && risk > 0 ? `1 : ${(reward / risk).toFixed(2)}` : '—';
 }
 
-limitPriceInput.addEventListener('input', updateEstimatedTotal);
-quantityInput.addEventListener('input', updateEstimatedTotal);
+for (const input of [limitPriceInput, quantityInput, leverageInput, takeProfitInput, stopLossInput]) {
+    input.addEventListener('input', updateEstimatedTotal);
+    input.addEventListener('change', updateEstimatedTotal);
+}
 
 function setMessage(text, kind = '') {
     message.textContent = text;
@@ -149,14 +251,17 @@ function renderPositions(positions) {
         const row = makeElement('li', 'paper-position');
         const top = makeElement('div', 'paper-position__top');
         const symbol = makeElement('span', 'paper-position__symbol', position.symbol);
+        const isShort = position.side === 'short';
+        const sideBadge = makeElement('span', `paper-side paper-side--${isShort ? 'short' : 'long'}`, isShort ? 'Short' : 'Long');
         const leverage = makeElement('span', 'paper-position__leverage', `${position.leverage}×`);
-        top.append(symbol, leverage);
+        top.append(symbol, sideBadge, leverage);
 
         const bottom = makeElement('div', 'paper-position__bottom');
         const details = makeElement('div', 'paper-position__details');
         details.append(
             makeElement('span', '', `${formatQuantity.format(Number(position.quantity))} unité(s) · entrée ${formatCurrency.format(Number(position.entry_price))}`),
-            makeElement('span', '', `Cours ${formatCurrency.format(Number(position.current_price))} · liquidation ${formatCurrency.format(Number(position.liquidation_price))}`)
+            makeElement('span', '', `Cours ${formatCurrency.format(Number(position.current_price))} · liquidation ${position.liquidation_price == null ? 'aucune' : formatCurrency.format(Number(position.liquidation_price))}`),
+            makeElement('span', '', `Marge investie ${formatCurrency.format(Number(position.margin_locked))}`)
         );
         const pnl = makeElement('span', 'paper-position__pnl', formatPnl(position.unrealized_pnl));
         setPnlClass(pnl, position.unrealized_pnl);
@@ -178,12 +283,12 @@ function renderPositions(positions) {
         });
 
         const sellLimitForm = makeElement('form', 'paper-position-levels paper-position-levels--sell');
-        const sellLimit = makePriceInput('Vendre à partir de · USD', position.limit_exit_price);
-        const placeSellLimit = makeElement('button', 'paper-button paper-button--sell', 'Enregistrer la vente limite');
+        const sellLimit = makePriceInput(isShort ? 'Racheter à ce prix ou moins · USD' : 'Vendre à ce prix ou plus · USD', position.limit_exit_price);
+        const placeSellLimit = makeElement('button', 'paper-button paper-button--secondary', 'Enregistrer la sortie limite');
         placeSellLimit.type = 'submit';
         sellLimitForm.append(
             sellLimit.label,
-            makeElement('span', 'paper-order-hint', 'Laisser vide annule la vente limite en attente.'),
+            makeElement('span', 'paper-order-hint', 'Laisser vide annule la sortie limite en attente.'),
             placeSellLimit
         );
         sellLimitForm.addEventListener('submit', (event) => {
@@ -195,9 +300,9 @@ function renderPositions(positions) {
             }, placeSellLimit);
         });
 
-        const sellButton = makeElement('button', 'paper-button paper-button--sell', 'Vendre au marché');
+        const sellButton = makeElement('button', 'paper-button paper-button--sell', 'Fermer au marché');
         sellButton.type = 'button';
-        sellButton.setAttribute('aria-label', `Vendre ${position.symbol} au marché et fermer la position`);
+        sellButton.setAttribute('aria-label', `Fermer la position ${position.symbol} au marché`);
         sellButton.addEventListener('click', () => submitTrade({
             action: 'sell',
             position_id: position.id
@@ -233,7 +338,7 @@ function renderPendingOrders(orders) {
         const row = makeElement('li', 'paper-position');
         const details = makeElement('div', 'paper-position__details');
         details.append(
-            makeElement('strong', 'paper-position__symbol', `${order.symbol} · achat limite`),
+            makeElement('strong', 'paper-position__symbol', `${order.symbol} · ${order.side === 'short' ? 'sell limit (short)' : 'buy limit (long)'} · ${order.leverage}×`),
             makeElement('span', '', `${formatQuantity.format(Number(order.quantity))} unité(s) à ${formatCurrency.format(Number(order.limit_price))}`),
             makeElement('span', '', `Marge réservée : ${formatCurrency.format(Number(order.reserved_margin))}`)
         );
@@ -256,8 +361,10 @@ function renderTrades(trades) {
     }
 
     const actionLabels = {
-        buy: 'Achat',
-        sell: 'Vente',
+        buy: 'Ouverture long',
+        sell: 'Clôture long',
+        short: 'Ouverture short',
+        cover: 'Clôture short',
         liquidation: 'Liquidation'
     };
 
@@ -305,10 +412,81 @@ function renderPortfolio(portfolio) {
         : 'Les cours et les ordres sont vérifiés chaque minute.';
 
     renderPositions(portfolio.positions ?? []);
-    marketChart.setPositions(portfolio.positions ?? []);
+    lastPositions = portfolio.positions ?? [];
+    marketChart.setPositions(lastPositions);
+    extraCharts.forEach((item) => item.chart.setPositions(lastPositions));
     renderPendingOrders(portfolio.pending_orders ?? []);
     renderTrades(portfolio.trades ?? []);
+    renderHistory(portfolio.history ?? [], portfolio.stats ?? {});
 }
+
+const formatDateTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+function formatDuration(from, to) {
+    const minutes = Math.max(0, Math.round((new Date(to) - new Date(from)) / 60000));
+    if (minutes < 60) return `${minutes} min`;
+    if (minutes < 1440) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+    return `${Math.floor(minutes / 1440)} j ${Math.floor((minutes % 1440) / 60)} h`;
+}
+
+function renderHistory(history, stats) {
+    historyBody.replaceChildren();
+    historyStats.replaceChildren();
+    historyEmpty.hidden = history.length > 0;
+    historyEmpty.textContent = 'Aucun trade clôturé pour le moment.';
+    const closedCount = Number(stats.closed_count ?? 0);
+    const statItems = [
+        ['Trades clôturés', String(closedCount)],
+        ['Taux de réussite', closedCount ? `${Math.round((Number(stats.win_count ?? 0) / closedCount) * 100)} %` : '—'],
+        ['P&L réalisé', closedCount ? formatPnl(stats.total_realized) : '—', stats.total_realized],
+        ['Meilleur trade', stats.best_trade == null ? '—' : formatPnl(stats.best_trade), stats.best_trade],
+        ['Pire trade', stats.worst_trade == null ? '—' : formatPnl(stats.worst_trade), stats.worst_trade]
+    ];
+    for (const [label, value, pnl] of statItems) {
+        const item = makeElement('div', 'trade-history__stat');
+        const valueElement = makeElement('dd', '', value);
+        if (pnl != null) setPnlClass(valueElement, pnl);
+        item.append(makeElement('dt', '', label), valueElement);
+        historyStats.append(item);
+    }
+    const outcomes = { closed: 'Clôturé', liquidated: 'Liquidé' };
+    for (const trade of history) {
+        const row = document.createElement('tr');
+        const cell = (text, className) => row.append(makeElement('td', className ?? '', text));
+        const isShort = trade.side === 'short';
+        cell(trade.symbol, 'trade-history__symbol');
+        const sideCell = makeElement('td');
+        sideCell.append(makeElement('span', `paper-side paper-side--${isShort ? 'short' : 'long'}`, isShort ? 'Short' : 'Long'));
+        row.append(sideCell);
+        cell(formatQuantity.format(Number(trade.quantity)));
+        cell(`${Number(trade.leverage)}×`);
+        cell(formatCurrency.format(Number(trade.entry_price)));
+        cell(trade.exit_price == null ? '—' : formatCurrency.format(Number(trade.exit_price)));
+        cell(formatCurrency.format(Number(trade.invested)));
+        cell(formatCurrency.format(Number(trade.exposure)));
+        const pnlCell = makeElement('td', 'trade-history__pnl', formatPnl(trade.realized_pnl ?? 0));
+        setPnlClass(pnlCell, trade.realized_pnl ?? 0);
+        const returnCell = makeElement('td', 'trade-history__pnl', trade.return_percent == null ? '—' : `${Number(trade.return_percent) > 0 ? '+' : ''}${Number(trade.return_percent).toFixed(2)} %`);
+        setPnlClass(returnCell, trade.return_percent ?? 0);
+        row.append(pnlCell, returnCell);
+        cell(formatDateTime.format(new Date(trade.opened_at)));
+        cell(trade.closed_at ? formatDateTime.format(new Date(trade.closed_at)) : '—');
+        cell(trade.closed_at ? formatDuration(trade.opened_at, trade.closed_at) : '—');
+        cell(outcomes[trade.status] ?? trade.status);
+        historyBody.append(row);
+    }
+}
+
+document.getElementById('open-history').addEventListener('click', () => {
+    if (!isAuthenticated) {
+        historyEmpty.hidden = false;
+        historyEmpty.textContent = 'Connecte-toi pour voir l’historique de tes trades.';
+    }
+    historyDialog.showModal();
+});
+document.getElementById('close-history').addEventListener('click', () => historyDialog.close());
+historyDialog.addEventListener('click', (event) => {
+    if (event.target === historyDialog) historyDialog.close();
+});
 
 async function loadPortfolio() {
     const { data, error } = await supabase.rpc('get_paper_portfolio');
@@ -341,17 +519,18 @@ async function submitTrade(order, button) {
 
         const executedOrder = data?.order;
         let resultMessage;
-        if (order.action === 'buy') {
+        if (order.action === 'order') {
+            const sideLabel = executedOrder.side === 'short' ? 'Short' : 'Long';
             resultMessage = executedOrder.status === 'pending'
-                ? `Achat limite ${executedOrder.symbol} en attente à ${formatCurrency.format(Number(executedOrder.limit_price))}.`
-                : `${executedOrder.symbol} acheté à ${formatCurrency.format(Number(executedOrder.price))}.`;
+                ? `${executedOrder.side === 'short' ? 'Sell' : 'Buy'} limit ${executedOrder.symbol} en attente à ${formatCurrency.format(Number(executedOrder.limit_price))}.`
+                : `${sideLabel} ${executedOrder.symbol} ouvert à ${formatCurrency.format(Number(executedOrder.price))}.`;
         } else if (order.action === 'sell_limit') {
             if (executedOrder.status === 'cancelled') {
-                resultMessage = 'Vente limite annulée.';
+                resultMessage = 'Sortie limite annulée.';
             } else if (executedOrder.status === 'pending') {
-                resultMessage = `Vente limite enregistrée à ${formatCurrency.format(Number(executedOrder.limit_exit_price))}.`;
+                resultMessage = `Sortie limite enregistrée à ${formatCurrency.format(Number(executedOrder.limit_exit_price))}.`;
             } else {
-                resultMessage = `Position vendue à ${formatCurrency.format(Number(executedOrder.price))} · P&L ${formatPnl(executedOrder.realized_pnl)}.`;
+                resultMessage = `Position fermée à ${formatCurrency.format(Number(executedOrder.price))} · P&L ${formatPnl(executedOrder.realized_pnl)}.`;
             }
         } else if (order.action === 'set_brackets') {
             resultMessage = executedOrder.brackets_triggered
@@ -381,15 +560,27 @@ async function submitTrade(order, button) {
 orderForm.addEventListener('submit', (event) => {
     event.preventDefault();
     submitTrade({
-        action: 'buy',
+        action: 'order',
+        side: orderSide,
         symbol: symbolInput.value,
         quantity: quantityInput.value,
         leverage: leverageInput.value,
-        max_price: limitPriceInput.value,
+        limit_price: orderType === 'limit' ? limitPriceInput.value : null,
         take_profit: takeProfitInput.value || null,
         stop_loss: stopLossInput.value || null
     }, buyButton);
 });
+
+setOrderMode('long', 'market');
+window.setInterval(() => {
+    if (panel.hidden || orderType !== 'market') return;
+    const sameSymbol = marketChart.symbol === symbolInput.value.trim().toUpperCase();
+    const next = sameSymbol && marketChart.lastPrice ? marketChart.lastPrice.toFixed(2) : '';
+    if (limitPriceInput.value === next) return;
+    limitPriceInput.value = next;
+    updateEstimatedTotal();
+    syncDraft();
+}, 1500);
 
 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 if (sessionError) {

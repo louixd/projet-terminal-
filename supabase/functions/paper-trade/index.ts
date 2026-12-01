@@ -60,28 +60,30 @@ Deno.serve(async (request) => {
 
   const action = body.action;
   try {
-    if (action === 'buy') {
+    if (action === 'order' || action === 'buy') {
       const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+      const side = action === 'buy' ? 'long' : body.side;
       const quantity = Number(body.quantity);
       const leverage = Number(body.leverage);
-      const maxPrice = Number(body.max_price);
+      const limitPrice = parseOptionalPrice(action === 'buy' ? body.max_price : body.limit_price);
       const takeProfit = parseOptionalPrice(body.take_profit);
       const stopLoss = parseOptionalPrice(body.stop_loss);
       if (!/^[A-Z0-9][A-Z0-9./-]{0,19}$/.test(symbol)
+        || (side !== 'long' && side !== 'short')
         || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000
         || !Number.isFinite(leverage) || leverage < 1 || leverage > 10
-        || !Number.isFinite(maxPrice) || maxPrice <= 0 || maxPrice > 1_000_000
-        || takeProfit === undefined || stopLoss === undefined) {
-        return jsonResponse({ error: 'Saisis un symbole valide (ex. AAPL, SPY, BTC/USD), une quantité, un levier (1x–10x) et des prix valides.' }, 400);
+        || limitPrice === undefined || takeProfit === undefined || stopLoss === undefined) {
+        return jsonResponse({ error: 'Saisis un symbole valide (ex. AAPL, SPY, BTC/USD), un sens (long ou short), une quantité, un levier (1x–10x) et des prix valides.' }, 400);
       }
 
       const [price] = Object.values(await getPrices([symbol], marketDataApiKey));
-      const { data, error } = await admin.rpc('place_paper_buy_limit', {
+      const { data, error } = await admin.rpc('place_paper_order', {
         p_user_id: user.id,
         p_symbol: symbol,
+        p_side: side,
         p_quantity: quantity,
         p_leverage: leverage,
-        p_limit_price: maxPrice,
+        p_limit_price: limitPrice,
         p_take_profit: takeProfit,
         p_stop_loss: stopLoss,
         p_current_price: price

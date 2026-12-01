@@ -29,6 +29,21 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: 'Invalid request body.' }, 400);
   }
 
+  if (body.action === 'search') {
+    const query = typeof body.query === 'string' ? body.query.trim().slice(0, 40) : '';
+    if (query.length < 2) return jsonResponse({ results: [] });
+    const searchResponse = await fetch(`https://api.twelvedata.com/symbol_search?symbol=${encodeURIComponent(query)}&outputsize=30`, { headers: { Authorization: `apikey ${apiKey}` } });
+    const searchPayload = await searchResponse.json().catch(() => null);
+    const rows = Array.isArray(searchPayload?.data) ? searchPayload.data : [];
+    const results = rows.map((row: Record<string, string>) => ({
+      symbol: String(row.symbol ?? '').toUpperCase(),
+      name: row.instrument_name ?? '',
+      type: row.instrument_type ?? '',
+      exchange: [row.exchange, row.currency].filter(Boolean).join(' · ')
+    })).filter((row: { symbol: string }) => /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(row.symbol));
+    return jsonResponse({ results });
+  }
+
   const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
   const interval = typeof body.interval === 'string' ? body.interval : '1day';
   if (!/^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(symbol) || !allowedIntervals.has(interval)) {

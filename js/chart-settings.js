@@ -85,6 +85,64 @@ export const INDICATOR_DEFS = {
             toggle('fill', 'Remplissage', true),
             number('fillOpacity', 'Opacité du remplissage', 0.08, 0, 0.5, 0.01)
         ]
+    },
+    vwap: {
+        label: 'VWAP',
+        enabled: false,
+        summary: (values) => ({ session: 'séance', week: 'semaine', month: 'mois' }[values.anchor] ?? ''),
+        params: [
+            select('anchor', 'Ancrage', 'session', [{ value: 'session', label: 'Séance (jour)' }, { value: 'week', label: 'Semaine' }, { value: 'month', label: 'Mois' }]),
+            color('color', 'Couleur', '#f472b6'),
+            lineWidth()
+        ]
+    },
+    rsi: {
+        label: 'RSI',
+        enabled: false,
+        pane: true,
+        summary: (values) => `${values.period}`,
+        params: [
+            number('period', 'Période', 14, 2, 100),
+            color('color', 'Couleur', '#a78bfa'),
+            number('overbought', 'Surachat', 70, 50, 100),
+            number('oversold', 'Survente', 30, 0, 50),
+            lineWidth(1)
+        ]
+    },
+    macd: {
+        label: 'MACD',
+        enabled: false,
+        pane: true,
+        summary: (values) => `${values.fast} ${values.slow} ${values.signal}`,
+        params: [
+            number('fast', 'Moyenne rapide', 12, 2, 100),
+            number('slow', 'Moyenne lente', 26, 3, 200),
+            number('signal', 'Signal', 9, 2, 50),
+            color('color', 'Ligne MACD', '#38bdf8'),
+            color('signalColor', 'Ligne signal', '#f59e0b'),
+            color('upColor', 'Histogramme positif', '#34d399'),
+            color('downColor', 'Histogramme négatif', '#f87171')
+        ]
+    },
+    stochastic: {
+        label: 'Stochastique',
+        enabled: false,
+        pane: true,
+        summary: (values) => `${values.kPeriod} ${values.smooth} ${values.dPeriod}`,
+        params: [
+            number('kPeriod', 'Période %K', 14, 2, 100),
+            number('smooth', 'Lissage %K', 3, 1, 20),
+            number('dPeriod', 'Période %D', 3, 1, 20),
+            color('color', 'Couleur %K', '#38bdf8'),
+            color('dColor', 'Couleur %D', '#f59e0b')
+        ]
+    },
+    atr: {
+        label: 'ATR',
+        enabled: false,
+        pane: true,
+        summary: (values) => `${values.period}`,
+        params: [number('period', 'Période', 14, 2, 100), color('color', 'Couleur', '#f87171'), lineWidth(1)]
     }
 };
 
@@ -132,6 +190,51 @@ export const TOOL_DEFS = {
             color('pocColor', 'Couleur du POC', '#facc15'),
             toggle('extendPoc', 'Prolonger le POC à droite', false),
             toggle('showValueArea', 'Afficher VAH / VAL', true)
+        ]
+    },
+    ray: {
+        label: 'Rayon',
+        params: [color('color', 'Couleur', '#a78bfa'), lineWidth(2), lineStyle()]
+    },
+    vline: {
+        label: 'Ligne verticale',
+        params: [color('color', 'Couleur', '#a78bfa'), lineWidth(1), lineStyle('dashed'), toggle('showDate', 'Afficher la date', true)]
+    },
+    arrow: {
+        label: 'Flèche',
+        params: [color('color', 'Couleur', '#facc15'), lineWidth(2)]
+    },
+    text: {
+        label: 'Texte',
+        params: [
+            { key: 'text', label: 'Texte', type: 'text', default: 'Note' },
+            color('color', 'Couleur', '#f2eef6'),
+            number('size', 'Taille', 14, 8, 40),
+            toggle('background', 'Fond', true)
+        ]
+    },
+    measure: {
+        label: 'Règle (prix et durée)',
+        params: [color('upColor', 'Couleur hausse', '#34d399'), color('downColor', 'Couleur baisse', '#f87171'), number('fillOpacity', 'Opacité', 0.18, 0, 1, 0.05)]
+    },
+    longpos: {
+        label: 'Position longue',
+        params: [
+            number('account', 'Taille du compte (USD)', 100000, 100, 100000000, 100),
+            number('risk', 'Risque par trade (%)', 1, 0.1, 100, 0.1),
+            color('profitColor', 'Zone de gain', '#34d399'),
+            color('lossColor', 'Zone de perte', '#f87171'),
+            number('fillOpacity', 'Opacité', 0.2, 0.05, 1, 0.05)
+        ]
+    },
+    shortpos: {
+        label: 'Position courte',
+        params: [
+            number('account', 'Taille du compte (USD)', 100000, 100, 100000000, 100),
+            number('risk', 'Risque par trade (%)', 1, 0.1, 100, 0.1),
+            color('profitColor', 'Zone de gain', '#34d399'),
+            color('lossColor', 'Zone de perte', '#f87171'),
+            number('fillOpacity', 'Opacité', 0.2, 0.05, 1, 0.05)
         ]
     }
 };

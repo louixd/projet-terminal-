@@ -1,5 +1,6 @@
-import { createChart, CrosshairMode, LineStyle } from 'https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.mjs';
+import { createChart, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries } from 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs';
 import { supabase } from './supabase.js';
+import { openSymbolSearch } from './symbol-search.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
 const DRAWINGS_KEY = 'tradio-chart-drawings';
@@ -44,11 +45,14 @@ const movingAverage = (candles, period, source = 'close') => {
 };
 const exponentialAverage = (candles, period, source = 'close') => {
     const factor = 2 / (period + 1);
-    let previous = candles.length ? priceOf(candles[0], source) : 0;
-    return candles.map((candle) => {
+    if (candles.length < period) return [];
+    let previous = candles.slice(0, period).reduce((sum, candle) => sum + priceOf(candle, source), 0) / period;
+    const result = [{ time: candles[period - 1].time, value: previous }];
+    for (const candle of candles.slice(period)) {
         previous = priceOf(candle, source) * factor + previous * (1 - factor);
-        return { time: candle.time, value: previous };
-    }).slice(period - 1);
+        result.push({ time: candle.time, value: previous });
+    }
+    return result;
 };
 const bollingerBands = (candles, period, deviations) => {
     const middle = movingAverage(candles, period);
@@ -62,7 +66,86 @@ const bollingerBands = (candles, period, deviations) => {
     });
     return { middle, upper, lower };
 };
-const distanceToSegment = (point, a, b) => {
+const smoothValues = (values, period, kind) => {
+    const result = new Array(values.length).fill(null);
+    const alpha = kind === 'rma' ? 1 / period : 2 / (period + 1);
+    let previous = null;
+    let window = [];
+    values.forEach((value, index) => {
+        if (value == null) return;
+        if (kind === 'sma') {
+            window.push(value);
+            if (window.length > period) window.shift();
+            if (window.length === period) result[index] = window.reduce((sum, item) => sum + item, 0) / period;
+            return;
+        }
+        if (previous == null) {
+            window.push(value);
+            if (window.length === period) previous = window.reduce((sum, item) => sum + item, 0) / period;
+        } else {
+            previous = alpha * value + (1 - alpha) * previous;
+        }
+        if (previous != null) result[index] = previous;
+    });
+    return result;
+};
+const toSeries = (candles, values) => values.flatMap((value, index) => (value == null || !Number.isFinite(value) ? [] : [{ time: candles[index].time, value }]));
+const relativeStrength = (candles, period) => {
+    const changes = candles.map((candle, index) => (index === 0 ? null : candle.close - candles[index - 1].close));
+    const gains = smoothValues(changes.map((change) => (change == null ? null : Math.max(change, 0))), period, 'rma');
+    const losses = smoothValues(changes.map((change) => (change == null ? null : Math.max(-change, 0))), period, 'rma');
+    return toSeries(candles, gains.map((gain, index) => (gain == null ? null : losses[index] === 0 ? 100 : 100 - 100 / (1 + gain / losses[index]))));
+};
+const macdValues = (candles, fast, slow, signal) => {
+    const closes = candles.map((candle) => candle.close);
+    const fastLine = smoothValues(closes, fast, 'ema');
+    const slowLine = smoothValues(closes, slow, 'ema');
+    const macdLine = fastLine.map((value, index) => (value == null || slowLine[index] == null ? null : value - slowLine[index]));
+    const signalLine = smoothValues(macdLine, signal, 'ema');
+    return {
+        macd: toSeries(candles, macdLine),
+        signal: toSeries(candles, signalLine),
+        histogram: toSeries(candles, macdLine.map((value, index) => (value == null || signalLine[index] == null ? null : value - signalLine[index])))
+    };
+};
+const stochasticValues = (candles, kPeriod, smooth, dPeriod) => {
+    const raw = candles.map((candle, index) => {
+        if (index < kPeriod - 1) return null;
+        const window = candles.slice(index - kPeriod + 1, index + 1);
+        const low = Math.min(...window.map((item) => item.low));
+        const high = Math.max(...window.map((item) => item.high));
+        return high === low ? 50 : ((candle.close - low) / (high - low)) * 100;
+    });
+    const k = smoothValues(raw, smooth, 'sma');
+    return { k: toSeries(candles, k), d: toSeries(candles, smoothValues(k, dPeriod, 'sma')) };
+};
+const averageTrueRange = (candles, period) => toSeries(candles, smoothValues(candles.map((candle, index) => (index === 0
+    ? candle.high - candle.low
+    : Math.max(candle.high - candle.low, Math.abs(candle.high - candles[index - 1].close), Math.abs(candle.low - candles[index - 1].close)))), period, 'rma'));
+const vwapValues = (candles, anchor) => {
+    const periodKey = (time) => {
+        const date = new Date(time * 1000);
+        if (anchor === 'month') return `${date.getUTCFullYear()}-${date.getUTCMonth()}`;
+        if (anchor === 'week') return Math.floor((time / 86400 + 3) / 7);
+        return Math.floor(time / 86400);
+    };
+    let key = null;
+    let volumeSum = 0;
+    let weightedSum = 0;
+    return candles.map((candle) => {
+        const current = periodKey(candle.time);
+        if (current !== key) {
+            key = current;
+            volumeSum = 0;
+            weightedSum = 0;
+        }
+        const volume = candle.volume || 1;
+        volumeSum += volume;
+        weightedSum += ((candle.high + candle.low + candle.close) / 3) * volume;
+        return { time: candle.time, value: weightedSum / volumeSum };
+    });
+};
+const distanceToSegment =(point, a, b) => {
     const lengthSquared = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
     const ratio = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)) / lengthSquared));
     return Math.hypot(point.x - (a.x + ratio * (b.x - a.x)), point.y - (a.y + ratio * (b.y - a.y)));
@@ -101,7 +184,12 @@ const computeProfile = (list, rows, valueAreaPercent) => {
 const parseFibLevels =(text) => String(text).split(',').map(Number).filter(Number.isFinite);
 const lineStyleOf = (style) => ({ solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }[style] ?? LineStyle.Solid);
 
-export const createMarketChart = ({ container, onSymbolChange, onBracketsChange, onDraftChange }) => {
+const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text']);
+const RISK_TOOLS = new Set(['longpos', 'shortpos']);
+const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
+const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
+
+export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onDraftChange, onRiskTool }) => {
     const settings = loadSettings();
     const drawingsBySymbol = readDrawings();
 
@@ -120,15 +208,20 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         rightPriceScale: { borderVisible: false },
         timeScale: { borderVisible: false, timeVisible: true, rightOffset: 8 }
     });
-    const candleSeries = chart.addCandlestickSeries();
-    const volumeSeries = chart.addHistogramSeries({ priceScaleId: 'volume', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+    const candleSeries = chart.addSeries(CandlestickSeries);
+    const volumeSeries = chart.addSeries(HistogramSeries, { priceScaleId: 'volume', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     const lineOptions = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-    const smaSeries = chart.addLineSeries(lineOptions);
-    const emaSeries = chart.addLineSeries(lineOptions);
-    const bollingerSeries = [0, 1, 2].map(() => chart.addLineSeries(lineOptions));
+    const smaSeries = chart.addSeries(LineSeries, lineOptions);
+    const emaSeries = chart.addSeries(LineSeries, lineOptions);
+    const bollingerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
+    const vwapSeries = chart.addSeries(LineSeries, lineOptions);
+    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr'];
+    const paneOptions = { ...lineOptions, lastValueVisible: true };
+    let paneSeries = {};
+    let rsiGuides = [];
 
-    let symbol = 'AAPL';
-    let interval = '1day';
+    let symbol = initialSymbol;
+    let interval = initialInterval;
     let candles = [];
     let bands = null;
     let positions = [];
@@ -141,6 +234,11 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
     let selected = null;
 
     const persist = () => saveSettings(settings);
+    const saveDrawings = () => {
+        const stored = readDrawings();
+        stored[symbol] = drawingsBySymbol[symbol] ?? [];
+        writeDrawings(stored);
+    };
     const drawings = () => {
         drawingsBySymbol[symbol] ??= [];
         for (const shape of drawingsBySymbol[symbol]) shape.style ??= { ...settings.tools[shape.type] };
@@ -174,8 +272,51 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
     };
 
     const renderIndicators = () => {
-        const { volume, sma, ema, bollinger } = settings.indicators;
+        const { volume, sma, ema, bollinger, vwap, rsi, macd, stochastic, atr } = settings.indicators;
         chart.priceScale('volume').applyOptions({ scaleMargins: { top: 1 - volume.height / 100, bottom: 0 } });
+        for (const seriesList of Object.values(paneSeries)) seriesList.forEach((series) => chart.removeSeries(series));
+        paneSeries = {};
+        rsiGuides = [];
+        for (let index = chart.panes().length - 1; index > 0; index -= 1) chart.removePane(index);
+        const panes = candles.length ? PANE_KEYS.filter((key) => settings.indicators[key].enabled) : [];
+        panes.forEach((key, index) => {
+            const pane = index + 1;
+            paneSeries[key] = key === 'macd'
+                ? [chart.addSeries(HistogramSeries, { ...paneOptions, lastValueVisible: false }, pane), chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
+                : key === 'stochastic'
+                    ? [chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
+                    : [chart.addSeries(LineSeries, paneOptions, pane)];
+        });
+        chart.panes().forEach((pane, index) => pane.setStretchFactor?.(index === 0 ? 3 : 1));
+
+        vwapSeries.applyOptions({ color: vwap.color, lineWidth: vwap.width });
+        vwapSeries.setData(vwap.enabled ? vwapValues(candles, vwap.anchor) : []);
+
+        if (paneSeries.rsi) {
+            paneSeries.rsi[0].applyOptions({ color: rsi.color, lineWidth: rsi.width });
+            paneSeries.rsi[0].setData(relativeStrength(candles, rsi.period));
+            rsiGuides = [rsi.overbought, 50, rsi.oversold].map((price) => paneSeries.rsi[0].createPriceLine({ price, color: 'rgba(170, 161, 179, 0.45)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false }));
+        }
+        if (paneSeries.macd) {
+            const values = macdValues(candles, macd.fast, macd.slow, macd.signal);
+            const [histogram, line, signal] = paneSeries.macd;
+            histogram.setData(values.histogram.map((point) => ({ ...point, color: hexToRgba(point.value >= 0 ? macd.upColor : macd.downColor, 0.6) })));
+            line.applyOptions({ color: macd.color, lineWidth: 1 });
+            line.setData(values.macd);
+            signal.applyOptions({ color: macd.signalColor, lineWidth: 1 });
+            signal.setData(values.signal);
+        }
+        if (paneSeries.stochastic) {
+            const values = stochasticValues(candles, stochastic.kPeriod, stochastic.smooth, stochastic.dPeriod);
+            paneSeries.stochastic[0].applyOptions({ color: stochastic.color, lineWidth: 1 });
+            paneSeries.stochastic[0].setData(values.k);
+            paneSeries.stochastic[1].applyOptions({ color: stochastic.dColor, lineWidth: 1 });
+            paneSeries.stochastic[1].setData(values.d);
+        }
+        if (paneSeries.atr) {
+            paneSeries.atr[0].applyOptions({ color: atr.color, lineWidth: atr.width });
+            paneSeries.atr[0].setData(averageTrueRange(candles, atr.period));
+        }
         volumeSeries.setData(volume.enabled ? candles.map((candle) => {
             const rising = candle.close >= candle.open;
             const base = volume.candleColors ? (rising ? settings.chart.up : settings.chart.down) : (rising ? volume.upColor : volume.downColor);
@@ -261,9 +402,28 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         }
     };
 
+    const BINANCE_INTERVALS = { '1min': '1m', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
+    const loadCryptoFallback = async (requested) => {
+        const match = /^([A-Z0-9]{2,10})\/USDT?$/.exec(requested);
+        if (!match || !BINANCE_INTERVALS[interval]) return null;
+        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${match[1]}USDT&interval=${BINANCE_INTERVALS[interval]}&limit=500`);
+        if (!response.ok) return null;
+        const rows = await response.json();
+        return Array.isArray(rows) ? rows.map((row) => ({
+            time: Math.floor(row[0] / 1000), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5])
+        })) : null;
+    };
+
     const loadCandles = async () => {
-        setStatus(`Chargement de ${symbol}…`);
-        const { data, error } = await supabase.functions.invoke('market-candles', { body: { symbol, interval } });
+        const requested = symbol;
+        const requestedInterval = interval;
+        setStatus(`Chargement de ${requested}…`);
+        let { data, error } = await supabase.functions.invoke('market-candles', { body: { symbol: requested, interval } }).catch((caught) => ({ data: null, error: caught }));
+        if (error || data?.error || !data?.candles?.length) {
+            const fallback = await loadCryptoFallback(requested).catch(() => null);
+            if (fallback?.length) ({ data, error } = { data: { candles: fallback }, error: null });
+        }
+        if (requested !== symbol || requestedInterval !== interval) return;
         if (error || data?.error || !Array.isArray(data?.candles) || data.candles.length === 0) {
             let reason = data?.error;
             if (!reason && error?.context instanceof Response) {
@@ -303,12 +463,13 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         removeTradeLines();
         const { up, down } = settings.chart;
         for (const position of positions.filter((item) => item.symbol === symbol)) {
-            addTradeLine({ kind: 'entry', owner: position, price: Number(position.entry_price), color: '#f2eef6', title: `Entrée ${position.leverage}× · glisser = TP/SL` });
+            const side = position.side ?? 'long';
+            addTradeLine({ kind: 'entry', side, owner: position, price: Number(position.entry_price), color: side === 'short' ? down : up, title: `${side === 'short' ? 'Short' : 'Long'} ${position.leverage}× · glisser = TP/SL` });
             if (position.take_profit_price != null) addTradeLine({ kind: 'tp', owner: position, price: Number(position.take_profit_price), color: up, title: 'TP' });
             if (position.stop_loss_price != null) addTradeLine({ kind: 'sl', owner: position, price: Number(position.stop_loss_price), color: down, title: 'SL' });
         }
         if (draft?.symbol === symbol && draft.limit > 0) {
-            addTradeLine({ kind: 'limit', owner: 'draft', price: draft.limit, color: '#8b5cf6', title: 'Ordre limite · glisser = TP/SL' });
+            addTradeLine({ kind: 'limit', side: draft.side ?? 'long', owner: 'draft', price: draft.limit, color: '#8b5cf6', title: `${draft.side === 'short' ? 'Sell' : 'Buy'} ${draft.isLimit ? 'limit' : 'marché'} · glisser = TP/SL` });
             if (draft.tp > 0) addTradeLine({ kind: 'tp', owner: 'draft', price: draft.tp, color: up, title: 'TP (ordre)' });
             if (draft.sl > 0) addTradeLine({ kind: 'sl', owner: 'draft', price: draft.sl, color: down, title: 'SL (ordre)' });
         }
@@ -363,7 +524,13 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         const b = shape.b && toScreen(shape.b);
         if (!a) return [];
         if (shape.type === 'hline') return [{ key: 'a', x: chartHost.clientWidth / 2, y: a.y }];
+        if (shape.type === 'vline') return [{ key: 'a', x: a.x, y: chartHost.clientHeight / 3 }];
+        if (shape.type === 'text') return [{ key: 'a', ...a }];
         if (!b) return [];
+        if (RISK_TOOLS.has(shape.type)) {
+            const stopY = candleSeries.priceToCoordinate(shape.stop);
+            return [{ key: 'a', ...a }, { key: 'b', x: b.x, y: b.y }, ...(stopY == null ? [] : [{ key: 'stop', x: a.x, y: stopY }])];
+        }
         if (shape.type === 'vprofile') {
             const profile = rangeProfile(shape);
             const middle = profile ? candleSeries.priceToCoordinate((profile.low + profile.high) / 2) : (a.y + b.y) / 2;
@@ -389,12 +556,24 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
             const a = toScreen(shape.a);
             if (!a) continue;
             if (shape.type === 'hline' && Math.abs(point.y - a.y) <= HIT_TOLERANCE) return shape;
+            if (shape.type === 'vline' && Math.abs(point.x - a.x) <= HIT_TOLERANCE) return shape;
+            if (shape.type === 'text') {
+                context.font = `${shape.style.size}px Inter, system-ui, sans-serif`;
+                const textWidth = context.measureText(shape.style.text || ' ').width;
+                context.font = '11px Inter, system-ui, sans-serif';
+                if (point.x >= a.x - 4 && point.x <= a.x + textWidth + 4 && point.y >= a.y - shape.style.size - 4 && point.y <= a.y + 6) return shape;
+                continue;
+            }
             const b = shape.b && toScreen(shape.b);
             if (!b) continue;
             const [left, right, top, bottom] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
-            if (shape.type === 'trend') {
-                const [start, end] = extendSegment(a, b, shape.style.extend, width);
+            if (shape.type === 'trend' || shape.type === 'ray' || shape.type === 'arrow') {
+                const [start, end] = shape.type === 'ray' ? rayEnds(a, b, width) : extendSegment(a, b, shape.style.extend, width);
                 if (distanceToSegment(point, start, end) <= HIT_TOLERANCE) return shape;
+            } else if (RISK_TOOLS.has(shape.type)) {
+                const stopY = candleSeries.priceToCoordinate(shape.stop) ?? a.y;
+                if (point.x >= left - HIT_TOLERANCE && point.x <= right + HIT_TOLERANCE
+                    && point.y >= Math.min(b.y, stopY) - HIT_TOLERANCE && point.y <= Math.max(b.y, stopY) + HIT_TOLERANCE) return shape;
             } else if (shape.type === 'vprofile') {
                 const profile = rangeProfile(shape);
                 const profileTop = profile && candleSeries.priceToCoordinate(profile.high);
@@ -420,8 +599,9 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         title: TOOL_DEFS[shape.type].label,
         params: TOOL_DEFS[shape.type].params,
         values: shape.style,
-        onChange: () => writeDrawings(drawingsBySymbol),
+        onChange: () => saveDrawings(),
         extraActions: [
+            ...(RISK_TOOLS.has(shape.type) && onRiskTool ? [{ label: 'Préparer l’ordre', run: () => onRiskTool(riskSummary(shape)) }] : []),
             { label: 'Définir par défaut', run: () => { settings.tools[shape.type] = { ...shape.style }; persist(); } },
             { label: 'Supprimer', danger: true, run: () => deleteDrawing(shape) }
         ]
@@ -429,7 +609,7 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
 
     const deleteDrawing = (shape) => {
         drawingsBySymbol[symbol] = drawings().filter((item) => item !== shape);
-        writeDrawings(drawingsBySymbol);
+        saveDrawings();
         if (selected === shape) select(null);
     };
 
@@ -484,7 +664,7 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         select(shape);
         if (shape) {
             const start = pointFromEvent(event);
-            if (start) startDrag(event, { type: 'drawing', shape, start, original: { a: { ...shape.a }, b: shape.b && { ...shape.b } } });
+            if (start) startDrag(event, { type: 'drawing', shape, start, original: { a: { ...shape.a }, b: shape.b && { ...shape.b }, stop: shape.stop } });
         }
     }, true);
 
@@ -505,7 +685,8 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         }
         if (dragging.type === 'handle') {
             const current = pointFromEvent(event);
-            if (current) dragging.shape[dragging.key] = current;
+            if (current && dragging.key === 'stop') dragging.shape.stop = current.price;
+            else if (current) dragging.shape[dragging.key] = current;
             return;
         }
         if (dragging.type === 'drawing') {
@@ -516,12 +697,13 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
             const move = (original) => pointFromLogical(logicalOf(original) + deltaLogical, original.price + deltaPrice);
             dragging.shape.a = move(dragging.original.a);
             if (dragging.original.b) dragging.shape.b = move(dragging.original.b);
+            if (dragging.original.stop != null) dragging.shape.stop = dragging.original.stop + deltaPrice;
             return;
         }
         const price = candleSeries.coordinateToPrice(point.y);
         if (price == null || price <= 0) return;
         const { line } = dragging;
-        if (line.origin) dragging.kind = price > line.origin ? 'tp' : 'sl';
+        if (line.origin) dragging.kind = (price > line.origin) === (line.side !== 'short') ? 'tp' : 'sl';
         line.priceLine.applyOptions({
             price,
             color: dragging.kind === 'tp' ? settings.chart.up : settings.chart.down,
@@ -535,7 +717,7 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         if (chartHost.hasPointerCapture(dragging.pointerId)) chartHost.releasePointerCapture(dragging.pointerId);
         const finished = dragging;
         dragging = null;
-        if (finished.type === 'drawing' || finished.type === 'handle') writeDrawings(drawingsBySymbol);
+        if (finished.type === 'drawing' || finished.type === 'handle') saveDrawings();
         else {
             dragging = finished;
             if (finished.kind) commitTradeDrag();
@@ -557,7 +739,7 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
     overlay.addEventListener('pointerdown', (event) => {
         const point = pointFromEvent(event);
         if (!point || event.button !== 0) return;
-        if (activeTool !== 'hline' && !pendingPoint) {
+        if (!SINGLE_CLICK_TOOLS.has(activeTool) && !pendingPoint) {
             pendingPoint = point;
             pressStart = localPoint(event);
             overlay.setPointerCapture(event.pointerId);
@@ -575,11 +757,18 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
     });
 
     const finishDrawing = (point) => {
-        const shape = { type: activeTool, a: activeTool === 'hline' ? point : pendingPoint, b: activeTool === 'hline' ? null : point, style: { ...settings.tools[activeTool] } };
+        const single = SINGLE_CLICK_TOOLS.has(activeTool);
+        const shape = { type: activeTool, a: single ? point : pendingPoint, b: single ? null : point, style: { ...settings.tools[activeTool] } };
+        if (RISK_TOOLS.has(activeTool)) {
+            const direction = activeTool === 'longpos' ? 1 : -1;
+            const distance = Math.abs(point.price - shape.a.price) || shape.a.price * 0.01;
+            shape.b = { ...point, price: shape.a.price + direction * distance };
+            shape.stop = shape.a.price - direction * distance;
+        }
         pendingPoint = null;
         pressStart = null;
         drawings().push(shape);
-        writeDrawings(drawingsBySymbol);
+        saveDrawings();
         settings.drawingsVisible = true;
         persist();
         updateVisibilityButton();
@@ -712,6 +901,71 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         if (style.showPoc) levelLine(profile.poc, style.pocColor, 'POC', style.extendPoc);
     };
 
+    const rayEnds = (a, b, width) => {
+        if (a.x === b.x) return [a, { x: b.x, y: b.y > a.y ? chartHost.clientHeight : 0 }];
+        const edge = b.x > a.x ? width : 0;
+        return [a, { x: edge, y: a.y + ((b.y - a.y) / (b.x - a.x)) * (edge - a.x) }];
+    };
+    const tag = (text, x, y, background) => {
+        const textWidth = context.measureText(text).width;
+        context.fillStyle = background;
+        context.fillRect(x - textWidth / 2 - 6, y - 11, textWidth + 12, 18);
+        context.fillStyle = '#ffffff';
+        context.fillText(text, x - textWidth / 2, y + 2);
+    };
+    const formatNumber = (value, digits = 2) => Number(value).toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: Math.min(2, digits) });
+    const drawMeasure = (shape, a, b) => {
+        const style = shape.style;
+        const change = shape.b.price - shape.a.price;
+        const color = change >= 0 ? style.upColor : style.downColor;
+        context.fillStyle = hexToRgba(color, style.fillOpacity);
+        context.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        context.strokeStyle = color;
+        context.lineWidth = 1;
+        strokeLine({ x: (a.x + b.x) / 2, y: a.y }, { x: (a.x + b.x) / 2, y: b.y }, { style: 'solid' });
+        strokeLine({ x: a.x, y: (a.y + b.y) / 2 }, { x: b.x, y: (a.y + b.y) / 2 }, { style: 'solid' });
+        const bars = Math.round((logicalOf(shape.b) ?? 0) - (logicalOf(shape.a) ?? 0));
+        const seconds = Math.abs((shape.b.time ?? 0) - (shape.a.time ?? 0));
+        const duration = seconds >= 86400 ? `${Math.round(seconds / 86400)} j` : `${Math.round(seconds / 3600)} h`;
+        tag(`${change >= 0 ? '+' : ''}${formatNumber(change)} (${formatNumber((change / shape.a.price) * 100)} %) · ${bars} barres · ${duration}`, (a.x + b.x) / 2, Math.max(a.y, b.y) + 16, color);
+    };
+    const riskSummary = (shape) => {
+        const side = shape.type === 'longpos' ? 'long' : 'short';
+        const entry = shape.a.price;
+        const target = shape.b.price;
+        const stop = shape.stop;
+        const riskPerUnit = Math.abs(entry - stop);
+        const rewardPerUnit = Math.abs(target - entry);
+        const riskAmount = (shape.style.account * shape.style.risk) / 100;
+        const quantity = riskPerUnit > 0 ? riskAmount / riskPerUnit : 0;
+        return {
+            side, symbol, entry, target, stop, quantity,
+            ratio: riskPerUnit > 0 ? rewardPerUnit / riskPerUnit : 0,
+            riskAmount, rewardAmount: quantity * rewardPerUnit
+        };
+    };
+    const drawRiskTool = (shape, a, b) => {
+        const style = shape.style;
+        const stopY = candleSeries.priceToCoordinate(shape.stop);
+        if (stopY == null) return;
+        const left = Math.min(a.x, b.x);
+        const right = Math.max(a.x, b.x);
+        const summary = riskSummary(shape);
+        context.fillStyle = hexToRgba(style.profitColor, style.fillOpacity);
+        context.fillRect(left, a.y, right - left, b.y - a.y);
+        context.fillStyle = hexToRgba(style.lossColor, style.fillOpacity);
+        context.fillRect(left, a.y, right - left, stopY - a.y);
+        context.strokeStyle = '#aaa1b3';
+        context.lineWidth = 1;
+        strokeLine({ x: left, y: a.y }, { x: right, y: a.y }, { style: 'solid' });
+        const middle = (left + right) / 2;
+        const percent = (price) => formatNumber((Math.abs(price - summary.entry) / summary.entry) * 100);
+        const targetAbove = b.y < stopY;
+        tag(`Cible ${formatNumber(summary.target)} (${percent(summary.target)} %) · +${formatNumber(summary.rewardAmount)} $`, middle, b.y + (targetAbove ? -12 : 14), style.profitColor);
+        tag(`Stop ${formatNumber(summary.stop)} (${percent(summary.stop)} %) · -${formatNumber(summary.riskAmount)} $`, middle, stopY + (targetAbove ? 14 : -12), style.lossColor);
+        tag(`${summary.side === 'long' ? 'Long' : 'Short'} · R:R ${formatNumber(summary.ratio)} · Qté ${formatNumber(summary.quantity, 4)}`, middle, a.y + (targetAbove ? 14 : -12), 'rgba(31, 26, 39, 0.92)');
+    };
+
     const drawShape = (shape, width, isSelected) => {
         const style = shape.style;
         const a = toScreen(shape.a);
@@ -722,12 +976,42 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         if (shape.type === 'hline') {
             strokeLine({ x: 0, y: a.y }, { x: width, y: a.y }, style);
             if (style.showPrice) context.fillText(shape.a.price.toFixed(2), 6, a.y - 4);
+        } else if (shape.type === 'vline') {
+            strokeLine({ x: a.x, y: 0 }, { x: a.x, y: chartHost.clientHeight }, style);
+            if (style.showDate && shape.a.time) context.fillText(new Date(shape.a.time * 1000).toISOString().slice(0, 16).replace('T', ' '), a.x + 4, 14);
+        } else if (shape.type === 'text') {
+            context.font = `${style.size}px Inter, system-ui, sans-serif`;
+            const text = style.text || ' ';
+            if (style.background) {
+                context.fillStyle = 'rgba(21, 17, 27, 0.8)';
+                context.fillRect(a.x - 4, a.y - style.size - 2, context.measureText(text).width + 8, style.size + 8);
+            }
+            context.fillStyle = style.color;
+            context.fillText(text, a.x, a.y);
+            context.font = '11px Inter, system-ui, sans-serif';
         } else {
             const b = toScreen(shape.b);
             if (!b) return;
             if (shape.type === 'trend') {
                 const [start, end] = extendSegment(a, b, style.extend, width);
                 strokeLine(start, end, style);
+            } else if (shape.type === 'ray') {
+                const [start, end] = rayEnds(a, b, width);
+                strokeLine(start, end, style);
+            } else if (shape.type === 'arrow') {
+                strokeLine(a, b, { style: 'solid' });
+                const angle = Math.atan2(b.y - a.y, b.x - a.x);
+                const head = 8 + style.width * 2;
+                context.beginPath();
+                context.moveTo(b.x, b.y);
+                context.lineTo(b.x - head * Math.cos(angle - 0.45), b.y - head * Math.sin(angle - 0.45));
+                context.lineTo(b.x - head * Math.cos(angle + 0.45), b.y - head * Math.sin(angle + 0.45));
+                context.closePath();
+                context.fill();
+            } else if (shape.type === 'measure') {
+                drawMeasure(shape, a, b);
+            } else if (RISK_TOOLS.has(shape.type)) {
+                drawRiskTool(shape, a, b);
             } else if (shape.type === 'rect') {
                 context.fillStyle = hexToRgba(style.color, style.fillOpacity);
                 context.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
@@ -801,20 +1085,22 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
 
     const updateVisibilityButton = () => {
         visibilityButton.setAttribute('aria-pressed', String(!settings.drawingsVisible));
-        visibilityButton.textContent = settings.drawingsVisible ? 'Masquer' : 'Afficher';
+        visibilityButton.innerHTML = settings.drawingsVisible ? EYE_ICON : EYE_OFF_ICON;
+        visibilityButton.title = settings.drawingsVisible ? 'Masquer les dessins' : 'Afficher les dessins';
     };
 
-    const symbolInput = container.querySelector('[data-chart-symbol]');
-    container.querySelector('[data-chart-symbol-form]').addEventListener('submit', (event) => {
-        event.preventDefault();
-        const next = symbolInput.value.trim().toUpperCase();
-        if (!/^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(next)) return;
+    const symbolLabel = container.querySelector('[data-chart-symbol-label]');
+    const changeSymbol = (next) => {
+        if (!/^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(next) || next === symbol) return;
+        drawingsBySymbol[next] = readDrawings()[next] ?? [];
         symbol = next;
-        symbolInput.value = next;
+        symbolLabel.textContent = next;
         select(null);
         onSymbolChange?.(symbol);
         loadCandles();
-    });
+    };
+    container.querySelector('[data-chart-symbol-form]').addEventListener('submit', (event) => event.preventDefault());
+    container.querySelector('[data-chart-symbol]').addEventListener('click', () => openSymbolSearch({ current: symbol, onPick: changeSymbol }));
     container.querySelector('[data-chart-interval]').addEventListener('change', (event) => {
         interval = event.target.value;
         loadCandles();
@@ -822,16 +1108,14 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
     container.querySelectorAll('[data-tool]').forEach((button) => {
         button.addEventListener('click', () => setTool(button.dataset.tool));
         if (TOOL_DEFS[button.dataset.tool]) {
-            button.addEventListener('contextmenu', (event) => {
+            const openDefaults = (event) => {
                 event.preventDefault();
                 const type = button.dataset.tool;
-                openSettingsDialog({ title: `${TOOL_DEFS[type].label} · par défaut`, params: TOOL_DEFS[type].params, values: settings.tools[type], onChange: persist });
-            });
+                openSettingsDialog({ title: `${TOOL_DEFS[type].label} · réglages`, params: TOOL_DEFS[type].params, values: settings.tools[type], onChange: persist });
+            };
+            button.addEventListener('dblclick', openDefaults);
+            button.addEventListener('contextmenu', openDefaults);
         }
-    });
-    container.querySelector('[data-tool-defaults]').addEventListener('click', () => {
-        const type = TOOL_DEFS[activeTool] ? activeTool : 'trend';
-        openSettingsDialog({ title: `${TOOL_DEFS[type].label} · par défaut`, params: TOOL_DEFS[type].params, values: settings.tools[type], onChange: persist });
     });
     visibilityButton.addEventListener('click', () => {
         settings.drawingsVisible = !settings.drawingsVisible;
@@ -841,7 +1125,7 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
     });
     container.querySelector('[data-clear-drawings]').addEventListener('click', () => {
         drawingsBySymbol[symbol] = [];
-        writeDrawings(drawingsBySymbol);
+        saveDrawings();
         select(null);
     });
     container.querySelector('[data-edit-selection]').addEventListener('click', () => selected && openDrawingSettings(selected));
@@ -861,6 +1145,8 @@ export const createMarketChart = ({ container, onSymbolChange, onBracketsChange,
         }
     });
 
+    symbolLabel.textContent = symbol;
+    container.querySelector('[data-chart-interval]').value = interval;
     select(null);
     setTool('cursor');
     updateVisibilityButton();

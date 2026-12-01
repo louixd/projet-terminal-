@@ -3,8 +3,9 @@
 ## Comportement
 
 - Chaque compte reçoit un portefeuille de 100 000 USD virtuels.
-- Tout actif coté en dollars chez Twelve Data est accepté (actions, ETF, indices, cryptos comme BTC/USD, forex comme EUR/USD, or XAU/USD), en positions longues, avec un levier de 1× à 10×.
-- « Acheter » ouvre une position; « Vendre » ferme la position choisie.
+- Tout actif coté en dollars chez Twelve Data est accepté (actions, ETF, indices, cryptos comme BTC/USD, forex comme EUR/USD, or XAU/USD), en positions longues ou courtes (short), avec un levier de 1× à 10×.
+- « Acheter / Long » ouvre une position longue, « Vendre / Short » une position courte, au marché ou en ordre limite (buy limit / sell limit). Chaque position se ferme depuis la liste des positions ouvertes.
+- « Historique » récapitule les trades clôturés : entrée, sortie, marge investie, levier, exposition, P&L, rendement et durée.
 - La marge est réservée à l’ouverture. Une position est liquidée si sa perte atteint cette marge. Les frais, dividendes, intérêts et le glissement ne sont pas simulés.
 - Les ordres et soldes sont stockés dans Supabase et isolés par utilisateur. Le classement public ne montre que le pseudonyme et les résultats agrégés.
 - Les cours de position et le classement sont recalculés toutes les heures. Week et Month utilisent respectivement les 7 et 30 derniers jours.
