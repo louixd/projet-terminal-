@@ -274,12 +274,15 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const renderIndicators = () => {
         const { volume, sma, ema, bollinger, vwap, rsi, macd, stochastic, atr } = settings.indicators;
         chart.priceScale('volume').applyOptions({ scaleMargins: { top: 1 - volume.height / 100, bottom: 0 } });
-        for (const seriesList of Object.values(paneSeries)) seriesList.forEach((series) => chart.removeSeries(series));
-        paneSeries = {};
-        rsiGuides = [];
-        for (let index = chart.panes().length - 1; index > 0; index -= 1) chart.removePane(index);
         const panes = candles.length ? PANE_KEYS.filter((key) => settings.indicators[key].enabled) : [];
-        panes.forEach((key, index) => {
+        const samePanes = panes.join(',') === Object.keys(paneSeries).join(',');
+        if (!samePanes) {
+            for (const seriesList of Object.values(paneSeries)) seriesList.forEach((series) => chart.removeSeries(series));
+            paneSeries = {};
+            rsiGuides = [];
+            for (let index = chart.panes().length - 1; index > 0; index -= 1) chart.removePane(index);
+        }
+        if (!samePanes) panes.forEach((key, index) => {
             const pane = index + 1;
             paneSeries[key] = key === 'macd'
                 ? [chart.addSeries(HistogramSeries, { ...paneOptions, lastValueVisible: false }, pane), chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
@@ -287,12 +290,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     ? [chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
                     : [chart.addSeries(LineSeries, paneOptions, pane)];
         });
-        chart.panes().forEach((pane, index) => pane.setStretchFactor?.(index === 0 ? 3 : 1));
+        if (!samePanes) chart.panes().forEach((pane, index) => pane.setStretchFactor?.(index === 0 ? 3 : 1));
 
         vwapSeries.applyOptions({ color: vwap.color, lineWidth: vwap.width });
         vwapSeries.setData(vwap.enabled ? vwapValues(candles, vwap.anchor) : []);
 
         if (paneSeries.rsi) {
+            rsiGuides.forEach((line) => paneSeries.rsi[0].removePriceLine(line));
             paneSeries.rsi[0].applyOptions({ color: rsi.color, lineWidth: rsi.width });
             paneSeries.rsi[0].setData(relativeStrength(candles, rsi.period));
             rsiGuides = [rsi.overbought, 50, rsi.oversold].map((price) => paneSeries.rsi[0].createPriceLine({ price, color: 'rgba(170, 161, 179, 0.45)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false }));
@@ -403,8 +407,167 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
 
     const BINANCE_INTERVALS = { '1min': '1m', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
-    const loadCryptoFallback = async (requested) => {
+    const FIAT_BASES = new Set(['EUR', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY', 'USD', 'XAU', 'XAG', 'XPT', 'XPD', 'WTI', 'CNY', 'SEK', 'NOK', 'MXN', 'SGD', 'HKD']);
+    const cryptoBase = (requested) => {
         const match = /^([A-Z0-9]{2,10})\/USDT?$/.exec(requested);
+        return match && !FIAT_BASES.has(match[1]) ? match[1] : null;
+    };
+    const liveBadge = container.querySelector('[data-live-badge]');
+    const replayBar = container.querySelector('[data-replay-bar]');
+    const replayButton = container.querySelector('[data-replay]');
+    const replayPlayButton = container.querySelector('[data-replay-play]');
+    const replayInfo = container.querySelector('[data-replay-info]');
+    let liveSocket = null;
+    let liveTimer = null;
+    let liveStamp = 0;
+    let indicatorTimer = null;
+    let allCandles = [];
+    let replay = null;
+    let replayPicking = false;
+
+    const setLiveBadge = (state) => {
+        liveBadge.dataset.state = state;
+        liveBadge.textContent = { live: '● Temps réel', polling: '● Actualisé chaque minute', replay: '● Replay', off: '○ Hors ligne' }[state] ?? '';
+    };
+    const stopLive = () => {
+        if (liveSocket) {
+            liveSocket.onclose = null;
+            liveSocket.close();
+            liveSocket = null;
+        }
+        window.clearInterval(liveTimer);
+        liveTimer = null;
+    };
+    const applyLiveCandle = (candle) => {
+        const last = allCandles.at(-1);
+        if (!last || candle.time < last.time) return;
+        if (candle.time === last.time) allCandles[allCandles.length - 1] = candle;
+        else allCandles.push(candle);
+        if (replay) return;
+        candles = allCandles;
+        candleSeries.update({ time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
+        if (!indicatorTimer) {
+            indicatorTimer = window.setTimeout(() => {
+                indicatorTimer = null;
+                if (!replay) renderIndicators();
+            }, 3000);
+        }
+    };
+    const startLive = (source) => {
+        stopLive();
+        const stamp = ++liveStamp;
+        const base = cryptoBase(symbol);
+        if (source === 'binance' && base && BINANCE_INTERVALS[interval]) {
+            const connect = () => {
+                if (stamp !== liveStamp) return;
+                liveSocket = new WebSocket(`wss://data-stream.binance.vision/ws/${base.toLowerCase()}usdt@kline_${BINANCE_INTERVALS[interval]}`);
+                liveSocket.onopen = () => stamp === liveStamp && !replay && setLiveBadge('live');
+                liveSocket.onmessage = (event) => {
+                    if (stamp !== liveStamp) return;
+                    const kline = JSON.parse(event.data)?.k;
+                    if (!kline) return;
+                    applyLiveCandle({ time: Math.floor(kline.t / 1000), open: Number(kline.o), high: Number(kline.h), low: Number(kline.l), close: Number(kline.c), volume: Number(kline.v) });
+                };
+                liveSocket.onclose = () => {
+                    if (stamp !== liveStamp) return;
+                    if (!replay) setLiveBadge('off');
+                    window.setTimeout(connect, 5000);
+                };
+            };
+            connect();
+            return;
+        }
+        setLiveBadge('polling');
+        liveTimer = window.setInterval(async () => {
+            if (document.hidden || stamp !== liveStamp) return;
+            const { data } = await supabase.functions.invoke('market-candles', { body: { symbol, interval } }).catch(() => ({ data: null }));
+            if (stamp !== liveStamp || !Array.isArray(data?.candles)) return;
+            data.candles.slice(-2).forEach(applyLiveCandle);
+        }, 60000);
+    };
+
+    const showCandles = (list) => {
+        candles = list;
+        candleSeries.setData(candles);
+        renderIndicators();
+        renderTradeLines();
+    };
+    const updateReplayUi = () => {
+        replayBar.hidden = !replay && !replayPicking;
+        replayButton.setAttribute('aria-pressed', String(Boolean(replay) || replayPicking));
+        replayPlayButton.textContent = replay?.timer ? '⏸ Pause' : '▶ Lecture';
+        replayPlayButton.disabled = !replay;
+        container.querySelector('[data-replay-step]').disabled = !replay;
+        replayInfo.textContent = replay
+            ? `${new Date(candles.at(-1).time * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${allCandles.length - replay.index - 1} bougie(s) restante(s)`
+            : 'Clique sur une bougie pour choisir le point de départ.';
+    };
+    const pauseReplay = () => {
+        if (!replay) return;
+        window.clearInterval(replay.timer);
+        replay.timer = null;
+        updateReplayUi();
+    };
+    const stepReplay = () => {
+        if (!replay) return;
+        if (replay.index >= allCandles.length - 1) {
+            pauseReplay();
+            return;
+        }
+        replay.index += 1;
+        candles = allCandles.slice(0, replay.index + 1);
+        const candle = candles.at(-1);
+        candleSeries.update({ time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
+        renderIndicators();
+        updateReplayUi();
+    };
+    const playReplay = () => {
+        if (!replay) return;
+        if (replay.timer) {
+            pauseReplay();
+            return;
+        }
+        const speed = Number(container.querySelector('[data-replay-speed]').value) || 1;
+        replay.timer = window.setInterval(stepReplay, Math.max(60, 1000 / speed));
+        updateReplayUi();
+    };
+    const startReplayAt = (index) => {
+        replayPicking = false;
+        replay = { index: Math.max(1, Math.min(allCandles.length - 1, index)), timer: null };
+        select(null);
+        setTool('cursor');
+        showCandles(allCandles.slice(0, replay.index + 1));
+        setLiveBadge('replay');
+        updateReplayUi();
+    };
+    const exitReplay = () => {
+        const wasActive = Boolean(replay);
+        pauseReplay();
+        replay = null;
+        replayPicking = false;
+        setTool('cursor');
+        updateReplayUi();
+        if (wasActive) {
+            showCandles(allCandles);
+            setLiveBadge(liveSocket ? 'live' : liveTimer ? 'polling' : 'off');
+        }
+    };
+    const toggleReplay = () => {
+        if (replay || replayPicking) {
+            exitReplay();
+            return;
+        }
+        if (allCandles.length < 10) return;
+        replayPicking = true;
+        select(null);
+        setTool('cursor');
+        overlay.style.pointerEvents = 'auto';
+        overlay.style.cursor = 'crosshair';
+        updateReplayUi();
+    };
+
+    const loadCryptoFallback = async (requested) => {
+        const match = cryptoBase(requested) ? [null, cryptoBase(requested)] : null;
         if (!match || !BINANCE_INTERVALS[interval]) return null;
         const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${match[1]}USDT&interval=${BINANCE_INTERVALS[interval]}&limit=500`);
         if (!response.ok) return null;
@@ -418,10 +581,19 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const requested = symbol;
         const requestedInterval = interval;
         setStatus(`Chargement de ${requested}…`);
-        let { data, error } = await supabase.functions.invoke('market-candles', { body: { symbol: requested, interval } }).catch((caught) => ({ data: null, error: caught }));
-        if (error || data?.error || !data?.candles?.length) {
-            const fallback = await loadCryptoFallback(requested).catch(() => null);
-            if (fallback?.length) ({ data, error } = { data: { candles: fallback }, error: null });
+        stopLive();
+        liveStamp += 1;
+        if (replay || replayPicking) exitReplay();
+        setLiveBadge('off');
+        let source = 'provider';
+        let data = null;
+        let error = null;
+        const direct = await loadCryptoFallback(requested).catch(() => null);
+        if (direct?.length) {
+            data = { candles: direct };
+            source = 'binance';
+        } else {
+            ({ data, error } = await supabase.functions.invoke('market-candles', { body: { symbol: requested, interval } }).catch((caught) => ({ data: null, error: caught })));
         }
         if (requested !== symbol || requestedInterval !== interval) return;
         if (error || data?.error || !Array.isArray(data?.candles) || data.candles.length === 0) {
@@ -430,17 +602,20 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 reason = await error.context.clone().json().then((body) => body?.error).catch(() => null);
             }
             candles = [];
+            allCandles = [];
             candleSeries.setData([]);
             renderIndicators();
             setStatus(reason ?? `Impossible de charger les cotations de ${symbol}.`);
             return;
         }
-        candles = data.candles;
+        allCandles = data.candles;
+        candles = allCandles;
         candleSeries.setData(candles);
         renderIndicators();
         chart.timeScale().fitContent();
         setStatus('');
         renderTradeLines();
+        startLive(source);
     };
 
     const removeTradeLines = () => {
@@ -737,6 +912,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     });
     let pressStart = null;
     overlay.addEventListener('pointerdown', (event) => {
+        if (replayPicking) {
+            const logical = chart.timeScale().coordinateToLogical(localPoint(event).x);
+            if (logical != null) startReplayAt(Math.round(logical));
+            return;
+        }
         const point = pointFromEvent(event);
         if (!point || event.button !== 0) return;
         if (!SINGLE_CLICK_TOOLS.has(activeTool) && !pendingPoint) {
@@ -1147,6 +1327,20 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
 
     symbolLabel.textContent = symbol;
     container.querySelector('[data-chart-interval]').value = interval;
+    replayButton.addEventListener('click', toggleReplay);
+    replayPlayButton.addEventListener('click', playReplay);
+    container.querySelector('[data-replay-step]').addEventListener('click', () => {
+        pauseReplay();
+        stepReplay();
+    });
+    container.querySelector('[data-replay-exit]').addEventListener('click', exitReplay);
+    container.querySelector('[data-replay-speed]').addEventListener('change', () => {
+        if (replay?.timer) {
+            pauseReplay();
+            playReplay();
+        }
+    });
+    updateReplayUi();
     select(null);
     setTool('cursor');
     updateVisibilityButton();
@@ -1160,7 +1354,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             return symbol;
         },
         get lastPrice() {
-            return candles.at(-1)?.close ?? null;
+            return allCandles.at(-1)?.close ?? null;
         },
         setPositions(nextPositions) {
             positions = nextPositions;

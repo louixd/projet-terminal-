@@ -1329,3 +1329,13 @@ body {
 .trade-history__symbol { font-weight: 700; }
 .trade-history .is-positive { color: #34d399; }
 .trade-history .is-negative { color: #f87171; }
+
+.chart-live { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.chart-live[data-state="live"] { color: #34d399; }
+.chart-live[data-state="polling"] { color: #facc15; }
+.chart-live[data-state="replay"] { color: #a78bfa; }
+.chart-replay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: rgba(139, 92, 246, .1); font-size: 12px; }
+.chart-replay[hidden] { display: none; }
+.chart-replay strong { color: #a78bfa; }
+.chart-replay__speed { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.chart-replay__info { flex: 1; min-width: 160px; color: var(--muted); }

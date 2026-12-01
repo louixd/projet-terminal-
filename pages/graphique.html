@@ -73,11 +73,28 @@
                 <button class="chart-tool chart-tool--danger" type="button" data-delete-selection>Supprimer</button>
               </div>
               <span class="chart-toolbar__spacer"></span>
+              <span class="chart-live" data-live-badge data-state="off">○ Hors ligne</span>
+              <button class="chart-tool" type="button" data-replay aria-pressed="false" title="Mode replay : rejouer l’historique bougie par bougie">⏮ Replay</button>
               <details class="chart-menu">
                 <summary class="chart-tool">Indicateurs</summary>
                 <div class="chart-menu__panel chart-menu__panel--right" data-indicator-list></div>
               </details>
               <button class="chart-tool" type="button" data-chart-settings title="Apparence du graphique">⚙ Apparence</button>
+            </div>
+            <div class="chart-replay" data-replay-bar hidden>
+              <strong>Replay</strong>
+              <button class="chart-tool" type="button" data-replay-play>▶ Lecture</button>
+              <button class="chart-tool" type="button" data-replay-step title="Avancer d’une bougie">⏭ +1 bougie</button>
+              <label class="chart-replay__speed">Vitesse
+                <select class="chart-input" data-replay-speed aria-label="Vitesse du replay">
+                  <option value="1">1×</option>
+                  <option value="2">2×</option>
+                  <option value="5">5×</option>
+                  <option value="10">10×</option>
+                </select>
+              </label>
+              <span class="chart-replay__info" data-replay-info></span>
+              <button class="chart-tool chart-tool--danger" type="button" data-replay-exit>Quitter le replay</button>
             </div>
             <div class="market-chart__canvas">
               <div class="chart-legend" data-chart-legend></div>
