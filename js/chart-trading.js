@@ -24,7 +24,6 @@ const tradesList = document.getElementById('paper-trades');
 const positionCount = document.getElementById('paper-position-count');
 const panel = document.getElementById('paper-panel');
 const panelTitle = document.getElementById('paper-mode-title');
-const positionsTitle = document.getElementById('paper-positions-title');
 const buyTrigger = document.getElementById('open-buy-panel');
 const sellTrigger = document.getElementById('open-sell-panel');
 const closePanelButton = document.getElementById('close-paper-panel');
@@ -86,8 +85,13 @@ const bracketsHandler = (position, levels) => {
     }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
 };
 
+const requestedSymbol = (new URLSearchParams(window.location.search).get('symbol') ?? '').trim().toUpperCase();
+const startSymbol = /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(requestedSymbol) ? requestedSymbol : 'AAPL';
+symbolInput.value = startSymbol;
+
 const marketChart = createMarketChart({
     container: primaryChartElement,
+    initialSymbol: startSymbol,
     onSymbolChange: (symbol) => {
         symbolInput.value = symbol;
         syncDraft();

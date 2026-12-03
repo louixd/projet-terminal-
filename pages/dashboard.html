@@ -1,29 +1,93 @@
-
 <!DOCTYPE html>
 <html lang="fr">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Tradio - Dashboard</title>
-    <link rel="stylesheet" href="../css/auth.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#15111b">
+  <title>Tableau de bord — Tradio</title>
+  <script src="../js/theme-init.js"></script>
+  <link rel="stylesheet" href="../css/app.css">
 </head>
-
 <body>
+  <header class="app-bar">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html" aria-current="page">Tableau de bord</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
 
-    <main class="auth-container">
-    <h1>Welcome to Tradio</h1>
+  <main class="page">
+    <div class="page__header">
+      <div>
+        <h1>Tableau de bord</h1>
+        <p id="dashboard-subtitle">Ton compte démo en un coup d’œil.</p>
+      </div>
+      <div class="toolbar">
+        <a class="button button--primary" href="./graphique.html">Ouvrir les graphiques</a>
+        <button id="logout-btn" class="button" type="button" hidden>Se déconnecter</button>
+      </div>
+    </div>
 
-    <p>You are successfully logged in!</p>
+    <section id="dashboard-guest" class="card" hidden>
+      <h2>Connexion requise</h2>
+      <p class="card__empty">Connecte-toi pour voir ton portefeuille, tes positions et tes statistiques.</p>
+      <p class="toolbar" style="margin-top: 14px;">
+        <a class="button button--primary" href="./login.html?next=dashboard.html">Se connecter</a>
+        <a class="button" href="./register.html">Créer un compte</a>
+      </p>
+    </section>
 
-    <button id="logout-btn">
-        Logout
-    </button>
-    </main>
+    <p id="dashboard-error" class="card card__empty" role="alert" hidden></p>
 
-    <script type="module" src="../js/theme.js"></script>
-    <script type="module" src="../js/dashboard.js"></script>
+    <div id="dashboard-content" hidden>
+      <section class="grid grid--metrics" aria-label="Résumé du compte">
+        <div class="card metric"><span>Valeur du portefeuille</span><strong id="dashboard-equity">—</strong></div>
+        <div class="card metric"><span>Liquidités disponibles</span><strong id="dashboard-cash">—</strong></div>
+        <div class="card metric"><span>P&amp;L total</span><strong id="dashboard-pnl">—</strong></div>
+        <div class="card metric"><span>P&amp;L latent</span><strong id="dashboard-unrealized">—</strong></div>
+        <div class="card metric"><span>Taux de réussite</span><strong id="dashboard-winrate">—</strong></div>
+        <div class="card metric"><span>Frais payés</span><strong id="dashboard-fees">—</strong></div>
+      </section>
 
+      <section class="grid grid--split">
+        <div class="card">
+          <h2>Courbe du capital <span id="dashboard-drawdown" class="note"></span></h2>
+          <div id="dashboard-equity-chart" class="chart-box"></div>
+          <p id="dashboard-chart-empty" class="card__empty" hidden>La courbe apparaîtra après ton premier trade clôturé.</p>
+        </div>
+        <div class="card">
+          <h2>P&amp;L par trade</h2>
+          <div id="dashboard-pnl-chart" class="chart-box"></div>
+        </div>
+      </section>
+
+      <section class="card" style="margin-bottom: 14px;">
+        <h2>Positions ouvertes</h2>
+        <div class="table-wrap" style="border: 0;">
+          <table class="table">
+            <thead><tr><th>Symbole</th><th>Sens</th><th>Quantité</th><th>Levier</th><th>Entrée</th><th>Cours</th><th>Marge investie</th><th>P&amp;L latent</th></tr></thead>
+            <tbody id="dashboard-positions"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Derniers trades clôturés</h2>
+        <div class="table-wrap" style="border: 0;">
+          <table class="table">
+            <thead><tr><th>Symbole</th><th>Sens</th><th>Entrée</th><th>Sortie</th><th>Investi (marge)</th><th>Frais</th><th>P&amp;L</th><th>Rendement</th><th>Clôture</th></tr></thead>
+            <tbody id="dashboard-history"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="../js/theme.js"></script>
+  <script type="module" src="../js/dashboard.js"></script>
 </body>
 </html>

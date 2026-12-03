@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#15111b">
+  <title>Marchés — Tradio</title>
+  <script src="../js/theme-init.js"></script>
+  <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+  <header class="app-bar">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html" aria-current="page">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
+
+  <main class="page">
+    <div class="page__header">
+      <div>
+        <h1>Marchés</h1>
+        <p>Les actifs disponibles sur Tradio. Clique sur une ligne pour ouvrir son graphique.</p>
+      </div>
+      <span id="markets-status" class="note" role="status"></span>
+    </div>
+
+    <section class="grid grid--movers" aria-label="Plus fortes variations sur 24 heures">
+      <div class="card">
+        <h2>Plus fortes hausses · 24 h</h2>
+        <div id="markets-gainers"><p class="card__empty">Chargement…</p></div>
+      </div>
+      <div class="card">
+        <h2>Plus fortes baisses · 24 h</h2>
+        <div id="markets-losers"><p class="card__empty">Chargement…</p></div>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <input id="markets-search" type="search" placeholder="Rechercher un actif (ex. Bitcoin, AAPL, EUR/USD)" aria-label="Rechercher un actif" autocomplete="off">
+      <div id="markets-tabs" class="tabs" role="tablist" aria-label="Catégories"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Actif</th><th>Catégorie</th><th>Prix</th><th>Variation 24 h</th><th>Volume 24 h</th><th>7 derniers jours</th><th></th></tr>
+        </thead>
+        <tbody id="markets-body"></tbody>
+      </table>
+    </div>
+    <p class="note">Les cryptos sont cotées en direct. Pour les actions, ETF, indices, forex et matières premières, le prix s’affiche sur le graphique de l’actif.</p>
+  </main>
+
+  <script type="module" src="../js/theme.js"></script>
+  <script type="module" src="../js/markets.js"></script>
+</body>
+</html>

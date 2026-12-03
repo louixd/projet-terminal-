@@ -1,6 +1,6 @@
 import { supabase } from './supabase.js';
 
-const CATEGORIES = [
+export const CATEGORIES = [
     ['all', 'Tout'],
     ['stock', 'Actions'],
     ['fund', 'ETF'],
@@ -10,7 +10,7 @@ const CATEGORIES = [
     ['commodity', 'Matières premières']
 ];
 
-const CATALOG = [
+export const CATALOG = [
     ['AAPL', 'Apple Inc.', 'stock', 'NASDAQ'],
     ['MSFT', 'Microsoft Corporation', 'stock', 'NASDAQ'],
     ['NVDA', 'NVIDIA Corporation', 'stock', 'NASDAQ'],
