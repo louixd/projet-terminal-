@@ -277,7 +277,7 @@ export const runIndicator = async ({ code, candles, inputs }) => {
 };
 
 // Editor dialog: a plain monospace text area, a status line, and the actions.
-export const openIndicatorEditor = ({ code, isNew, onTest, onSave, onExport, onDelete }) => {
+export const openIndicatorEditor = ({ code, isNew, onTest, onSave, onExport, onDelete, onClose }) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'chart-dialog indicator-editor';
     dialog.innerHTML = `
@@ -299,6 +299,7 @@ export const openIndicatorEditor = ({ code, isNew, onTest, onSave, onExport, onD
     document.body.append(dialog);
     const area = dialog.querySelector('textarea');
     const status = dialog.querySelector('.indicator-editor__status');
+    let saved = false;
     area.value = code;
     const setStatus = (text, kind = '') => {
         status.textContent = text;
@@ -322,15 +323,22 @@ export const openIndicatorEditor = ({ code, isNew, onTest, onSave, onExport, onD
         if (action === 'test') await run(onTest, 'Test en cours…');
         if (action === 'save') {
             const outcome = await run(onSave, 'Vérification et enregistrement…');
-            if (outcome.ok) dialog.close();
+            if (outcome.ok) {
+                saved = true;
+                dialog.close();
+            }
         }
         if (action === 'export') onExport(area.value);
         if (action === 'delete' && window.confirm('Supprimer définitivement cet indicateur ?')) {
+            saved = true;
             onDelete();
             dialog.close();
         }
     });
-    dialog.addEventListener('close', () => dialog.remove());
+    dialog.addEventListener('close', () => {
+        dialog.remove();
+        onClose?.(saved);
+    });
     dialog.showModal();
     area.focus();
 };

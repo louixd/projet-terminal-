@@ -1,8 +1,9 @@
-import { createChart, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries, BarSeries, AreaSeries } from 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs';
+import { createChart, createSeriesMarkers, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries, BarSeries, AreaSeries } from 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs';
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
 import { createOrderFlow } from './order-flow.js';
+import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
 const DRAWINGS_KEY = 'tradio-chart-drawings';
@@ -454,6 +455,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const panes = candles.length ? PANE_KEYS.filter((key) => settings.indicators[key].enabled) : [];
         const samePanes = panes.join(',') === Object.keys(paneSeries).join(',');
         if (!samePanes) {
+            clearCustomSeries();
             for (const seriesList of Object.values(paneSeries)) seriesList.forEach((series) => chart.removeSeries(series));
             paneSeries = {};
             rsiGuides = [];
@@ -514,6 +516,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             bollingerSeries[index].applyOptions({ color: bollinger.color, lineWidth: bollinger.width, lineStyle: key === 'middle' ? LineStyle.Dashed : LineStyle.Solid });
             bollingerSeries[index].setData(bands ? bands[key] : []);
         });
+        if (!samePanes) drawCustom();
+        scheduleCustom();
         renderLegend();
         legend.hidden = settings.legendCollapsed;
         renderOhlc(candles.at(-1));
@@ -548,8 +552,260 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         renderIndicatorList();
     };
 
+    // ── Indicators written by the user (see js/custom-indicators.js for the sandbox) ──
+    const customResults = new Map();
+    let customSeries = [];
+    let customBands = [];
+    let customTimer = null;
+    let customBusy = false;
+    let customAgain = false;
+    let customKey = '';
+    const markerLayer = createSeriesMarkers(candleSeries, []);
+    const clearCustomSeries = () => {
+        for (const series of customSeries) chart.removeSeries(series);
+        customSeries = [];
+        customBands = [];
+    };
+    const drawCustom = () => {
+        clearCustomSeries();
+        const builtIn = Object.keys(paneSeries).length;
+        for (let index = chart.panes().length - 1; index > builtIn; index -= 1) {
+            try {
+                chart.removePane(index);
+            } catch {
+                // the pane was already removed with its last series
+            }
+        }
+        const markers = [];
+        let nextPane = builtIn + 1;
+        for (const entry of settings.customIndicators) {
+            const result = customResults.get(entry.id);
+            if (!entry.enabled || !result?.plots || result.length !== candles.length) continue;
+            const pane = entry.pane === 'separate' ? nextPane++ : 0;
+            const base = { priceLineVisible: false, lastValueVisible: pane !== 0, crosshairMarkerVisible: false };
+            const addLine = (values, lineColor, width, dashed) => {
+                const data = [];
+                values.forEach((value, index) => {
+                    if (value != null) data.push({ time: candles[index].time, value });
+                });
+                const series = chart.addSeries(LineSeries, { ...base, color: lineColor, lineWidth: width, lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid }, pane);
+                series.setData(data);
+                customSeries.push(series);
+            };
+            for (const plot of result.plots) {
+                if (plot.type === 'line') {
+                    addLine(plot.values, plot.color, plot.width, false);
+                } else if (plot.type === 'histogram') {
+                    const data = [];
+                    plot.values.forEach((value, index) => {
+                        if (value != null) data.push({ time: candles[index].time, value, color: value < 0 && plot.negativeColor ? plot.negativeColor : plot.color });
+                    });
+                    const series = chart.addSeries(HistogramSeries, { ...base, color: plot.color }, pane);
+                    series.setData(data);
+                    customSeries.push(series);
+                } else if (plot.type === 'band') {
+                    addLine(plot.upper, plot.color, 1, false);
+                    addLine(plot.lower, plot.color, 1, false);
+                    if (pane === 0) customBands.push(plot);
+                } else if (plot.type === 'hline') {
+                    const constant = candles.map((_, index) => (index === 0 || index === candles.length - 1 ? plot.value : null));
+                    addLine(constant, plot.color, 1, true);
+                } else if (plot.type === 'markers') {
+                    for (const marker of plot.markers) markers.push({ time: candles[marker.index].time, position: marker.position, shape: marker.shape, color: marker.color, text: marker.text });
+                }
+            }
+        }
+        markers.sort((first, second) => first.time - second.time);
+        markerLayer.setMarkers(markers);
+        chart.panes().forEach((pane, index) => pane.setStretchFactor?.(index === 0 ? 3 : 1));
+    };
+    // Fill between the two lines of a "band" plot, on the price pane.
+    const drawCustomBands = () => {
+        if (customBands.length === 0) return;
+        const visible = chart.timeScale().getVisibleLogicalRange();
+        if (!visible) return;
+        const from = Math.max(0, Math.floor(visible.from));
+        const to = Math.min(candles.length - 1, Math.ceil(visible.to));
+        for (const band of customBands) {
+            if (band.upper.length !== candles.length) continue;
+            const top = [];
+            const bottom = [];
+            for (let index = from; index <= to; index += 1) {
+                if (band.upper[index] == null || band.lower[index] == null) continue;
+                const x = chart.timeScale().logicalToCoordinate(index);
+                const upperY = candleSeries.priceToCoordinate(band.upper[index]);
+                const lowerY = candleSeries.priceToCoordinate(band.lower[index]);
+                if (x == null || upperY == null || lowerY == null) continue;
+                top.push([x, upperY]);
+                bottom.push([x, lowerY]);
+            }
+            if (top.length < 2) continue;
+            context.beginPath();
+            top.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+            bottom.reverse().forEach(([x, y]) => context.lineTo(x, y));
+            context.closePath();
+            context.fillStyle = hexToRgba(band.color, band.opacity);
+            context.fill();
+        }
+    };
+    const computeCustom = async () => {
+        if (customBusy) {
+            customAgain = true;
+            return;
+        }
+        customBusy = true;
+        const snapshot = candles;
+        for (const entry of settings.customIndicators.filter((item) => item.enabled)) {
+            if (snapshot.length === 0) break;
+            const answer = await runIndicator({ code: entry.code, candles: snapshot, inputs: inputValues({ inputs: entry.schema ?? [] }, entry.inputs) });
+            customResults.set(entry.id, answer.ok ? { plots: answer.plots, length: snapshot.length } : { error: answer.error });
+        }
+        customBusy = false;
+        drawCustom();
+        renderLegend();
+        if (customAgain) {
+            customAgain = false;
+            scheduleCustom(true);
+        }
+    };
+    // Recalculates when the data or the scripts change. Updates are grouped: at most one run every 1.2 s.
+    const scheduleCustom = (force = false) => {
+        const enabled = settings.customIndicators.filter((item) => item.enabled);
+        const last = candles.at(-1);
+        const key = JSON.stringify([symbol, interval, candles.length, last?.time, last?.close, enabled.map((item) => [item.id, item.revision, item.inputs])]);
+        if (!force && key === customKey) return;
+        customKey = key;
+        window.clearTimeout(customTimer);
+        if (enabled.length === 0) {
+            customResults.clear();
+            drawCustom();
+            return;
+        }
+        customTimer = window.setTimeout(computeCustom, force ? 0 : 1200);
+    };
+    const exportCustom = (name, code) => {
+        const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${name.replace(/[^\w-]+/g, '-').slice(0, 40) || 'indicateur'}.js`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const refreshCustomUi = () => {
+        renderLegend();
+        renderIndicatorList();
+    };
+    const applyCustomCode = async (entry, code, save) => {
+        if (candles.length === 0) return { ok: false, message: 'Charge d’abord un graphique pour tester l’indicateur.' };
+        const described = await describeIndicator(code);
+        if (!described.ok) return { ok: false, message: described.error };
+        const inputs = inputValues(described.meta, entry.inputs);
+        const answer = await runIndicator({ code, candles, inputs });
+        if (!answer.ok) return { ok: false, message: answer.error };
+        if (!settings.customIndicators.includes(entry)) {
+            if (settings.customIndicators.length >= MAX_INDICATORS) return { ok: false, message: `Tu as atteint la limite de ${MAX_INDICATORS} indicateurs.` };
+            settings.customIndicators.push(entry);
+        }
+        Object.assign(entry, { code, name: described.meta.name, pane: described.meta.pane, schema: described.meta.inputs, inputs, enabled: true, revision: (entry.revision ?? 0) + 1 });
+        customResults.set(entry.id, { plots: answer.plots, length: candles.length });
+        drawCustom();
+        refreshCustomUi();
+        if (save) persist();
+        return { ok: true, message: save ? 'Indicateur enregistré.' : `Test réussi : ${answer.plots.length} tracé(s) affiché(s) sur le graphique. Pense à enregistrer.` };
+    };
+    const removeCustom = (entry) => {
+        settings.customIndicators = settings.customIndicators.filter((item) => item !== entry);
+        customResults.delete(entry.id);
+        persist();
+        scheduleCustom(true);
+        refreshCustomUi();
+    };
+    const openCustomEditor = (existing, initialCode) => {
+        const isNew = !existing;
+        const entry = existing ?? { id: `custom-${Date.now().toString(36)}`, name: '', pane: 'price', code: '', enabled: false, inputs: {}, schema: [], revision: 0 };
+        const original = isNew ? null : structuredClone(entry);
+        openIndicatorEditor({
+            code: initialCode ?? (entry.code || TEMPLATE),
+            isNew,
+            onTest: (code) => applyCustomCode(entry, code, false),
+            onSave: (code) => applyCustomCode(entry, code, true),
+            onExport: (code) => exportCustom(entry.name, code),
+            onDelete: () => removeCustom(entry),
+            // Closing without saving drops whatever "Tester" put on the chart.
+            onClose: (saved) => {
+                if (saved) return;
+                if (isNew) settings.customIndicators = settings.customIndicators.filter((item) => item !== entry);
+                else Object.assign(entry, original);
+                customResults.delete(entry.id);
+                scheduleCustom(true);
+                refreshCustomUi();
+            }
+        });
+    };
+    const openCustomSettings = (entry) => {
+        if (!entry.schema?.length) {
+            openCustomEditor(entry);
+            return;
+        }
+        openSettingsDialog({
+            title: entry.name,
+            params: entry.schema,
+            values: entry.inputs,
+            onChange: () => {
+                persist();
+                scheduleCustom(true);
+            },
+            extraActions: [{ label: 'Modifier le code', run: () => openCustomEditor(entry) }]
+        });
+    };
+    const importCustomFile = () => {
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.accept = '.js,text/javascript,application/javascript';
+        picker.addEventListener('change', async () => {
+            const file = picker.files?.[0];
+            if (!file) return;
+            if (file.size > MAX_CODE_LENGTH) {
+                window.alert(`Ce fichier est trop gros : ${MAX_CODE_LENGTH} caractères au maximum.`);
+                return;
+            }
+            // The file opens in the editor first: nothing runs or is saved until the user tests or saves it.
+            openCustomEditor(null, await file.text());
+        });
+        picker.click();
+    };
+
     const renderLegend = () => {
         legend.replaceChildren();
+        for (const entry of settings.customIndicators) {
+            if (!entry.enabled) continue;
+            const result = customResults.get(entry.id);
+            const row = document.createElement('div');
+            row.className = 'chart-legend__row';
+            const swatch = document.createElement('span');
+            swatch.className = 'chart-legend__swatch';
+            swatch.style.background = result?.plots?.find((plot) => plot.color)?.color ?? '#8b5cf6';
+            const name = document.createElement('span');
+            name.textContent = entry.name;
+            row.append(swatch, name);
+            if (result?.error) {
+                const warning = document.createElement('span');
+                warning.className = 'chart-legend__error';
+                warning.textContent = '⚠ erreur';
+                warning.title = result.error;
+                row.append(warning);
+            }
+            row.append(
+                iconButton('⚙', `Paramètres : ${entry.name}`, () => openCustomSettings(entry)),
+                iconButton('×', `Retirer : ${entry.name}`, () => {
+                    entry.enabled = false;
+                    persist();
+                    scheduleCustom(true);
+                    refreshCustomUi();
+                })
+            );
+            legend.append(row);
+        }
         for (const [key, definition] of Object.entries(INDICATOR_DEFS)) {
             const config = settings.indicators[key];
             if (!config.enabled) continue;
@@ -584,6 +840,40 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             row.append(label, iconButton('⚙', `Paramètres : ${definition.label}`, () => openIndicatorSettings(key)));
             indicatorList.append(row);
         }
+        const heading = document.createElement('p');
+        heading.className = 'chart-menu__heading';
+        heading.textContent = 'Mes indicateurs';
+        indicatorList.append(heading);
+        for (const entry of settings.customIndicators) {
+            const row = document.createElement('div');
+            row.className = 'chart-menu__row';
+            const label = document.createElement('label');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = entry.enabled;
+            checkbox.addEventListener('change', () => {
+                entry.enabled = checkbox.checked;
+                persist();
+                scheduleCustom(true);
+                renderLegend();
+            });
+            const text = document.createElement('span');
+            text.textContent = ` ${entry.name}`;
+            label.append(checkbox, text);
+            row.append(label, iconButton('⚙', `Paramètres : ${entry.name}`, () => openCustomSettings(entry)), iconButton('✎', `Modifier le code : ${entry.name}`, () => openCustomEditor(entry)));
+            indicatorList.append(row);
+        }
+        const create = document.createElement('button');
+        create.type = 'button';
+        create.className = 'chart-menu__action';
+        create.textContent = 'Nouvel indicateur…';
+        create.addEventListener('click', () => openCustomEditor(null));
+        const importer = document.createElement('button');
+        importer.type = 'button';
+        importer.className = 'chart-menu__action';
+        importer.textContent = 'Importer un fichier .js…';
+        importer.addEventListener('click', importCustomFile);
+        indicatorList.append(create, importer);
     };
 
     const BINANCE_INTERVALS = { '1min': '1m', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
@@ -1834,6 +2124,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.font = '11px Inter, system-ui, sans-serif';
         if (settings.indicators.orderflow.enabled) drawOrderFlow(width, height);
         drawBollingerFill();
+        drawCustomBands();
         if (settings.indicators.volumeProfile.enabled) drawVolumeProfile(width, height);
         if (settings.drawingsVisible) {
             for (const shape of drawings()) drawShape(shape, width, shape === selected);

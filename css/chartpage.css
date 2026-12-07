@@ -1403,3 +1403,20 @@ body {
 }
 
 @media (max-width: 760px) { .chart-legend { top: 46px; } }
+
+/* User-written indicators */
+.chart-menu__heading { margin: 8px 0 2px; padding: 8px 8px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.chart-menu__panel .chart-menu__action { display: block; width: 100%; }
+.chart-legend__error { color: var(--down); font-size: 11px; font-weight: 700; cursor: help; }
+.indicator-editor { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+.indicator-editor[open] { display: flex; flex-direction: column; }
+.indicator-editor__body { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; gap: 8px; }
+.indicator-editor__code { width: 100%; height: min(52vh, 460px); padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--text); font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; tab-size: 2; white-space: pre; resize: vertical; }
+.indicator-editor__code:focus { outline: none; border-color: var(--accent); }
+.indicator-editor__status { min-height: 20px; margin: 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
+.indicator-editor__status[data-kind="ok"] { color: var(--up); }
+.indicator-editor__status[data-kind="error"] { color: var(--down); }
+.indicator-editor__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.indicator-editor__actions .paper-button { width: auto; }
+.indicator-editor__spacer { flex: 1; }
+.indicator-editor__help { color: var(--accent-text); font-size: 13px; }
