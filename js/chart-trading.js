@@ -76,7 +76,10 @@ const LAYOUT_KEY = 'tradio-chart-layout';
 const EXTRA_SYMBOLS = ['BTC/USD', 'EUR/USD', 'SPY'];
 const extraCharts = [];
 const bracketsHandler = (position, levels) => {
-    if (!isAuthenticated && !replayAccount) return;
+    if (!isAuthenticated && !replayAccount) {
+        openLoginPrompt();
+        return;
+    }
     submitTrade({
         action: 'set_brackets',
         position_id: position.id,
@@ -536,6 +539,37 @@ async function loadPortfolio() {
     if (!replayAccount) renderPortfolio(data);
 }
 
+// Shown when a guest tries anything that touches the demo account. A native <dialog> traps focus and closes on Escape.
+let loginPrompt = null;
+function openLoginPrompt() {
+    if (!loginPrompt) {
+        loginPrompt = document.createElement('dialog');
+        loginPrompt.className = 'chart-dialog login-prompt';
+        loginPrompt.setAttribute('aria-labelledby', 'login-prompt-title');
+        loginPrompt.innerHTML = `
+            <header class="chart-dialog__header">
+                <h2 id="login-prompt-title">Connecte-toi pour passer un ordre</h2>
+                <button class="chart-dialog__close" type="button" data-close aria-label="Fermer">×</button>
+            </header>
+            <p class="login-prompt__text">Les graphiques, les indicateurs et le replay sont libres d’accès. Pour ouvrir une position sur ton compte démo de 100 000 $, il te faut un compte gratuit.</p>
+            <footer class="login-prompt__actions">
+                <button class="paper-button paper-button--secondary" type="button" data-close>Plus tard</button>
+                <a class="paper-button paper-button--secondary" data-register href="./register.html">Créer un compte</a>
+                <a class="paper-button paper-button--buy" data-login href="./login.html">Se connecter</a>
+            </footer>`;
+        document.body.append(loginPrompt);
+        loginPrompt.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => loginPrompt.close()));
+        loginPrompt.addEventListener('click', (event) => {
+            if (event.target === loginPrompt) loginPrompt.close();
+        });
+    }
+    // After signing in, come back to this page on the same symbol.
+    const back = `graphique.html?symbol=${encodeURIComponent(marketChart.symbol)}`;
+    loginPrompt.querySelector('[data-login]').href = `./login.html?next=${encodeURIComponent(back)}`;
+    if (!loginPrompt.open) loginPrompt.showModal();
+    loginPrompt.querySelector('[data-login]').focus();
+}
+
 const EMPTY_PORTFOLIO = { initial_balance: 100000, cash_balance: 100000, equity: 100000, positions: [], pending_orders: [], trades: [], history: [], stats: {} };
 const replayNotice = document.getElementById('paper-replay-notice');
 
@@ -553,7 +587,7 @@ function startReplaySession(candle) {
 function endReplaySession() {
     replayAccount = null;
     replayNotice.hidden = true;
-    content.hidden = !isAuthenticated;
+    content.hidden = false;
     authNotice.hidden = isAuthenticated;
     setMessage('');
     renderPortfolio(EMPTY_PORTFOLIO);
@@ -607,7 +641,10 @@ document.getElementById('paper-reset-account').addEventListener('click', async (
         setMessage('Compte d’entraînement remis à 100 000 $.', 'success');
         return;
     }
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+        openLoginPrompt();
+        return;
+    }
     if (!window.confirm('Réinitialiser le compte démo ? Toutes les positions, tous les ordres et tout l’historique seront supprimés définitivement, et le solde reviendra à 100 000 $.')) return;
     event.currentTarget.disabled = true;
     const button = event.currentTarget;
@@ -639,7 +676,10 @@ async function submitTrade(order, button) {
         submitReplayTrade(order, button);
         return;
     }
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+        openLoginPrompt();
+        return;
+    }
 
     button.disabled = true;
     setMessage('Vérification du cours et enregistrement…');
@@ -719,7 +759,10 @@ if (sessionError) {
     authNotice.textContent = 'Impossible de vérifier la session. Recharge la page ou reconnecte-toi.';
     console.error('Unable to verify the paper trading session:', sessionError);
 } else if (!session) {
+    // Guests can explore everything and fill the ticket; sending an order opens the sign-in prompt.
     authNotice.hidden = false;
+    content.hidden = false;
+    renderPortfolio(EMPTY_PORTFOLIO);
 } else {
     isAuthenticated = true;
     content.hidden = false;

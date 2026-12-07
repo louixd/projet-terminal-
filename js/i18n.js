@@ -318,6 +318,8 @@ const ROWS = [
     ['Connecte-toi pour passer un ordre', 'Sign in to place an order', 'Inicia sesión para enviar una orden'],
     ['Les graphiques, les indicateurs et le replay sont libres d’accès. Pour ouvrir une position sur ton compte démo de 100 000 $, il te faut un compte gratuit.', 'Charts, indicators and replay are free to use. To open a position on your $100,000 demo account, you need a free account.', 'Los gráficos, los indicadores y el replay son de libre acceso. Para abrir una posición en tu cuenta demo de 100 000 $ necesitas una cuenta gratuita.'],
     ['Plus tard', 'Not now', 'Más tarde'],
+    ['Tu explores en visiteur : graphiques, indicateurs et replay sont libres.', 'You are browsing as a guest: charts, indicators and replay are free to use.', 'Estás explorando como invitado: gráficos, indicadores y replay son libres.'],
+    ['pour passer des ordres sur ton compte démo.', 'to place orders on your demo account.', 'para enviar órdenes en tu cuenta demo.'],
     ['Chargement de l’historique…', 'Loading history…', 'Cargando el historial…']
 ];
 
