@@ -395,15 +395,20 @@ export const createChart = (host, initialOptions = {}) => {
         const path = new Path2D();
         let first = null;
         let last = null;
-        for (let position = start; position < series.points.length && index[position] <= end; position += 1) {
+        // One point before and one after the visible range are included, so a line entering or leaving the
+        // screen is still drawn (a two-point horizontal line would otherwise disappear).
+        for (let position = Math.max(0, start - 1); position < series.points.length; position += 1) {
             if (index[position] < 0) continue;
             const x = xOf(index[position]);
             const y = yOf(series, series.points[position].value);
+            const beyond = index[position] > end;
+            if (beyond && !first) break;
             if (!first) {
                 path.moveTo(x, y);
                 first = { x, y };
             } else path.lineTo(x, y);
             last = { x, y };
+            if (beyond) break;
         }
         if (!first) return;
         if (series.type === 'area') {
@@ -515,10 +520,36 @@ export const createChart = (host, initialOptions = {}) => {
         const range = visibleRange();
         const ticks = [];
         if (times.length) {
-            const every = Math.max(1, Math.ceil(90 / barSpacing));
-            const first = Math.max(0, Math.ceil(range.from / every) * every);
-            for (let index = first; index < times.length && index <= range.to; index += every) {
-                ticks.push({ x: xOf(index), time: times[index], kind: tickKind(times[index], index - every >= 0 ? times[index - every] : null) });
+            const from = Math.max(0, Math.floor(range.from));
+            const to = Math.min(times.length - 1, Math.ceil(range.to));
+            const gap = 84;
+            // Candidates are ranked: year changes first, then months, days, round hours, and finally any candle.
+            const levels = [[], [], [], [], [], []];
+            let previous = from > 0 ? times[from - 1] : null;
+            for (let index = from; index <= to; index += 1) {
+                const kind = tickKind(times[index], previous);
+                previous = times[index];
+                let level = kind;
+                if (kind === 3) {
+                    const date = new Date(times[index] * 1000);
+                    level = date.getUTCMinutes() !== 0 ? 5 : date.getUTCHours() % 4 === 0 ? 3 : 4;
+                }
+                if (level < 5 || barSpacing > 6) levels[level].push({ x: xOf(index), time: times[index], kind });
+            }
+            const taken = new Map();
+            const free = (x) => {
+                const bucket = Math.floor(x / gap);
+                for (const near of [bucket - 1, bucket, bucket + 1]) {
+                    if (taken.has(near) && Math.abs(taken.get(near) - x) < gap) return false;
+                }
+                return true;
+            };
+            for (const level of levels) {
+                for (const candidate of level) {
+                    if (candidate.x < 0 || candidate.x > plotWidth() || !free(candidate.x)) continue;
+                    taken.set(Math.floor(candidate.x / gap), candidate.x);
+                    ticks.push(candidate);
+                }
             }
         }
         context.strokeStyle = options.grid.vertLines.color;
@@ -718,6 +749,8 @@ export const createChart = (host, initialOptions = {}) => {
         const x = event.clientX - bounds.left;
         const y = event.clientY - bounds.top;
         if (y > plotHeight()) return { zone: 'time', x, y };
+        const below = panes.findIndex((item, index) => index > 0 && Math.abs(y - item.top) <= 4);
+        if (below > 0 && x <= plotWidth()) return { zone: 'separator', x, y, pane: panes[below], above: panes[below - 1] };
         const pane = panes.find((item) => y >= item.top && y < item.top + item.height) ?? panes[0];
         return { zone: x > plotWidth() ? 'price' : 'plot', x, y, pane };
     };
@@ -738,6 +771,27 @@ export const createChart = (host, initialOptions = {}) => {
         invalidate();
     };
     let drag = null;
+    let velocity = null;
+    let glide = 0;
+    const stopGlide = () => {
+        cancelAnimationFrame(glide);
+        glide = 0;
+        velocity = null;
+    };
+    const startGlide = (speed) => {
+        let current = speed;
+        let last = performance.now();
+        const step = (now) => {
+            const elapsed = Math.min(40, now - last);
+            last = now;
+            rightEdge -= (current * elapsed) / barSpacing;
+            current *= 0.94 ** (elapsed / 16);
+            invalidate();
+            notifyRange();
+            glide = Math.abs(current) > 0.02 ? requestAnimationFrame(step) : 0;
+        };
+        glide = requestAnimationFrame(step);
+    };
     const zoomAt = (x, factor) => {
         const logical = logicalAt(x);
         barSpacing = clampSpacing(barSpacing * factor);
@@ -775,7 +829,8 @@ export const createChart = (host, initialOptions = {}) => {
     };
     canvas.addEventListener('pointerdown', (event) => {
         const spot = zoneAt(event);
-        drag = { zone: spot.zone, pane: spot.pane };
+        stopGlide();
+        drag = { zone: spot.zone, pane: spot.pane, above: spot.above };
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pointers.size === 2) {
             const [first, second] = [...pointers.values()];
@@ -809,8 +864,19 @@ export const createChart = (host, initialOptions = {}) => {
                 barSpacing = clampSpacing(barSpacing * Math.exp(dx * 0.006));
                 invalidate();
                 notifyRange();
+            } else if (drag.zone === 'separator') {
+                // Stretch factors are shares of the height: move the share between the two neighbours.
+                const total = panes.reduce((sum, pane) => sum + pane.stretch, 0);
+                const perPixel = total / plotHeight();
+                const minimum = 40 * perPixel;
+                const shift = Math.max(minimum - drag.above.stretch, Math.min(drag.pane.stretch - minimum, dy * perPixel));
+                drag.above.stretch += shift;
+                drag.pane.stretch -= shift;
+                invalidate();
             } else if (drag.zone === 'plot' && options.handleScroll) {
                 rightEdge -= dx / barSpacing;
+                velocity = { value: dx / Math.max(1, event.timeStamp - (drag.stamp ?? event.timeStamp - 16)), stamp: event.timeStamp };
+                drag.stamp = event.timeStamp;
                 // Once the price scale is held by hand, dragging the chart also moves it up and down.
                 if (drag.pane?.manual && drag.pane.height > 0) {
                     const perPixel = (drag.pane.manual.max - drag.pane.manual.min) / (drag.pane.height * 0.78);
@@ -823,12 +889,17 @@ export const createChart = (host, initialOptions = {}) => {
         }
         if (!previous) {
             const zone = zoneAt(event).zone;
-            canvas.style.cursor = zone === 'price' ? 'ns-resize' : zone === 'time' ? 'ew-resize' : '';
+            canvas.style.cursor = zone === 'price' ? 'ns-resize' : zone === 'time' ? 'ew-resize' : zone === 'separator' ? 'row-resize' : '';
         }
         if (event.pointerType !== 'touch' || pointers.size <= 1) emitCrosshair(event);
     });
     const release = (event) => {
-        if (pointers.size <= 1) drag = null;
+        if (pointers.size <= 1) {
+            // Released while still moving fast: let the chart glide.
+            if (drag?.zone === 'plot' && velocity && event.timeStamp - velocity.stamp < 60 && Math.abs(velocity.value) > 0.25 && options.handleScroll) startGlide(velocity.value);
+            else velocity = null;
+            drag = null;
+        }
         pointers.delete(event.pointerId);
         if (pointers.size < 2) pinch = null;
     };
@@ -852,6 +923,7 @@ export const createChart = (host, initialOptions = {}) => {
     });
     canvas.addEventListener('wheel', (event) => {
         event.preventDefault();
+        stopGlide();
         const bounds = canvas.getBoundingClientRect();
         const spot = zoneAt(event);
         if (spot.zone === 'price' && options.handleScale) {

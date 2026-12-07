@@ -12,9 +12,10 @@ const readEngine = () => {
     try {
         const requested = new URLSearchParams(window.location.search).get('engine');
         if (requested === 'tradio' || requested === 'lightweight') localStorage.setItem(ENGINE_KEY, requested);
-        return localStorage.getItem(ENGINE_KEY) === 'tradio' ? 'tradio' : 'lightweight';
+        // Tradio's own engine is the default; Lightweight Charts stays available as a fallback.
+        return localStorage.getItem(ENGINE_KEY) === 'lightweight' ? 'lightweight' : 'tradio';
     } catch {
-        return 'lightweight';
+        return 'tradio';
     }
 };
 export const chartEngine = readEngine();

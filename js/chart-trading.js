@@ -73,7 +73,8 @@ const primaryChartElement = document.getElementById('market-chart');
 const chartTemplate = primaryChartElement.innerHTML;
 const chartPanel = primaryChartElement.parentElement;
 const LAYOUT_KEY = 'tradio-chart-layout';
-const EXTRA_SYMBOLS = ['BTC/USD', 'EUR/USD', 'SPY'];
+// Extra charts open on cryptos: they load without any data key.
+const EXTRA_SYMBOLS = ['ETH/USD', 'SOL/USD', 'XRP/USD'];
 const extraCharts = [];
 const bracketsHandler = (position, levels) => {
     if (!isAuthenticated && !replayAccount) {
