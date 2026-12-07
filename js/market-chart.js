@@ -1,10 +1,26 @@
-import { createChart, createSeriesMarkers, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries, BarSeries, AreaSeries } from 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs';
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
 import { createOrderFlow } from './order-flow.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
+
+// Two interchangeable chart engines: Tradio's own (js/tradio-chart.js) and Lightweight Charts.
+// The choice is kept in the browser; "?engine=tradio" or "?engine=lightweight" in the address switches it.
+const ENGINE_KEY = 'tradio-chart-engine';
+const readEngine = () => {
+    try {
+        const requested = new URLSearchParams(window.location.search).get('engine');
+        if (requested === 'tradio' || requested === 'lightweight') localStorage.setItem(ENGINE_KEY, requested);
+        return localStorage.getItem(ENGINE_KEY) === 'tradio' ? 'tradio' : 'lightweight';
+    } catch {
+        return 'lightweight';
+    }
+};
+export const chartEngine = readEngine();
+const { createChart, createSeriesMarkers, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries, BarSeries, AreaSeries } = await import(
+    chartEngine === 'tradio' ? './tradio-chart.js' : 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs'
+);
 
 const DRAWINGS_KEY = 'tradio-chart-drawings';
 const HIT_TOLERANCE = 7;
@@ -1089,6 +1105,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             setStatus(reason ?? `Impossible de charger les cotations de ${symbol}.`);
             return;
         }
+        dataSource = source;
         allCandles = data.candles;
         candles = allCandles;
         setHistoryNote();
@@ -2220,6 +2237,19 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
     });
     updateReplayUi();
+    const engineSelect = container.querySelector('[data-chart-engine]');
+    if (engineSelect) {
+        engineSelect.value = chartEngine;
+        engineSelect.addEventListener('change', () => {
+            try {
+                localStorage.setItem(ENGINE_KEY, engineSelect.value);
+            } catch {}
+            const address = new URL(window.location.href);
+            address.searchParams.delete('engine');
+            address.searchParams.set('symbol', symbol);
+            window.location.href = address.toString();
+        });
+    }
     container.querySelector('[data-chart-type]')?.addEventListener('change', (event) => {
         settings.chart.type = event.target.value;
         persist();
