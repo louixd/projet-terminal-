@@ -814,6 +814,42 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (interval === '1day' || interval === '1week') loadFullHistory(requested, requestedInterval);
     };
 
+    // Binance only lists a pair from the day it started trading there (August 2017 for Bitcoin).
+    // Bitstamp's free public API goes further back (2011 for Bitcoin): it takes over once Binance runs out.
+    const BITSTAMP_STEPS = { '1min': 60, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 86400 };
+    const WEEK = 604800;
+    const MONDAY_OFFSET = 345600;
+    const loadBitstampOlder = async (requested, beforeTime) => {
+        const base = cryptoBase(requested);
+        const step = BITSTAMP_STEPS[interval];
+        if (!base || !step) return null;
+        const response = await fetch(`https://www.bitstamp.net/api/v2/ohlc/${base.toLowerCase()}usd/?step=${step}&limit=1000&end=${beforeTime - 1}`);
+        if (!response.ok) return null;
+        const rows = (await response.json())?.data?.ohlc;
+        if (!Array.isArray(rows)) return null;
+        const list = rows.map((row) => ({
+            time: Number(row.timestamp), open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume)
+        })).filter((candle) => candle.time < beforeTime && candle.close > 0).sort((first, second) => first.time - second.time);
+        if (interval !== '1week') return list;
+        // Bitstamp has no weekly candles: build them from daily ones, weeks starting on Monday like Binance.
+        const weeks = new Map();
+        for (const day of list) {
+            const start = Math.floor((day.time - MONDAY_OFFSET) / WEEK) * WEEK + MONDAY_OFFSET;
+            const week = weeks.get(start);
+            if (!week) weeks.set(start, { ...day, time: start });
+            else {
+                week.high = Math.max(week.high, day.high);
+                week.low = Math.min(week.low, day.low);
+                week.close = day.close;
+                week.volume += day.volume;
+            }
+        }
+        const result = [...weeks.values()].filter((week) => week.time < beforeTime);
+        // The oldest week of a full page may be cut by the page boundary: leave it to the next page.
+        if (rows.length >= 1000) result.shift();
+        return result;
+    };
+
     // Older candles are fetched page by page, back to the first one the data source has.
     const loadOlder = async () => {
         if (loadingOlder || historyComplete || replay || allCandles.length === 0) return false;
@@ -827,6 +863,12 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         try {
             if (dataSource === 'binance') {
                 older = await loadCryptoFallback(requested, before);
+                if (!older || older.filter((candle) => candle.time < before).length === 0) {
+                    dataSource = 'bitstamp';
+                    older = await loadBitstampOlder(requested, before);
+                }
+            } else if (dataSource === 'bitstamp') {
+                older = await loadBitstampOlder(requested, before);
             } else {
                 const { data } = await supabase.functions.invoke('market-candles', { body: { symbol: requested, interval: requestedInterval, before } });
                 older = Array.isArray(data?.candles) ? data.candles : null;
