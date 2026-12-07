@@ -12,18 +12,18 @@ form.addEventListener('submit', async (event) => {
 
     try {
 
-        message.textContent = 'Sending email...';
+        message.textContent = 'Envoi de l’e-mail…';
 
         await forgotPassword(email);
 
         message.textContent =
-            'If an account matches this email, a reset link will be sent.';
+            'Si un compte correspond à cette adresse, un lien de réinitialisation est envoyé.';
 
     } catch (error) {
 
         message.textContent = error instanceof Error
             ? error.message
-            : 'Unable to send the reset email. Please try again later.';
+            : 'Envoi impossible pour le moment. Réessaie plus tard.';
 
     }
 

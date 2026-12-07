@@ -5,25 +5,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Tradio - Register</title>
+    <title>Inscription — Tradio</title>
 
     <link rel="stylesheet" href="../css/auth.css">
+    <link rel="stylesheet" href="../css/nav.css">
 </head>
 
 <body>
+  <header class="app-bar app-bar--fixed">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
 
     <div class="auth-container">
 
         <h1>Tradio</h1>
 
-        <h2>Create your account</h2>
+        <h2>Crée ton compte</h2>
 
         <form id="register-form">
 
             <input
                 type="email"
                 id="email"
-                placeholder="Email address"
+                placeholder="Adresse e-mail"
                 autocomplete="email"
                 required
             >
@@ -31,7 +42,7 @@
             <input
                 type="password"
                 id="password"
-                placeholder="Password"
+                placeholder="Mot de passe"
                 autocomplete="new-password"
                 minlength="8"
                 required
@@ -40,14 +51,14 @@
             <input
                 type="password"
                 id="confirm-password"
-                placeholder="Confirm password"
+                placeholder="Confirmer le mot de passe"
                 autocomplete="new-password"
                 minlength="8"
                 required
             >
 
             <button type="submit">
-                Create account
+                Créer le compte
             </button>
 
         </form>
@@ -55,8 +66,8 @@
         <p id="message"></p>
 
         <p>
-            Already have an account?
-            <a href="login.html">Login</a>
+            Déjà un compte ?
+            <a href="login.html">Se connecter</a>
         </p>
 
     </div>

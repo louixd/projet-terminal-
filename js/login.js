@@ -13,7 +13,7 @@ form.addEventListener('submit', async (event) => {
 
     try {
 
-        message.textContent = 'Connecting...';
+        message.textContent = 'Connexion…';
 
         await login(email, password);
 
@@ -24,7 +24,7 @@ form.addEventListener('submit', async (event) => {
 
         message.textContent = error instanceof Error
             ? error.message
-            : 'Unable to log in. Please try again.';
+            : 'Connexion impossible. Réessaie.';
 
     }
 

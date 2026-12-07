@@ -5,25 +5,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Tradio - Login</title>
+    <title>Connexion — Tradio</title>
 
     <link rel="stylesheet" href="../css/auth.css">
+    <link rel="stylesheet" href="../css/nav.css">
 </head>
 
 <body>
+  <header class="app-bar app-bar--fixed">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
 
     <div class="auth-container">
 
         <h1>Tradio</h1>
 
-        <h2>Welcome back</h2>
+        <h2>Bon retour</h2>
 
         <form id="login-form">
 
             <input
                 type="email"
                 id="email"
-                placeholder="Email address"
+                placeholder="Adresse e-mail"
                 autocomplete="email"
                 required
             >
@@ -31,17 +42,17 @@
             <input
                 type="password"
                 id="password"
-                placeholder="Password"
+                placeholder="Mot de passe"
                 autocomplete="current-password"
                 required
             >
 
             <a href="forgot-password.html">
-                Forgot password?
+                Mot de passe oublié ?
             </a>
 
             <button type="submit">
-                Login
+                Se connecter
             </button>
 
         </form>
@@ -49,8 +60,8 @@
         <p id="message"></p>
 
         <p>
-            Don't have an account?
-            <a href="register.html">Register</a>
+            Pas encore de compte ?
+            <a href="register.html">Créer un compte</a>
         </p>
 
     </div>

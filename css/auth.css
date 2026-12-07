@@ -16,7 +16,7 @@ body {
     padding: 1.5rem;
     display: grid;
     place-items: center;
-    background: #15111b;
+    background: var(--bg);
 }
 
 .auth-container {
@@ -24,7 +24,7 @@ body {
     padding: 2rem;
     border: 1px solid #333;
     border-radius: 1rem;
-    background: #211b29;
+    background: var(--surface);
 }
 
 .auth-container h1,
@@ -49,7 +49,7 @@ body {
 
 .auth-container input {
     color: inherit;
-    background: #19151e;
+    background: var(--bg);
 }
 
 .auth-container input:focus-visible {
@@ -61,7 +61,7 @@ body {
 .auth-container button {
     border-color: #c62828;
     color: #fff;
-    background: #c62828;
+    background: var(--accent-strong);
     font-weight: 700;
     cursor: pointer;
     transition: background-color 160ms ease, border-color 160ms ease;
@@ -69,7 +69,7 @@ body {
 
 .auth-container button:hover:not(:disabled) {
     border-color: #a91f2b;
-    background: #a91f2b;
+    background: var(--accent);
 }
 
 .auth-container button:focus-visible {

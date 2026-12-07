@@ -14,13 +14,13 @@ form.addEventListener('submit', async (event) => {
         document.getElementById('confirm-password').value;
 
     if (password !== confirmPassword) {
-        message.textContent = 'Passwords do not match.';
+        message.textContent = 'Les mots de passe ne correspondent pas.';
         return;
     }
 
     try {
 
-        message.textContent = 'Creating your account...';
+        message.textContent = 'Création du compte…';
 
         const data = await register(email, password);
 
@@ -28,7 +28,7 @@ form.addEventListener('submit', async (event) => {
             window.location.href = 'dashboard.html';
         } else {
             message.textContent =
-                'Account created! Please check your email to confirm your account.';
+                'Compte créé ! Vérifie ta boîte mail pour confirmer ton adresse.';
         }
 
     } catch (error) {

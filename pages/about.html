@@ -1,31 +1,43 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
-    <link rel="stylesheet" href="../css/about.css">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>About Us</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#15111b">
+  <title>À propos — Tradio</title>
+  <script src="../js/theme-init.js"></script>
+  <link rel="stylesheet" href="../css/app.css">
 </head>
 <body>
-    <div class="responsive-container-block bigContainer">
-  <div class="responsive-container-block Container">
-    <div class="responsive-container-block leftSide">
-      <h1 class="text-blk heading">About us</h1>
-      <p class="text-blk subHeading">
-        Tradio brings charts, market tools and account settings together in one place. Our aim is to make exploring the markets feel clearer and more approachable, with a focused experience that keeps the tools you need close at hand.
-      </p>
+  <header class="app-bar">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
+
+  <main class="page" style="max-width: 760px;">
+    <div class="page__header">
+      <div>
+        <h1>À propos</h1>
+        <p>Tradio est une plateforme de trading simulé.</p>
+      </div>
     </div>
-    <div class="responsive-container-block rightSide">
-      <img class="number1img" src="https://workik-widget-assets.s3.amazonaws.com/widget-assets/images/ET32.jpg" alt="" loading="lazy" decoding="async">
-      <img class="number2img" src="https://workik-widget-assets.s3.amazonaws.com/widget-assets/images/d14.png" alt="" loading="lazy" decoding="async">
-      <img class="number3img" src="https://workik-widget-assets.s3.amazonaws.com/widget-assets/images/b245.png" alt="" loading="lazy" decoding="async">
-      <img class="number4img" src="https://workik-widget-assets.s3.amazonaws.com/widget-assets/images/b242.png" alt="" loading="lazy" decoding="async">
-      <img class="number5img" src="https://workik-widget-assets.s3.amazonaws.com/widget-assets/images/Customer supports.png" alt="" loading="lazy" decoding="async">
-      <img class="number7img" src="https://workik-widget-assets.s3.amazonaws.com/widget-assets/images/d51.png" alt="" loading="lazy" decoding="async">
-      <img class="number6img" src="https://workik-widget-assets.s3.amazonaws.com/widget-assets/images/d12.png" alt="" loading="lazy" decoding="async">
-    </div>
-  </div>
-</div>
-<script type="module" src="../js/theme.js"></script>
+    <section class="card" style="margin-bottom: 14px;">
+      <h2>Ce que fait Tradio</h2>
+      <p class="card__empty">Tu reçois un compte démo de 100 000 $ virtuels pour t’entraîner sur des actions, des indices, des cryptos, du forex et des matières premières, avec de vrais cours de marché.</p>
+    </section>
+    <section class="card" style="margin-bottom: 14px;">
+      <h2>Ce que Tradio n’est pas</h2>
+      <p class="card__empty">Aucun argent réel n’est en jeu. Tradio n’est ni un courtier ni un service de conseil financier, et les résultats obtenus en simulation ne garantissent rien en conditions réelles.</p>
+    </section>
+    <a class="button button--primary" href="./graphique.html">Ouvrir les graphiques</a>
+  </main>
+
+  <script type="module" src="../js/theme.js"></script>
 </body>
 </html>
