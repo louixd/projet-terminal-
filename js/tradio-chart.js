@@ -473,6 +473,11 @@ export const createChart = (host, initialOptions = {}) => {
         context.fillRect(x, y, w, h);
     };
 
+    // In percentage mode every price label reads as a change from the first visible candle.
+    const percentOf = (pane, value) => {
+        const base = pane.percentBase && (pane.percentBase.close ?? pane.percentBase.value);
+        return base ? `${value >= base ? '+' : ''}${((value / base - 1) * 100).toFixed(2)} %` : null;
+    };
     const tickKind = (time, previous) => {
         if (previous == null) return 2;
         const a = new Date(time * 1000);
@@ -676,7 +681,7 @@ export const createChart = (host, initialOptions = {}) => {
                 for (const value of labels) {
                     const y = yOf(reference, value);
                     if (y < 8 || y > pane.height - 4) continue;
-                    const shown = pane.percentBase ? `${((value / (isOhlc(reference) ? pane.percentBase.close : pane.percentBase.value) - 1) * 100).toFixed(2)} %` : reference.options.priceFormat?.type === 'volume' ? formatVolume(value) : formatPrice(value, labels.step);
+                    const shown = percentOf(pane, value) ?? (reference.options.priceFormat?.type === 'volume' ? formatVolume(value) : formatPrice(value, labels.step));
                     context.fillText(shown, plotWidth() + 6, y + 4);
                 }
             }
@@ -686,7 +691,7 @@ export const createChart = (host, initialOptions = {}) => {
                 const tone = lastValueColor(series);
                 if (last && series.options.lastValueVisible && tone) {
                     const value = isOhlc(series) ? last.close : last.value;
-                    axisLabel(yOf(series, value), formatPrice(value), tone, 0);
+                    axisLabel(yOf(series, value), percentOf(pane, value) ?? formatPrice(value), tone, 0);
                 }
                 for (const line of series.priceLines) {
                     if (line.options.axisLabelVisible) axisLabel(yOf(series, line.options.price), formatPrice(line.options.price), line.options.color, 0);
@@ -725,7 +730,7 @@ export const createChart = (host, initialOptions = {}) => {
                 context.fillStyle = '#3f3849';
                 context.fillRect(plotWidth(), crosshair.y - 9, axisWidth, 18);
                 context.fillStyle = '#ffffff';
-                context.fillText(formatPrice(value), plotWidth() + 6, crosshair.y + 4);
+                context.fillText(percentOf(pane, value) ?? formatPrice(value), plotWidth() + 6, crosshair.y + 4);
             }
             if (crosshair.time != null) {
                 const label = options.localization.timeFormatter(crosshair.time);
