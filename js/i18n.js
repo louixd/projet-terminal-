@@ -93,7 +93,7 @@ const ROWS = [
     ['Supprimer', 'Delete', 'Eliminar'],
     ['○ Hors ligne', '○ Offline', '○ Sin conexión'],
     ['● Temps réel', '● Live', '● Tiempo real'],
-    ['● Actualisé chaque minute', '● Refreshed every minute', '● Actualizado cada minuto'],
+    ['● Actualisé toutes les 2 min', '● Refreshed every 2 min', '● Actualizado cada 2 min'],
     ['Indicateurs', 'Indicators', 'Indicadores'],
     ['⚙ Apparence', '⚙ Appearance', '⚙ Apariencia'],
     ['▶ Lecture', '▶ Play', '▶ Reproducir'],

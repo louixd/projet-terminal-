@@ -46,6 +46,8 @@ const renderTable = () => {
     const query = search.value.trim().toUpperCase();
     const rows = CATALOG.filter((item) => (category === 'all' || item.type === category)
         && (!query || item.symbol.includes(query) || item.name.toUpperCase().includes(query)))
+        // An asset listed in two categories (an ETF also offered as an index) appears once in the full list.
+        .filter((item, index, list) => category !== 'all' || list.findIndex((other) => other.symbol === item.symbol) === index)
         .sort((first, second) => Number(quotes.has(second.symbol)) - Number(quotes.has(first.symbol)));
     body.replaceChildren();
     if (rows.length === 0) {

@@ -921,7 +921,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
 
     const setLiveBadge = (state) => {
         liveBadge.dataset.state = state;
-        liveBadge.textContent = { live: '● Temps réel', polling: '● Actualisé chaque minute', replay: '● Replay', off: '○ Hors ligne' }[state] ?? '';
+        liveBadge.textContent = { live: '● Temps réel', polling: '● Actualisé toutes les 2 min', replay: '● Replay', off: '○ Hors ligne' }[state] ?? '';
     };
     const stopLive = () => {
         if (liveSocket) {
@@ -977,7 +977,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const { data } = await supabase.functions.invoke('market-candles', { body: { symbol, interval } }).catch(() => ({ data: null }));
             if (stamp !== liveStamp || !Array.isArray(data?.candles)) return;
             data.candles.slice(-2).forEach(applyLiveCandle);
-        }, 60000);
+        }, 120000);
     };
 
     const showCandles = (list) => {
@@ -1126,7 +1126,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         syncOrderFlow();
         // Daily and weekly charts are small enough to load in full straight away.
         // Daily and longer charts load their whole history in the background; shorter ones a few pages ahead.
-        loadFullHistory(requested, requestedInterval, interval === '1day' || interval === '1week' || interval === '1month' ? 40 : 4);
+        // The quoted provider allows few calls per minute on its free plan: intraday preloading is kept for cryptos.
+        const longTerm = interval === '1day' || interval === '1week' || interval === '1month';
+        loadFullHistory(requested, requestedInterval, longTerm ? 40 : source === 'binance' ? 4 : 0);
     };
     // Opening view: about 160 candles, like most charting tools, instead of everything squeezed together.
     const showRecent = () => {
