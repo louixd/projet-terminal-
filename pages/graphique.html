@@ -45,6 +45,7 @@
               <form class="chart-toolbar__group" data-chart-symbol-form>
                 <button class="chart-input chart-input--symbol symbol-trigger" type="button" data-chart-symbol title="Rechercher un symbole"><span aria-hidden="true">⌕</span> <strong data-chart-symbol-label>AAPL</strong></button>
                 <select class="chart-input" data-chart-interval aria-label="Unité de temps">
+                  <option value="1min">1m</option>
                   <option value="5min">5m</option>
                   <option value="15min">15m</option>
                   <option value="1h">1h</option>
@@ -77,6 +78,7 @@
                 <button class="chart-tool chart-tool--danger" type="button" data-delete-selection>Supprimer</button>
               </div>
               <span class="chart-toolbar__spacer"></span>
+              <span class="chart-live" data-history-note></span>
               <span class="chart-live" data-live-badge data-state="off">○ Hors ligne</span>
               <button class="chart-tool" type="button" data-replay aria-pressed="false" title="Mode replay : rejouer l’historique bougie par bougie">⏮ Replay</button>
               <details class="chart-menu">

@@ -2,6 +2,7 @@ import { createChart, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeri
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
+import { createOrderFlow } from './order-flow.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
 const DRAWINGS_KEY = 'tradio-chart-drawings';
@@ -188,6 +189,17 @@ const lineStyleOf = (style) => ({ solid: LineStyle.Solid, dashed: LineStyle.Dash
 
 const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text']);
 const RISK_TOOLS = new Set(['longpos', 'shortpos']);
+const INTERVAL_SECONDS = { '1min': 60, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
+const HEAT_STOPS = [[0, [42, 26, 74]], [0.35, [109, 40, 217]], [0.6, [192, 38, 211]], [0.8, [249, 115, 22]], [1, [253, 224, 71]]];
+const HEAT_LEVELS = Array.from({ length: 24 }, (_, index) => {
+    const value = (index + 1) / 24;
+    const upper = HEAT_STOPS.findIndex(([stop]) => stop >= value);
+    const [fromStop, from] = HEAT_STOPS[Math.max(0, upper - 1)];
+    const [toStop, to] = HEAT_STOPS[upper];
+    const ratio = toStop === fromStop ? 0 : (value - fromStop) / (toStop - fromStop);
+    const channel = (position) => Math.round(from[position] + (to[position] - from[position]) * ratio);
+    return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
+});
 const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
 const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
 
@@ -221,6 +233,21 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const paneOptions = { ...lineOptions, lastValueVisible: true };
     let paneSeries = {};
     let rsiGuides = [];
+    const flow = createOrderFlow();
+    const flowCanvas = document.createElement('canvas');
+    const flowContext = flowCanvas.getContext('2d');
+    let flowKey = '';
+    const syncOrderFlow = () => {
+        const config = settings.indicators.orderflow;
+        const base = config.enabled && !replay ? cryptoBase(symbol) : null;
+        if (!base) {
+            if (flow.base) flow.stop();
+            return;
+        }
+        if (flow.base !== base || flow.range !== config.range / 100) {
+            flow.start(base, config.range / 100);
+        }
+    };
 
     let symbol = initialSymbol;
     let interval = initialInterval;
@@ -340,6 +367,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             bollingerSeries[index].setData(bands ? bands[key] : []);
         });
         renderLegend();
+        syncOrderFlow();
     };
 
     const iconButton = (text, label, onClick) => {
@@ -424,6 +452,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let liveStamp = 0;
     let indicatorTimer = null;
     let allCandles = [];
+    let dataSource = 'provider';
+    let historyComplete = false;
+    let loadingOlder = false;
     let replay = null;
     let replayPicking = false;
 
@@ -468,7 +499,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     if (stamp !== liveStamp) return;
                     const kline = JSON.parse(event.data)?.k;
                     if (!kline) return;
-                    applyLiveCandle({ time: Math.floor(kline.t / 1000), open: Number(kline.o), high: Number(kline.h), low: Number(kline.l), close: Number(kline.c), volume: Number(kline.v) });
+                    applyLiveCandle({ time: Math.floor(kline.t / 1000), open: Number(kline.o), high: Number(kline.h), low: Number(kline.l), close: Number(kline.c), volume: Number(kline.v), takerBuy: Number(kline.V) });
                 };
                 liveSocket.onclose = () => {
                     if (stamp !== liveStamp) return;
@@ -542,6 +573,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         showCandles(allCandles.slice(0, replay.index + 1));
         setLiveBadge('replay');
         updateReplayUi();
+        syncOrderFlow();
         onReplayStart?.(candles.at(-1));
     };
     const exitReplay = () => {
@@ -554,6 +586,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (wasActive) {
             showCandles(allCandles);
             setLiveBadge(liveSocket ? 'live' : liveTimer ? 'polling' : 'off');
+            syncOrderFlow();
             onReplayEnd?.();
         }
     };
@@ -571,14 +604,14 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         updateReplayUi();
     };
 
-    const loadCryptoFallback = async (requested) => {
+    const loadCryptoFallback = async (requested, beforeTime = null) => {
         const match = cryptoBase(requested) ? [null, cryptoBase(requested)] : null;
         if (!match || !BINANCE_INTERVALS[interval]) return null;
-        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${match[1]}USDT&interval=${BINANCE_INTERVALS[interval]}&limit=500`);
+        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${match[1]}USDT&interval=${BINANCE_INTERVALS[interval]}&limit=1000${beforeTime ? `&endTime=${beforeTime * 1000 - 1}` : ''}`);
         if (!response.ok) return null;
         const rows = await response.json();
         return Array.isArray(rows) ? rows.map((row) => ({
-            time: Math.floor(row[0] / 1000), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5])
+            time: Math.floor(row[0] / 1000), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]), takerBuy: Number(row[9])
         })) : null;
     };
 
@@ -591,6 +624,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (replay || replayPicking) exitReplay();
         setLiveBadge('off');
         let source = 'provider';
+        historyComplete = false;
+        loadingOlder = false;
         let data = null;
         let error = null;
         const direct = await loadCryptoFallback(requested).catch(() => null);
@@ -615,13 +650,77 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         allCandles = data.candles;
         candles = allCandles;
+        setHistoryNote();
         candleSeries.setData(candles);
         renderIndicators();
         chart.timeScale().fitContent();
         setStatus('');
         renderTradeLines();
+        dataSource = source;
         startLive(source);
+        syncOrderFlow();
+        // Daily and weekly charts are small enough to load in full straight away.
+        if (interval === '1day' || interval === '1week') loadFullHistory(requested, requestedInterval);
     };
+
+    // Older candles are fetched page by page, back to the first one the data source has.
+    const loadOlder = async () => {
+        if (loadingOlder || historyComplete || replay || allCandles.length === 0) return false;
+        loadingOlder = true;
+        const requested = symbol;
+        const requestedInterval = interval;
+        const before = allCandles[0].time;
+        let older = null;
+        try {
+            if (dataSource === 'binance') {
+                older = await loadCryptoFallback(requested, before);
+            } else {
+                const { data } = await supabase.functions.invoke('market-candles', { body: { symbol: requested, interval: requestedInterval, before } });
+                older = Array.isArray(data?.candles) ? data.candles : null;
+            }
+        } catch {
+            older = null;
+        }
+        if (requested !== symbol || requestedInterval !== interval || replay) {
+            loadingOlder = false;
+            return false;
+        }
+        const fresh = (older ?? []).filter((candle) => candle.time < before);
+        if (fresh.length === 0) {
+            historyComplete = true;
+            loadingOlder = false;
+            setHistoryNote();
+            return false;
+        }
+        const visible = chart.timeScale().getVisibleLogicalRange();
+        allCandles = [...fresh, ...allCandles];
+        candles = allCandles;
+        candleSeries.setData(candles);
+        if (visible) chart.timeScale().setVisibleLogicalRange({ from: visible.from + fresh.length, to: visible.to + fresh.length });
+        renderIndicators();
+        renderTradeLines();
+        loadingOlder = false;
+        setHistoryNote();
+        return true;
+    };
+    const loadFullHistory = async (requested, requestedInterval) => {
+        for (let page = 0; page < 40; page += 1) {
+            if (requested !== symbol || requestedInterval !== interval) return;
+            // Another page may already be loading (scrolling triggers it too): wait for it instead of stopping.
+            while (loadingOlder) await new Promise((resolve) => window.setTimeout(resolve, 120));
+            if (historyComplete || !(await loadOlder())) break;
+        }
+        if (requested === symbol && requestedInterval === interval && !replay) chart.timeScale().fitContent();
+    };
+    const setHistoryNote = () => {
+        const note = container.querySelector('[data-history-note]');
+        if (!note || allCandles.length === 0) return;
+        const first = new Date(allCandles[0].time * 1000).toISOString().slice(0, 10);
+        note.textContent = historyComplete ? `Historique complet depuis le ${first}` : `Historique depuis le ${first}`;
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+        if (range && range.from < 40) loadOlder();
+    });
 
     const removeTradeLines = () => {
         for (const line of tradeLines) candleSeries.removePriceLine(line.priceLine);
@@ -1240,6 +1339,208 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
     };
 
+    const timeToX = (time) => {
+        if (candles.length === 0) return null;
+        let low = 0;
+        let high = candles.length - 1;
+        while (low < high) {
+            const middle = (low + high + 1) >> 1;
+            if (candles[middle].time <= time) low = middle;
+            else high = middle - 1;
+        }
+        // logicalToCoordinate only accepts whole candle indexes: interpolate inside the candle by hand.
+        const anchor = chart.timeScale().logicalToCoordinate(low);
+        if (anchor == null) return null;
+        const spacing = chart.timeScale().options().barSpacing;
+        return anchor + ((time - candles[low].time) / (INTERVAL_SECONDS[interval] ?? 60) - 0.5) * spacing;
+    };
+    // History before the recorded book: volume actually traded at each price, taken from the candles.
+    const visibleCandleRange = () => {
+        const visible = chart.timeScale().getVisibleLogicalRange();
+        if (!visible) return [0, -1];
+        return [Math.max(0, Math.floor(visible.from) - 1), Math.min(candles.length - 1, Math.ceil(visible.to) + 1)];
+    };
+    const drawTradedHeat = (target, yOf, slope, plotWidth, until, config) => {
+        const [from, to] = visibleCandleRange();
+        if (to < from) return;
+        const spacing = chart.timeScale().options().barSpacing;
+        const pricePerPixel = 1 / Math.abs(slope);
+        const reference = candles[to].close;
+        const step = Math.max(reference * 0.00025, pricePerPixel * 2);
+        const rowHeight = Math.max(1, Math.abs(slope) * step);
+        const stride = Math.max(1, Math.floor(1 / spacing));
+        const cells = [];
+        let scale = 0;
+        for (let index = from; index <= to; index += stride) {
+            const candle = candles[index];
+            if (candle.time >= until || !(candle.volume > 0)) continue;
+            const x = chart.timeScale().logicalToCoordinate(index);
+            if (x == null || x > plotWidth + spacing) continue;
+            const first = Math.floor(candle.low / step);
+            const last = Math.floor(candle.high / step);
+            const body = [Math.min(candle.open, candle.close), Math.max(candle.open, candle.close)];
+            // The candle body gets twice the weight of the wicks: most of the volume trades there.
+            let weightTotal = 0;
+            const weights = [];
+            for (let bucket = first; bucket <= last; bucket += 1) {
+                const price = (bucket + 0.5) * step;
+                const weight = price >= body[0] && price <= body[1] ? 2 : 1;
+                weights.push(weight);
+                weightTotal += weight;
+            }
+            const notional = candle.volume * candle.close;
+            weights.forEach((weight, offset) => {
+                const value = (notional * weight) / weightTotal;
+                if (value > scale) scale = value;
+                cells.push([x - (spacing * stride) / 2, (first + offset + 0.5) * step, value]);
+            });
+        }
+        if (scale === 0) return;
+        const paths = HEAT_LEVELS.map(() => new Path2D());
+        const cellWidth = Math.max(1, spacing * stride + 0.5);
+        for (const [x, price, value] of cells) {
+            const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((value / scale) ** config.contrast * HEAT_LEVELS.length));
+            if (level < 1) continue;
+            paths[level].rect(x, yOf(price) - rowHeight / 2, cellWidth, rowHeight + 0.5);
+        }
+        // Drawn lighter than the recorded book: this layer sits exactly on the candles and must not hide them.
+        target.globalAlpha = 0.55;
+        paths.forEach((path, level) => {
+            target.fillStyle = HEAT_LEVELS[level];
+            target.fill(path);
+        });
+        target.globalAlpha = 1;
+    };
+    // Buyers-versus-sellers balance of each candle, from the aggressive buy volume reported by the exchange.
+    const drawCandleDelta = (yOf, plotWidth, until, config) => {
+        const [from, to] = visibleCandleRange();
+        if (to < from) return;
+        const spacing = chart.timeScale().options().barSpacing;
+        const stride = Math.max(1, Math.floor(6 / spacing));
+        let scale = 0;
+        const points = [];
+        for (let index = from; index <= to; index += stride) {
+            const candle = candles[index];
+            if (candle.time >= until || candle.takerBuy == null || !(candle.volume > 0)) continue;
+            const delta = (2 * candle.takerBuy - candle.volume) * candle.close;
+            if (Math.abs(delta) > scale) scale = Math.abs(delta);
+            points.push([index, candle.close, delta]);
+        }
+        if (scale === 0) return;
+        const maxRadius = Math.max(3, Math.min(22, spacing * stride * 0.55));
+        for (const [index, price, delta] of points) {
+            const x = chart.timeScale().logicalToCoordinate(index);
+            if (x == null || x > plotWidth) continue;
+            const radius = Math.max(1.5, Math.sqrt(Math.abs(delta) / scale) * maxRadius);
+            const tone = delta >= 0 ? config.buyColor : config.sellColor;
+            context.beginPath();
+            context.arc(x, yOf(price), radius, 0, Math.PI * 2);
+            context.fillStyle = hexToRgba(tone, 0.35);
+            context.fill();
+            context.strokeStyle = tone;
+            context.lineWidth = 1;
+            context.stroke();
+        }
+    };
+    const drawOrderFlow = (width, height) => {
+        const config = settings.indicators.orderflow;
+        const notice = (text) => {
+            context.fillStyle = '#aaa1b3';
+            context.fillText(text, width / 2 - context.measureText(text).width / 2, 16);
+        };
+        if (replay) return notice('Order flow : indisponible pendant le replay');
+        if (!cryptoBase(symbol)) return notice('Order flow : disponible uniquement sur les cryptos (données de carnet gratuites)');
+        const { columns, trades, book, status } = flow.state;
+        const lastClose = candles.at(-1)?.close;
+        const anchorPrice = book?.mid ?? lastClose;
+        if (!anchorPrice) return null;
+        const referenceY = candleSeries.priceToCoordinate(anchorPrice);
+        const offsetY = candleSeries.priceToCoordinate(anchorPrice * 1.01);
+        if (referenceY == null || offsetY == null) return null;
+        const slope = (offsetY - referenceY) / (anchorPrice * 0.01);
+        const yOf = (price) => referenceY + (price - anchorPrice) * slope;
+        const firstRecorded = columns[0]?.time ?? Infinity;
+        const plotWidth = width - chart.priceScale('right').width();
+        const plotHeight = chart.panes()[0]?.getHeight?.() ?? height;
+        const visible = chart.timeScale().getVisibleLogicalRange();
+        const key = [flow.state.version, candles.length, candles.at(-1)?.volume, config.showHistory, visible?.from.toFixed(2), visible?.to.toFixed(2), referenceY.toFixed(1), slope.toFixed(6), width, height, config.contrast].join('|');
+        if (key !== flowKey) {
+            flowKey = key;
+            const ratio = window.devicePixelRatio || 1;
+            flowCanvas.width = Math.round(width * ratio);
+            flowCanvas.height = Math.round(height * ratio);
+            flowContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+            flowContext.clearRect(0, 0, width, height);
+            if (config.showHistory) drawTradedHeat(flowContext, yOf, slope, plotWidth, firstRecorded, config);
+            const positions = columns.map((column) => timeToX(column.time));
+            let scale = 0;
+            positions.forEach((x, index) => {
+                if (x != null && x >= -20 && x <= plotWidth && columns[index].max > scale) scale = columns[index].max;
+            });
+            if (scale > 0) {
+                const paths = HEAT_LEVELS.map(() => new Path2D());
+                let lastPixel = -Infinity;
+                columns.forEach((column, index) => {
+                    const x = positions[index];
+                    if (x == null || x > plotWidth) return;
+                    // Zoomed out, several samples share one pixel column: draw only one of them.
+                    if (Math.floor(x) === lastPixel) return;
+                    lastPixel = Math.floor(x);
+                    const next = positions[index + 1] ?? x + Math.max(1, x - (positions[index - 1] ?? x - 1));
+                    if (next < 0) return;
+                    const columnWidth = Math.max(1, next - x + 0.5);
+                    const rowHeight = Math.max(1, Math.abs(slope) * column.step);
+                    for (let row = 0; row < column.prices.length; row += 1) {
+                        const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((Math.abs(column.sizes[row]) / scale) ** config.contrast * HEAT_LEVELS.length));
+                        if (level < 1) continue;
+                        paths[level].rect(x, yOf(column.prices[row]) - rowHeight / 2, columnWidth, rowHeight + 0.5);
+                    }
+                });
+                paths.forEach((path, level) => {
+                    flowContext.fillStyle = HEAT_LEVELS[level];
+                    flowContext.fill(path);
+                });
+            }
+        }
+        context.save();
+        context.beginPath();
+        context.rect(0, 0, plotWidth, plotHeight);
+        context.clip();
+        context.globalAlpha = config.opacity;
+        context.drawImage(flowCanvas, 0, 0, width, height);
+        context.globalAlpha = 1;
+        if (config.showLadder && book && book.max > 0) {
+            const rowHeight = Math.max(1, Math.abs(slope) * book.step - 0.5);
+            for (let row = 0; row < book.prices.length; row += 1) {
+                const size = book.sizes[row];
+                const length = (Math.abs(size) / book.max) * config.ladderWidth;
+                context.fillStyle = hexToRgba(size > 0 ? config.buyColor : config.sellColor, 0.55);
+                context.fillRect(plotWidth - length, yOf(book.prices[row]) - rowHeight / 2, length, rowHeight);
+            }
+        }
+        if (config.showTrades && config.showHistory) drawCandleDelta(yOf, plotWidth, firstRecorded, config);
+        if (config.showTrades) {
+            const floor = Math.max(1, config.minTrade);
+            for (const trade of trades) {
+                if (trade.notional < config.minTrade) continue;
+                const x = timeToX(trade.time);
+                if (x == null || x < -30 || x > plotWidth + 30) continue;
+                const radius = Math.min(24, 2.5 + Math.sqrt(trade.notional / floor) * 1.6);
+                const tone = trade.side === 'buy' ? config.buyColor : config.sellColor;
+                context.beginPath();
+                context.arc(x, yOf(trade.price), radius, 0, Math.PI * 2);
+                context.fillStyle = hexToRgba(tone, 0.45);
+                context.fill();
+                context.strokeStyle = tone;
+                context.lineWidth = 1;
+                context.stroke();
+            }
+        }
+        context.restore();
+        if (status !== 'live') notice(status === 'error' ? 'Order flow : carnet d’ordres indisponible' : 'Order flow : connexion au carnet d’ordres…');
+        return null;
+    };
+
     const drawOverlay = () => {
         const ratio = window.devicePixelRatio || 1;
         const width = chartHost.clientWidth;
@@ -1251,6 +1552,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
         context.clearRect(0, 0, width, height);
         context.font = '11px Inter, system-ui, sans-serif';
+        if (settings.indicators.orderflow.enabled) drawOrderFlow(width, height);
         drawBollingerFill();
         if (settings.indicators.volumeProfile.enabled) drawVolumeProfile(width, height);
         if (settings.drawingsVisible) {

@@ -50,7 +50,13 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: 'Symbole ou intervalle invalide.' }, 400);
   }
 
-  const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=500&order=ASC&timezone=UTC`;
+  // Daily and weekly history fits in one large page; intraday is paged with "before" (unix seconds).
+  const outputSize = interval === '1day' || interval === '1week' ? 5000 : 1000;
+  const before = Number(body.before);
+  const endDate = Number.isFinite(before) && before > 0
+    ? `&end_date=${encodeURIComponent(new Date(before * 1000).toISOString().slice(0, 19).replace('T', ' '))}`
+    : '';
+  const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=${outputSize}&order=ASC&timezone=UTC${endDate}`;
   const response = await fetch(url, { headers: { Authorization: `apikey ${apiKey}` } });
   const payload = await response.json();
   if (!response.ok || payload?.status === 'error' || !Array.isArray(payload?.values)) {

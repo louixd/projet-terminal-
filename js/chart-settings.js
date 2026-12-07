@@ -139,6 +139,23 @@ export const INDICATOR_DEFS = {
             color('dColor', 'Couleur %D', '#f59e0b')
         ]
     },
+    orderflow: {
+        label: 'Order flow (carnet d’ordres)',
+        enabled: false,
+        summary: (values) => `±${values.range} % · cryptos`,
+        params: [
+            number('range', 'Profondeur affichée (± % du prix)', 1.5, 0.2, 5, 0.1),
+            number('contrast', 'Contraste (plus bas = plus lumineux)', 0.5, 0.2, 2, 0.05),
+            number('opacity', 'Opacité de la carte de chaleur', 0.75, 0.1, 1, 0.05),
+            toggle('showHistory', 'Historique : volume échangé par prix et solde acheteurs / vendeurs', true),
+            toggle('showTrades', 'Afficher les transactions (bulles)', true),
+            number('minTrade', 'Transaction minimale affichée (USD par seconde)', 50000, 0, 10000000, 5000),
+            color('buyColor', 'Achats agressifs', '#34d399'),
+            color('sellColor', 'Ventes agressives', '#f87171'),
+            toggle('showLadder', 'Afficher le carnet actuel à droite', true),
+            number('ladderWidth', 'Largeur du carnet (px)', 90, 30, 300, 10)
+        ]
+    },
     atr: {
         label: 'ATR',
         enabled: false,
