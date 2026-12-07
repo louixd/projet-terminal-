@@ -90,7 +90,7 @@ const bracketsHandler = (position, levels) => {
 };
 
 const requestedSymbol = (new URLSearchParams(window.location.search).get('symbol') ?? '').trim().toUpperCase();
-const startSymbol = /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(requestedSymbol) ? requestedSymbol : 'AAPL';
+const startSymbol = /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(requestedSymbol) ? requestedSymbol : 'BTC/USD';
 symbolInput.value = startSymbol;
 
 const marketChart = createMarketChart({
