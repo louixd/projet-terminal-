@@ -667,6 +667,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const loadOlder = async () => {
         if (loadingOlder || historyComplete || replay || allCandles.length === 0) return false;
         loadingOlder = true;
+        const historyNote = container.querySelector('[data-history-note]');
+        if (historyNote) historyNote.textContent = 'Chargement de l’historique…';
         const requested = symbol;
         const requestedInterval = interval;
         const before = allCandles[0].time;
@@ -683,6 +685,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         if (requested !== symbol || requestedInterval !== interval || replay) {
             loadingOlder = false;
+            setHistoryNote();
             return false;
         }
         const fresh = (older ?? []).filter((candle) => candle.time < before);
