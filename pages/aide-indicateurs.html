@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#15111b">
+  <title>Écrire un indicateur — Tradio</title>
+  <script src="../js/theme-init.js"></script>
+  <link rel="stylesheet" href="../css/app.css">
+  <style>
+    .doc { max-width: 820px; }
+    .doc h2 { margin: 32px 0 8px; font-size: 20px; }
+    .doc p, .doc li { color: var(--muted); }
+    .doc strong, .doc code { color: var(--text); }
+    .doc code { padding: 1px 5px; border-radius: 4px; background: var(--surface-2); font: 13px ui-monospace, "Cascadia Code", Consolas, monospace; }
+    .doc pre { overflow-x: auto; margin: 10px 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); }
+    .doc pre code { padding: 0; background: none; line-height: 1.5; white-space: pre; }
+    .doc table { width: 100%; }
+    .doc td, .doc th { white-space: normal; text-align: left !important; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <header class="app-bar">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
+
+  <main class="page doc" data-no-translate>
+    <div class="page__header">
+      <div>
+        <h1>Écrire un indicateur</h1>
+        <p>Tes indicateurs s’écrivent en JavaScript et s’affichent sur le graphique comme ceux de Tradio.</p>
+      </div>
+    </div>
+
+    <h2>Par où commencer</h2>
+    <ol>
+      <li>Sur la page des graphiques, ouvre le menu <strong>Indicateurs</strong>, puis <strong>Nouvel indicateur…</strong>. L’éditeur s’ouvre avec un exemple qui fonctionne.</li>
+      <li>Clique sur <strong>Tester</strong> pour voir le résultat sur le graphique en cours.</li>
+      <li>Clique sur <strong>Enregistrer</strong> pour le garder. Il apparaît alors dans le menu et dans la légende.</li>
+    </ol>
+    <p>Tu peux aussi importer un fichier <code>.js</code> : il s’ouvre dans l’éditeur et rien ne s’exécute tant que tu n’as pas cliqué sur Tester ou Enregistrer.</p>
+
+    <h2>La structure d’un indicateur</h2>
+    <p>Un indicateur appelle <code>indicator({ ... })</code> une seule fois, avec quatre éléments :</p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Élément</th><th>Rôle</th></tr></thead>
+        <tbody>
+          <tr><td><code>name</code></td><td>Le nom affiché dans le menu et la légende.</td></tr>
+          <tr><td><code>pane</code></td><td><code>'price'</code> pour dessiner sur le prix, <code>'separate'</code> pour un panneau sous le graphique.</td></tr>
+          <tr><td><code>inputs</code></td><td>Les paramètres réglables depuis le bouton ⚙.</td></tr>
+          <tr><td><code>calculate</code></td><td>La fonction qui reçoit les bougies et renvoie ce qu’il faut dessiner.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><code>calculate</code> reçoit un objet avec <code>candles</code>, <code>inputs</code> et <code>ta</code>. Chaque bougie contient <code>time</code> (secondes Unix), <code>open</code>, <code>high</code>, <code>low</code>, <code>close</code> et <code>volume</code>.</p>
+
+    <h2>Les paramètres</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Type</th><th>Exemple</th></tr></thead>
+        <tbody>
+          <tr><td><code>number</code></td><td><code>{ type: 'number', label: 'Période', default: 14, min: 1, max: 200, step: 1 }</code></td></tr>
+          <tr><td><code>color</code></td><td><code>{ type: 'color', label: 'Couleur', default: '#8b5cf6' }</code></td></tr>
+          <tr><td><code>boolean</code></td><td><code>{ type: 'boolean', label: 'Afficher les signaux', default: true }</code></td></tr>
+          <tr><td><code>select</code></td><td><code>{ type: 'select', label: 'Source', default: 'close', options: ['close', 'open'] }</code></td></tr>
+          <tr><td><code>text</code></td><td><code>{ type: 'text', label: 'Étiquette', default: 'Achat' }</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Les couleurs s’écrivent toujours sur six chiffres, comme <code>#8b5cf6</code>.</p>
+
+    <h2>Les tracés</h2>
+    <p><code>calculate</code> renvoie <code>{ plots: [...] }</code>. Un tableau <code>values</code> contient une valeur par bougie, dans le même ordre ; <code>null</code> signifie « pas de valeur ».</p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Type</th><th>Champs</th></tr></thead>
+        <tbody>
+          <tr><td><code>line</code></td><td><code>values</code>, <code>color</code>, <code>width</code> (1 à 4)</td></tr>
+          <tr><td><code>histogram</code></td><td><code>values</code>, <code>color</code>, <code>negativeColor</code> pour les valeurs négatives</td></tr>
+          <tr><td><code>band</code></td><td><code>upper</code>, <code>lower</code>, <code>color</code>, <code>opacity</code> : deux lignes et la zone entre elles</td></tr>
+          <tr><td><code>hline</code></td><td><code>value</code>, <code>color</code> : une ligne horizontale en pointillés</td></tr>
+          <tr><td><code>markers</code></td><td><code>markers</code> : une liste de <code>{ index, position, shape, color, text }</code>. <code>index</code> est le numéro de la bougie, <code>position</code> vaut <code>'above'</code> ou <code>'below'</code>, <code>shape</code> vaut <code>'arrowUp'</code>, <code>'arrowDown'</code>, <code>'circle'</code> ou <code>'square'</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>La bibliothèque ta</h2>
+    <p>Ces fonctions prennent un tableau de nombres et renvoient un tableau de même longueur.</p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Fonction</th><th>Calcul</th></tr></thead>
+        <tbody>
+          <tr><td><code>ta.sma(valeurs, période)</code></td><td>Moyenne mobile simple</td></tr>
+          <tr><td><code>ta.ema(valeurs, période)</code></td><td>Moyenne mobile exponentielle</td></tr>
+          <tr><td><code>ta.rma(valeurs, période)</code></td><td>Moyenne de Wilder, utilisée par le RSI et l’ATR</td></tr>
+          <tr><td><code>ta.stdev(valeurs, période)</code></td><td>Écart-type</td></tr>
+          <tr><td><code>ta.highest(valeurs, période)</code>, <code>ta.lowest(...)</code></td><td>Plus haut et plus bas glissants</td></tr>
+          <tr><td><code>ta.change(valeurs)</code></td><td>Différence avec la valeur précédente</td></tr>
+          <tr><td><code>ta.rsi(valeurs, période)</code></td><td>RSI</td></tr>
+          <tr><td><code>ta.atr(candles, période)</code></td><td>ATR (prend les bougies, pas un tableau de nombres)</td></tr>
+          <tr><td><code>ta.crossover(a, b)</code>, <code>ta.crossunder(a, b)</code></td><td>Tableau de vrai/faux : <code>a</code> croise <code>b</code> à la hausse ou à la baisse</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Les limites</h2>
+    <ul>
+      <li><strong>Deux secondes par calcul.</strong> Au-delà, le calcul est arrêté : une boucle infinie ne bloque jamais la page.</li>
+      <li><strong>20 000 caractères par indicateur</strong>, dix indicateurs au maximum, douze tracés et 500 marqueurs par indicateur.</li>
+      <li><strong>Aucun accès au réseau ni à la page.</strong> Le code tourne isolé : <code>fetch</code>, <code>document</code> et <code>localStorage</code> n’existent pas.</li>
+      <li><strong>Un indicateur calcule et dessine.</strong> Il ne peut ni passer d’ordre ni lire ton portefeuille.</li>
+      <li><strong>Tes indicateurs sont privés.</strong> Ils sont enregistrés avec tes réglages et ne sont pas partagés.</li>
+    </ul>
+
+    <h2>Exemple 1 : croisement de moyennes mobiles</h2>
+<pre><code>indicator({
+  name: 'Croisement de moyennes',
+  pane: 'price',
+  inputs: {
+    fast: { type: 'number', label: 'Période rapide', default: 9, min: 1, max: 500 },
+    slow: { type: 'number', label: 'Période lente', default: 21, min: 1, max: 500 }
+  },
+  calculate({ candles, inputs, ta }) {
+    const closes = candles.map((candle) => candle.close);
+    return {
+      plots: [
+        { type: 'line', values: ta.sma(closes, inputs.fast), color: '#8b5cf6' },
+        { type: 'line', values: ta.sma(closes, inputs.slow), color: '#aaa1b3' }
+      ]
+    };
+  }
+});</code></pre>
+
+    <h2>Exemple 2 : RSI avec zones de surachat et de survente</h2>
+<pre><code>indicator({
+  name: 'RSI avec zones',
+  pane: 'separate',
+  inputs: {
+    period: { type: 'number', label: 'Période', default: 14, min: 2, max: 100 },
+    high: { type: 'number', label: 'Surachat', default: 70, min: 50, max: 100 },
+    low: { type: 'number', label: 'Survente', default: 30, min: 0, max: 50 }
+  },
+  calculate({ candles, inputs, ta }) {
+    const rsi = ta.rsi(candles.map((candle) => candle.close), inputs.period);
+    return {
+      plots: [
+        { type: 'line', values: rsi, color: '#a78bfa' },
+        { type: 'hline', value: inputs.high, color: '#f87171' },
+        { type: 'hline', value: inputs.low, color: '#34d399' }
+      ]
+    };
+  }
+});</code></pre>
+
+    <h2>Exemple 3 : marqueurs d’achat et de vente</h2>
+<pre><code>indicator({
+  name: 'Signaux de croisement',
+  pane: 'price',
+  inputs: {
+    fast: { type: 'number', label: 'Période rapide', default: 9, min: 1, max: 500 },
+    slow: { type: 'number', label: 'Période lente', default: 21, min: 1, max: 500 }
+  },
+  calculate({ candles, inputs, ta }) {
+    const closes = candles.map((candle) => candle.close);
+    const fast = ta.ema(closes, inputs.fast);
+    const slow = ta.ema(closes, inputs.slow);
+    const up = ta.crossover(fast, slow);
+    const down = ta.crossunder(fast, slow);
+    const markers = [];
+    for (let index = 0; index &lt; candles.length; index += 1) {
+      if (up[index]) markers.push({ index, position: 'below', shape: 'arrowUp', color: '#34d399', text: 'Achat' });
+      if (down[index]) markers.push({ index, position: 'above', shape: 'arrowDown', color: '#f87171', text: 'Vente' });
+    }
+    return {
+      plots: [
+        { type: 'line', values: fast, color: '#8b5cf6' },
+        { type: 'line', values: slow, color: '#aaa1b3' },
+        { type: 'markers', markers: markers.slice(-500) }
+      ]
+    };
+  }
+});</code></pre>
+
+    <p style="margin-top: 32px;"><a class="button button--primary" href="./graphique.html">Ouvrir les graphiques</a></p>
+  </main>
+
+  <script type="module" src="../js/theme.js"></script>
+</body>
+</html>
