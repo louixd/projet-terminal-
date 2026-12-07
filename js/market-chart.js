@@ -1,4 +1,4 @@
-import { createChart, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries } from 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs';
+import { createChart, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries, LineSeries, BarSeries, AreaSeries } from 'https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.mjs';
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
@@ -200,6 +200,7 @@ const HEAT_LEVELS = Array.from({ length: 24 }, (_, index) => {
     const channel = (position) => Math.round(from[position] + (to[position] - from[position]) * ratio);
     return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
 });
+let activeChartContainer = null;
 const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
 const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
 
@@ -310,10 +311,45 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let selected = null;
 
     const persist = () => saveSettings(settings);
-    const saveDrawings = () => {
+    let undoStack = [];
+    let redoStack = [];
+    let lastDrawingState = JSON.stringify(drawingsBySymbol[symbol] ?? []);
+    const storeDrawings = () => {
         const stored = readDrawings();
         stored[symbol] = drawingsBySymbol[symbol] ?? [];
         writeDrawings(stored);
+    };
+    // Every saved change to the drawings becomes one undo step.
+    const saveDrawings = () => {
+        const current = JSON.stringify(drawingsBySymbol[symbol] ?? []);
+        if (current !== lastDrawingState) {
+            undoStack.push(lastDrawingState);
+            if (undoStack.length > 100) undoStack.shift();
+            redoStack = [];
+            lastDrawingState = current;
+        }
+        storeDrawings();
+    };
+    const resetDrawingHistory = () => {
+        undoStack = [];
+        redoStack = [];
+        lastDrawingState = JSON.stringify(drawingsBySymbol[symbol] ?? []);
+    };
+    const restoreDrawings = (serialised) => {
+        drawingsBySymbol[symbol] = JSON.parse(serialised);
+        lastDrawingState = serialised;
+        select(null);
+        storeDrawings();
+    };
+    const undoDrawing = () => {
+        if (undoStack.length === 0) return;
+        redoStack.push(lastDrawingState);
+        restoreDrawings(undoStack.pop());
+    };
+    const redoDrawing = () => {
+        if (redoStack.length === 0) return;
+        undoStack.push(lastDrawingState);
+        restoreDrawings(redoStack.pop());
     };
     const drawings = () => {
         drawingsBySymbol[symbol] ??= [];
@@ -325,24 +361,89 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         statusElement.hidden = !text;
     };
 
+    // The candlestick series always exists: price lines, drawings and coordinates hang on it.
+    // Bars, line and area are drawn by a second series while the candles are made transparent.
+    let altSeries = null;
+    let altType = null;
+    const heikinAshi = (list) => {
+        const result = [];
+        let previousOpen = null;
+        let previousClose = null;
+        for (const candle of list) {
+            const close = (candle.open + candle.high + candle.low + candle.close) / 4;
+            const open = previousOpen == null ? (candle.open + candle.close) / 2 : (previousOpen + previousClose) / 2;
+            result.push({ time: candle.time, open, high: Math.max(candle.high, open, close), low: Math.min(candle.low, open, close), close });
+            previousOpen = open;
+            previousClose = close;
+        }
+        return result;
+    };
+    const ohlcPoint = (candle) => ({ time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
+    const closePoint = (candle) => ({ time: candle.time, value: candle.close });
+    const setMainData = () => {
+        const type = settings.chart.type;
+        candleSeries.setData(type === 'heikin' ? heikinAshi(candles) : candles.map(ohlcPoint));
+        if (altSeries) altSeries.setData(candles.map(type === 'bars' ? ohlcPoint : closePoint));
+    };
+    const updateMain = (candle) => {
+        const type = settings.chart.type;
+        if (type === 'heikin') {
+            candleSeries.setData(heikinAshi(candles));
+            return;
+        }
+        candleSeries.update(ohlcPoint(candle));
+        if (altSeries) altSeries.update(type === 'bars' ? ohlcPoint(candle) : closePoint(candle));
+    };
+
     const applyChartSettings = () => {
-        const { background, up, down, wicks, grid, priceLine } = settings.chart;
+        const { type, background, gradient, backgroundBottom, up, down, borderUp, borderDown, wickUp, wickDown, grid, priceLine, scale, crosshair, timezone } = settings.chart;
         const light = isLightColor(background);
         const gridColor = grid ? (light ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.12)') : 'transparent';
+        const zone = timezone === 'local' ? undefined : 'UTC';
+        const formatter = (options) => new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: zone });
+        const tickFormats = [formatter({ year: 'numeric' }), formatter({ month: 'short' }), formatter({ day: 'numeric', month: 'short' }), formatter({ hour: '2-digit', minute: '2-digit' })];
+        const fullFormat = formatter({ dateStyle: 'medium', timeStyle: 'short' });
         chart.applyOptions({
-            layout: { background: { type: 'solid', color: background }, textColor: light ? '#1f2937' : '#aaa1b3' },
-            grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } }
+            layout: {
+                background: gradient ? { type: 'gradient', topColor: background, bottomColor: backgroundBottom } : { type: 'solid', color: background },
+                textColor: light ? '#1f2937' : '#aaa1b3'
+            },
+            grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
+            crosshair: { mode: crosshair === 'magnet' ? CrosshairMode.Magnet : CrosshairMode.Normal },
+            localization: { timeFormatter: (time) => fullFormat.format(new Date(time * 1000)) },
+            timeScale: { tickMarkFormatter: (time, kind) => tickFormats[Math.min(kind, 3)].format(new Date(time * 1000)) }
         });
+        chart.priceScale('right').applyOptions({ mode: { normal: 0, log: 1, percent: 2 }[scale] ?? 0 });
         container.style.setProperty('--chart-background', background);
+
+        const replaced = type === 'bars' || type === 'line' || type === 'area';
+        const clear = 'rgba(0, 0, 0, 0)';
         candleSeries.applyOptions({
-            upColor: up,
-            downColor: down,
-            borderUpColor: up,
-            borderDownColor: down,
-            wickUpColor: wicks ? up : '#aaa1b3',
-            wickDownColor: wicks ? down : '#aaa1b3',
+            upColor: replaced || type === 'hollow' ? clear : up,
+            downColor: replaced ? clear : down,
+            borderUpColor: replaced ? clear : borderUp,
+            borderDownColor: replaced ? clear : borderDown,
+            wickUpColor: replaced ? clear : wickUp,
+            wickDownColor: replaced ? clear : wickDown,
             priceLineVisible: priceLine
         });
+        const wanted = replaced ? type : null;
+        if (altType !== wanted) {
+            if (altSeries) chart.removeSeries(altSeries);
+            const base = { priceLineVisible: false, lastValueVisible: false };
+            altSeries = wanted === 'bars' ? chart.addSeries(BarSeries, base)
+                : wanted === 'line' ? chart.addSeries(LineSeries, base)
+                    : wanted === 'area' ? chart.addSeries(AreaSeries, base) : null;
+            altType = wanted;
+        }
+        if (altSeries) {
+            altSeries.applyOptions(type === 'bars' ? { upColor: up, downColor: down }
+                : type === 'line' ? { color: up, lineWidth: 2 }
+                    : { lineColor: up, lineWidth: 2, topColor: hexToRgba(up, 0.3), bottomColor: hexToRgba(up, 0) });
+        }
+        const typeSelect = container.querySelector('[data-chart-type]');
+        if (typeSelect) typeSelect.value = type;
+        setMainData();
         renderIndicators();
         renderTradeLines();
     };
@@ -527,7 +628,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         else allCandles.push(candle);
         if (replay) return;
         candles = allCandles;
-        candleSeries.update({ time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
+        updateMain(candle);
         if (!indicatorTimer) {
             indicatorTimer = window.setTimeout(() => {
                 indicatorTimer = null;
@@ -570,7 +671,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
 
     const showCandles = (list) => {
         candles = list;
-        candleSeries.setData(candles);
+        setMainData();
         renderIndicators();
         renderTradeLines();
     };
@@ -599,7 +700,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         replay.index += 1;
         candles = allCandles.slice(0, replay.index + 1);
         const candle = candles.at(-1);
-        candleSeries.update({ time: candle.time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
+        updateMain(candle);
         renderIndicators();
         updateReplayUi();
         onReplayStep?.(candle);
@@ -693,6 +794,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             candles = [];
             allCandles = [];
             candleSeries.setData([]);
+            if (altSeries) altSeries.setData([]);
             renderIndicators();
             setStatus(reason ?? `Impossible de charger les cotations de ${symbol}.`);
             return;
@@ -700,7 +802,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         allCandles = data.candles;
         candles = allCandles;
         setHistoryNote();
-        candleSeries.setData(candles);
+        setMainData();
         renderIndicators();
         chart.timeScale().fitContent();
         setStatus('');
@@ -747,7 +849,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const visible = chart.timeScale().getVisibleLogicalRange();
         allCandles = [...fresh, ...allCandles];
         candles = allCandles;
-        candleSeries.setData(candles);
+        setMainData();
         if (visible) chart.timeScale().setVisibleLogicalRange({ from: visible.from + fresh.length, to: visible.to + fresh.length });
         renderIndicators();
         renderTradeLines();
@@ -1111,8 +1213,92 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         setTool('cursor');
         select(shape);
     };
+    activeChartContainer ??= container;
+    container.addEventListener('pointerdown', () => {
+        activeChartContainer = container;
+    }, true);
+
+    // Right-click menu on the chart and on drawings.
+    const contextMenu = document.createElement('div');
+    contextMenu.className = 'chart-context';
+    contextMenu.hidden = true;
+    contextMenu.setAttribute('role', 'menu');
+    chartHost.parentElement.append(contextMenu);
+    const closeContextMenu = () => {
+        contextMenu.hidden = true;
+    };
+    chartHost.parentElement.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        const local = localPoint(event);
+        const shape = hitDrawing(local);
+        const point = pointFromEvent(event);
+        const entries = [];
+        if (shape) {
+            entries.push(['Paramètres du dessin…', () => openDrawingSettings(shape)]);
+            entries.push(['Supprimer le dessin', () => deleteDrawing(shape)]);
+            entries.push(null);
+        }
+        if (point) {
+            entries.push([`Ligne horizontale à ${formatQuote(point.price)}`, () => {
+                drawings().push({ type: 'hline', a: point, b: null, style: { ...settings.tools.hline } });
+                saveDrawings();
+            }]);
+        }
+        entries.push(['Afficher tout l’historique chargé', () => chart.timeScale().fitContent()]);
+        entries.push([settings.drawingsVisible ? 'Masquer les dessins' : 'Afficher les dessins', () => visibilityButton.click()]);
+        entries.push(null);
+        entries.push(['Annuler  (Ctrl+Z)', undoDrawing, undoStack.length === 0]);
+        entries.push(['Rétablir  (Ctrl+Y)', redoDrawing, redoStack.length === 0]);
+        entries.push(null);
+        entries.push(['Apparence du graphique…', () => container.querySelector('[data-chart-settings]').click()]);
+        contextMenu.replaceChildren();
+        for (const entry of entries) {
+            if (!entry) {
+                const rule = document.createElement('hr');
+                contextMenu.append(rule);
+                continue;
+            }
+            const [label, run, disabled] = entry;
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.setAttribute('role', 'menuitem');
+            item.textContent = label;
+            item.disabled = Boolean(disabled);
+            item.addEventListener('click', () => {
+                closeContextMenu();
+                run();
+            });
+            contextMenu.append(item);
+        }
+        contextMenu.hidden = false;
+        const bounds = chartHost.parentElement.getBoundingClientRect();
+        contextMenu.style.left = `${Math.max(4, Math.min(local.x, bounds.width - contextMenu.offsetWidth - 4))}px`;
+        contextMenu.style.top = `${Math.max(4, Math.min(local.y, bounds.height - contextMenu.offsetHeight - 4))}px`;
+        contextMenu.querySelector('button:not(:disabled)')?.focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+        if (!contextMenu.hidden && !contextMenu.contains(event.target)) closeContextMenu();
+    }, true);
+
     document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !contextMenu.hidden) {
+            closeContextMenu();
+            return;
+        }
         if (event.target.closest?.('input, select, textarea, dialog')) return;
+        if ((event.ctrlKey || event.metaKey) && activeChartContainer === container) {
+            const key = event.key.toLowerCase();
+            if (key === 'z' && !event.shiftKey) {
+                event.preventDefault();
+                undoDrawing();
+                return;
+            }
+            if (key === 'y' || (key === 'z' && event.shiftKey)) {
+                event.preventDefault();
+                redoDrawing();
+                return;
+            }
+        }
         if (event.key === 'Escape') {
             if (pendingPoint) pendingPoint = null;
             else setTool('cursor');
@@ -1633,6 +1819,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (!/^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(next) || next === symbol) return;
         drawingsBySymbol[next] = readDrawings()[next] ?? [];
         symbol = next;
+        resetDrawingHistory();
         symbolLabel.textContent = next;
         select(null);
         onSymbolChange?.(symbol);
@@ -1700,6 +1887,62 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
     });
     updateReplayUi();
+    container.querySelector('[data-chart-type]')?.addEventListener('change', (event) => {
+        settings.chart.type = event.target.value;
+        persist();
+        applyChartSettings();
+    });
+    // Layout templates: a named copy of the appearance and indicator settings.
+    const templateList = container.querySelector('[data-template-list]');
+    const renderTemplates = () => {
+        if (!templateList) return;
+        templateList.replaceChildren();
+        const names = Object.keys(settings.templates);
+        if (names.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'chart-menu__empty';
+            empty.textContent = 'Aucun modèle enregistré.';
+            templateList.append(empty);
+        }
+        for (const name of names) {
+            const row = document.createElement('div');
+            row.className = 'chart-menu__row';
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'chart-menu__action';
+            apply.textContent = name;
+            apply.title = 'Appliquer ce modèle';
+            apply.addEventListener('click', () => {
+                const template = settings.templates[name];
+                Object.assign(settings.chart, structuredClone(template.chart));
+                for (const [key, value] of Object.entries(template.indicators)) {
+                    if (settings.indicators[key]) Object.assign(settings.indicators[key], structuredClone(value));
+                }
+                persist();
+                applyChartSettings();
+                renderIndicatorList();
+            });
+            row.append(apply, iconButton('×', `Supprimer le modèle ${name}`, () => {
+                delete settings.templates[name];
+                persist();
+                renderTemplates();
+            }));
+            templateList.append(row);
+        }
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'chart-menu__action chart-menu__action--save';
+        save.textContent = 'Enregistrer la mise en page actuelle…';
+        save.addEventListener('click', () => {
+            const name = (window.prompt('Nom du modèle :') ?? '').trim().slice(0, 40);
+            if (!name) return;
+            settings.templates[name] = { chart: structuredClone(settings.chart), indicators: structuredClone(settings.indicators) };
+            persist();
+            renderTemplates();
+        });
+        templateList.append(save);
+    };
+    renderTemplates();
     select(null);
     setTool('cursor');
     updateVisibilityButton();

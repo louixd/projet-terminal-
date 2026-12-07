@@ -25,12 +25,38 @@ const lineStyle = (defaultValue = 'solid') => select('style', 'Style de ligne', 
 export const CHART_DEF = {
     label: 'Apparence du graphique',
     params: [
+        select('type', 'Type de graphique', 'candles', [
+            { value: 'candles', label: 'Bougies' },
+            { value: 'hollow', label: 'Bougies creuses' },
+            { value: 'heikin', label: 'Heikin Ashi' },
+            { value: 'bars', label: 'Barres' },
+            { value: 'line', label: 'Ligne' },
+            { value: 'area', label: 'Aire' }
+        ]),
         color('background', 'Fond', '#15111b'),
-        color('up', 'Bougie haussière', '#34d399'),
-        color('down', 'Bougie baissière', '#f87171'),
-        toggle('wicks', 'Mèches colorées', true),
+        toggle('gradient', 'Fond en dégradé', false),
+        color('backgroundBottom', 'Bas du dégradé', '#251f2e'),
+        color('up', 'Corps haussier', '#34d399'),
+        color('down', 'Corps baissier', '#f87171'),
+        color('borderUp', 'Bordure haussière', '#34d399'),
+        color('borderDown', 'Bordure baissière', '#f87171'),
+        color('wickUp', 'Mèche haussière', '#34d399'),
+        color('wickDown', 'Mèche baissière', '#f87171'),
         toggle('grid', 'Grille', true),
-        toggle('priceLine', 'Ligne du dernier cours', true)
+        toggle('priceLine', 'Ligne du dernier cours', true),
+        select('scale', 'Échelle des prix', 'normal', [
+            { value: 'normal', label: 'Normale' },
+            { value: 'log', label: 'Logarithmique' },
+            { value: 'percent', label: 'Pourcentage' }
+        ]),
+        select('crosshair', 'Réticule', 'normal', [
+            { value: 'normal', label: 'Libre' },
+            { value: 'magnet', label: 'Aimanté sur les bougies' }
+        ]),
+        select('timezone', 'Fuseau horaire', 'utc', [
+            { value: 'utc', label: 'UTC' },
+            { value: 'local', label: 'Heure locale' }
+        ])
     ]
 };
 
@@ -276,7 +302,8 @@ export const loadSettings = () => {
         indicators: merge(INDICATOR_DEFS, stored.indicators, true),
         tools: merge(TOOL_DEFS, stored.tools, false),
         drawingsVisible: stored.drawingsVisible ?? true,
-        legendCollapsed: stored.legendCollapsed ?? false
+        legendCollapsed: stored.legendCollapsed ?? false,
+        templates: stored.templates && typeof stored.templates === 'object' ? stored.templates : {}
     };
 };
 

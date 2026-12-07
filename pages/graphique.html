@@ -53,6 +53,14 @@
                   <option value="1day" selected>1J</option>
                   <option value="1week">1S</option>
                 </select>
+                <select class="chart-input" data-chart-type aria-label="Type de graphique">
+                  <option value="candles">Bougies</option>
+                  <option value="hollow">Bougies creuses</option>
+                  <option value="heikin">Heikin Ashi</option>
+                  <option value="bars">Barres</option>
+                  <option value="line">Ligne</option>
+                  <option value="area">Aire</option>
+                </select>
               </form>
                             <div class="chart-toolbar__group chart-toolbar__selection" data-selection-actions hidden>
                 <span>Dessin sélectionné</span>
@@ -63,6 +71,10 @@
               <span class="chart-live" data-history-note></span>
               <span class="chart-live" data-live-badge data-state="off">○ Hors ligne</span>
               <button class="chart-tool" type="button" data-replay aria-pressed="false" title="Mode replay : rejouer l’historique bougie par bougie">⏮ Replay</button>
+              <details class="chart-menu">
+                <summary class="chart-tool">Modèles</summary>
+                <div class="chart-menu__panel chart-menu__panel--right" data-template-list></div>
+              </details>
               <details class="chart-menu">
                 <summary class="chart-tool">Indicateurs</summary>
                 <div class="chart-menu__panel chart-menu__panel--right" data-indicator-list></div>

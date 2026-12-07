@@ -1372,3 +1372,14 @@ body {
 .chart-ohlc__item .is-down { color: var(--down); }
 .chart-legend { top: 30px; }
 .chart-legend[hidden] { display: none; }
+
+.chart-context { position: absolute; z-index: 30; min-width: 230px; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); box-shadow: var(--shadow); }
+.chart-context[hidden] { display: none; }
+.chart-context button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 5px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; white-space: pre; cursor: pointer; }
+.chart-context button:hover:not(:disabled), .chart-context button:focus-visible { background: var(--surface-3); outline: none; }
+.chart-context button:disabled { color: var(--muted); opacity: .55; cursor: default; }
+.chart-context hr { height: 1px; margin: 4px 2px; border: 0; background: var(--border); }
+.chart-menu__action { flex: 1; padding: 6px 8px; border: 0; border-radius: 5px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.chart-menu__action:hover { background: var(--surface-3); }
+.chart-menu__action--save { display: block; width: 100%; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--border); border-radius: 0; color: var(--accent-text); }
+.chart-menu__empty { margin: 0; padding: 6px 8px; color: var(--muted); font-size: 12px; }
