@@ -1,113 +1,92 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
-    <script src="js/theme-init.js"></script>
-    <link rel="stylesheet" href="css/style.css">
-    <script type="module" src="js/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tradio</title>
+    <meta name="theme-color" content="#15111b">
+    <meta name="description" content="Tradio : entraîne-toi à trader actions, indices, cryptos et forex avec un compte démo de 100 000 $.">
+    <title>Tradio — trading simulé</title>
+    <script src="js/theme-init.js"></script>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-        <header class="navbar">
-        <div class="navbar__container">
-            <a href="pages/about.html" class="navbar__brand"><h2>Tradio</h2></a>
-            <button class="navbar__toggle" id="navbarToggle" aria-label="Toggle navigation" aria-controls="navbarMenu" aria-expanded="false">
-                <span class="bar"></span><span class="bar"></span><span class="bar"></span>
-            </button>
-            <nav id="navbarMenu" class="navbar__menu" role="navigation" aria-labelledby="navbarToggle">
-                <ul class="navbar__list">
-                    <li class="navbar__item"><a href="pages/graphique.html" class="navbar__link">Charts</a></li>
-                    <li class="navbar__item"><a href="pages/marches.html" class="navbar__link">Markets</a></li>
-                    <li class="navbar__item"><a href="pages/dashboard.html" class="navbar__link">Dashboard</a></li>
-                    <li class="navbar__item"><a href="pages/pricing.html" class="navbar__link">Pricing</a></li>
-                    <li class="navbar__item"><select class="language-select" data-language-select data-no-translate aria-label="Language"></select></li>
-                    <li class="navbar__item navbar__item--cta">
-                        <a id="account-link" href="pages/register.html" class="navbar__link navbar__link--cta navbar__profile-trigger" aria-label="Register" title="Register">
-                          <img id="account-avatar" class="navbar__avatar-image" alt="" hidden>
-                          <svg id="account-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user preview-icon">
-                                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
-                                <circle cx="12" cy="7" r="4"/>
-                            </svg>
-                          <span id="account-edit-indicator" class="navbar__profile-edit" aria-hidden="true" hidden>
-                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                              <path d="M12 20h9"/>
-                              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>
-                            </svg>
-                          </span>
-                        </a>
-                    </li>
-                </ul>
-            </nav>
-        </div>
+    <header class="app-bar">
+        <a class="app-bar__brand" href="index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+        <button class="app-bar__toggle" id="navbarToggle" type="button" aria-label="Ouvrir le menu" aria-controls="navbarMenu" aria-expanded="false">
+            <span></span><span></span><span></span>
+        </button>
+        <nav id="navbarMenu" class="app-bar__nav" aria-label="Navigation principale">
+            <a class="app-bar__link" href="pages/graphique.html">Graphiques</a>
+            <a class="app-bar__link" href="pages/marches.html">Marchés</a>
+            <a class="app-bar__link" href="pages/dashboard.html">Tableau de bord</a>
+            <a class="app-bar__link" href="pages/about.html">À propos</a>
+        </nav>
+        <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+        <a id="account-link" class="account-link" href="pages/register.html" aria-label="Créer un compte" title="Créer un compte">
+            <img id="account-avatar" class="account-link__avatar" alt="" hidden>
+            <svg id="account-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+            </svg>
+            <span id="account-edit-indicator" class="account-link__edit" aria-hidden="true" hidden>
+                <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 20h9"/>
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>
+                </svg>
+            </span>
+        </a>
     </header>
 
     <main class="home">
-        <div class="home__backdrop" aria-hidden="true">
-            <span class="home__orb home__orb--a"></span>
-            <span class="home__orb home__orb--b"></span>
-            <svg class="home__candles" viewBox="0 0 600 220" preserveAspectRatio="none">
-                <polyline class="home__trend" points="0,170 60,150 110,160 170,120 230,130 290,90 350,105 410,70 470,80 530,40 600,50"/>
-                <g class="home__up"><rect x="52" y="140" width="14" height="22"/><rect x="164" y="112" width="14" height="30"/><rect x="284" y="84" width="14" height="28"/><rect x="404" y="64" width="14" height="26"/><rect x="524" y="34" width="14" height="24"/></g>
-                <g class="home__down"><rect x="104" y="150" width="14" height="18"/><rect x="224" y="122" width="14" height="16"/><rect x="344" y="96" width="14" height="18"/><rect x="464" y="72" width="14" height="16"/></g>
-            </svg>
-        </div>
-
         <section class="hero">
             <div class="hero__copy">
-                <p class="hero__eyebrow"><span class="hero__pulse" aria-hidden="true"></span>Demo account · $100,000 virtual</p>
-                <h1 class="home-title">Tradio™</h1>
-                <p class="hero__lead">Practice trading stocks, indices, crypto and forex with a $100,000 demo account, then compare your P&amp;L with other traders.</p>
+                <p class="hero__eyebrow">Compte démo · 100 000 $ virtuels</p>
+                <h1 class="hero__title">Apprends à trader sans risquer ton argent.</h1>
+                <p class="hero__lead">Entraîne-toi à trader actions, indices, crypto et forex avec un compte démo de 100 000 $, puis compare ton P&amp;L à celui des autres traders.</p>
                 <div class="hero__actions">
-                    <a class="hero__btn hero__btn--primary" href="pages/graphique.html">Open the charts <span aria-hidden="true">→</span></a>
-                    <a class="hero__btn hero__btn--ghost" href="pages/register.html">Create a free account</a>
+                    <a class="button button--primary" href="pages/graphique.html">Ouvrir les graphiques</a>
+                    <a class="button" href="pages/register.html">Créer un compte gratuit</a>
                 </div>
-                <ul class="hero__stats" aria-label="Highlights">
-                    <li><strong>$100k</strong><span>starting balance</span></li>
-                    <li><strong>4</strong><span>asset classes</span></li>
-                    <li><strong>10×</strong><span>max leverage</span></li>
-                </ul>
+                <dl class="hero__stats">
+                    <div><dt>solde de départ</dt><dd>100 000 $</dd></div>
+                    <div><dt>classes d’actifs</dt><dd>5</dd></div>
+                    <div><dt>levier maximum</dt><dd>10×</dd></div>
+                </dl>
             </div>
 
-            <section class="card-10" aria-labelledby="leaderboard-title">
-                <article class="card-10__card">
-                    <span class="card-10__glow" aria-hidden="true"></span>
-                    <header class="card-10__head">
-                        <h2 class="card-10__title" id="leaderboard-title">Leaderboard P&amp;L</h2>
-                        <div class="card-10__filter" role="group" aria-label="Leaderboard period">
-                            <button type="button" class="card-10__filter-btn" data-period="week" aria-pressed="false">Week</button>
-                            <button type="button" class="card-10__filter-btn card-10__filter-btn--active" data-period="month" aria-pressed="true">Month</button>
-                        </div>
-                    </header>
-                    <ol class="card-10__list" id="leaderboard-list" aria-label="Leaderboard rankings" aria-live="polite"></ol>
-                </article>
+            <section class="leaderboard card" aria-labelledby="leaderboard-title">
+                <header class="leaderboard__head">
+                    <h2 id="leaderboard-title">Classement P&amp;L</h2>
+                    <div class="tabs" role="group" aria-label="Période du classement">
+                        <button type="button" class="tab card-10__filter-btn" data-period="week" aria-pressed="false">Semaine</button>
+                        <button type="button" class="tab card-10__filter-btn" data-period="month" aria-pressed="true">Mois</button>
+                    </div>
+                </header>
+                <ol class="leaderboard__list" id="leaderboard-list" aria-label="Classement" aria-live="polite"></ol>
             </section>
         </section>
 
-        <section class="features" aria-label="Features">
-            <a class="feature" href="pages/graphique.html">
-                <span class="feature__icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
-                </span>
-                <h3>Charts and indicators</h3>
-                <p>Volume, volume profile, moving averages, Bollinger bands and Fibonacci, each with its own settings.</p>
+        <section class="features" aria-label="Fonctionnalités">
+            <a class="feature card" href="pages/graphique.html">
+                <svg class="feature__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+                <h3>Graphiques et indicateurs</h3>
+                <p>Volume, volume profile, moyennes mobiles, bandes de Bollinger et Fibonacci, chacun avec ses réglages.</p>
             </a>
-            <a class="feature" href="pages/graphique.html">
-                <span class="feature__icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
-                </span>
-                <h3>Several markets</h3>
-                <p>US stocks and ETFs, indices, crypto such as BTC/USD and forex pairs such as EUR/USD.</p>
+            <a class="feature card" href="pages/marches.html">
+                <svg class="feature__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+                <h3>Plusieurs marchés</h3>
+                <p>Actions et ETF américains, indices, cryptos comme BTC/USD et paires forex comme EUR/USD.</p>
             </a>
-            <a class="feature" href="pages/register.html">
-                <span class="feature__icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/></svg>
-                </span>
-                <h3>Leaderboard</h3>
-                <p>Accounts are ranked by P&amp;L over the last week or month.</p>
+            <a class="feature card" href="pages/graphique.html">
+                <svg class="feature__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/></svg>
+                <h3>Mode replay</h3>
+                <p>Rejoue l’historique bougie par bougie et entraîne-toi sur un compte séparé, sans attendre le marché.</p>
             </a>
         </section>
-        <script type="module" src="js/home.js"></script>
     </main>
+
+    <script type="module" src="js/theme.js"></script>
+    <script type="module" src="js/home.js"></script>
 </body>
 </html>

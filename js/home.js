@@ -41,7 +41,7 @@ function createLeaderboardRow(entry, index) {
     name.textContent = entry.username;
     const role = document.createElement('span');
     role.className = 'card-10__role';
-    role.textContent = 'Paper portfolio';
+    role.textContent = 'Portefeuille simulé';
     who.append(name, role);
 
     const pnl = Number(entry.pnl);
@@ -71,7 +71,7 @@ async function setLeaderboardPeriod(period) {
 
     const loadingState = document.createElement('li');
     loadingState.className = 'card-10__empty';
-    loadingState.textContent = 'Loading leaderboard…';
+    loadingState.textContent = 'Chargement du classement…';
     leaderboardList.replaceChildren(loadingState);
 
     try {
@@ -84,7 +84,7 @@ async function setLeaderboardPeriod(period) {
         if (!data?.length) {
             const emptyState = document.createElement('li');
             emptyState.className = 'card-10__empty';
-            emptyState.textContent = 'No paper traders have ranked yet.';
+            emptyState.textContent = 'Aucun trader n’est encore classé.';
             leaderboardList.replaceChildren(emptyState);
             return;
         }
@@ -97,7 +97,7 @@ async function setLeaderboardPeriod(period) {
         console.error('Unable to load the paper trading leaderboard:', error);
         const errorState = document.createElement('li');
         errorState.className = 'card-10__empty';
-        errorState.textContent = 'Leaderboard is temporarily unavailable.';
+        errorState.textContent = 'Le classement est momentanément indisponible.';
         leaderboardList.replaceChildren(errorState);
     }
 }
@@ -130,8 +130,8 @@ if (sessionError) {
     console.error('Unable to load the account session:', sessionError);
 } else if (session) {
     accountLink.href = 'pages/profile.html';
-    accountLink.setAttribute('aria-label', 'Edit profile');
-    accountLink.title = 'Edit profile';
+    accountLink.setAttribute('aria-label', 'Mon profil');
+    accountLink.title = 'Mon profil';
     accountEditIndicator.hidden = false;
 
     const { data: profile, error: profileError } = await supabase

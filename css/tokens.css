@@ -1,0 +1,55 @@
+/*
+ * Tradio design tokens: the single source for colours, spacing, radii and type.
+ * One background, three surface levels, one accent used sparingly, and green / red
+ * reserved for rising and falling prices. Text colours meet WCAG AA on every surface.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@500;700&display=swap');
+
+:root {
+  color-scheme: dark;
+  --bg: #15111b;
+  --surface: #1c1724;
+  --surface-2: #251f2e;
+  --surface-3: #2f2839;
+  --border: #36303d;
+  --text: #f2eef6;
+  --muted: #aaa1b3;
+  --accent: #8b5cf6;
+  --accent-strong: #7c3aed;
+  --accent-text: #b79cfb;
+  --accent-soft: #a78bfa;
+  --on-accent: #ffffff;
+  --up: #34d399;
+  --down: #f87171;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 40px;
+  --space-7: 64px;
+  --font: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow: 0 16px 40px -24px rgba(0, 0, 0, 0.7);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f4f9;
+  --surface: #ffffff;
+  --surface-2: #eeeaf3;
+  --surface-3: #e4deec;
+  --border: #ded7e6;
+  --text: #2d2635;
+  --muted: #5b5266;
+  --accent: #6d28d9;
+  --accent-strong: #6d28d9;
+  --accent-text: #6d28d9;
+  --accent-soft: #6d28d9;
+  --up: #047857;
+  --down: #b91c1c;
+  --shadow: 0 16px 40px -28px rgba(45, 38, 53, 0.35);
+}

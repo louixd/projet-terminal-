@@ -4,13 +4,13 @@
     border-color: #40354c;
     background: #211b29;
     box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 28%);
-    --profile-accent: #8b5cf6;
-    --profile-accent-hover: #a78bfa;
-    --profile-border: #40354c;
-    --profile-muted: #c2b9cb;
-    --profile-text: #f2eef6;
-    --profile-field-bg: #18141f;
-    --profile-photo-bg: #30283a;
+    --profile-accent: var(--accent-strong);
+    --profile-accent-hover: var(--accent);
+    --profile-border: var(--border);
+    --profile-muted: var(--muted);
+    --profile-text: var(--text);
+    --profile-field-bg: var(--bg);
+    --profile-photo-bg: var(--surface-3);
 }
 
 .profile-container [hidden] {
@@ -471,13 +471,13 @@ html[data-theme="light"] .profile-container {
     color: #2c2533;
     background: #fff;
     box-shadow: 0 1.25rem 3rem rgb(39 24 54 / 10%);
-    --profile-accent: #6d28d9;
-    --profile-accent-hover: #7c3aed;
-    --profile-border: #e4deea;
-    --profile-muted: #625a6c;
-    --profile-text: #30283a;
-    --profile-field-bg: #f8f6fa;
-    --profile-photo-bg: #f0ebf5;
+    --profile-accent: var(--accent-strong);
+    --profile-accent-hover: var(--accent);
+    --profile-border: var(--border);
+    --profile-muted: var(--muted);
+    --profile-text: var(--text);
+    --profile-field-bg: var(--bg);
+    --profile-photo-bg: var(--surface-2);
 }
 
 html[data-theme="light"] .profile-back-link {

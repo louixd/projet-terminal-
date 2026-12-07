@@ -186,7 +186,6 @@ const ROWS = [
     ['Ordre simulé', 'Simulated order', 'Orden simulada'],
     ['Connecte-toi', 'Sign in', 'Inicia sesión'],
     ['pour ouvrir et retrouver tes positions.', 'to open and keep track of your positions.', 'para abrir y recuperar tus posiciones.'],
-    ['Créer un compte', 'Creating an account', 'Crear una cuenta'],
     ['te donne 100 000 $ virtuels.', 'gives you $100,000 in virtual funds.', 'te da 100 000 $ virtuales.'],
     ['Long · achat', 'Long · buy', 'Long · compra'],
     ['Short · vente à découvert', 'Short · short sale', 'Short · venta en corto'],
@@ -306,7 +305,20 @@ const ROWS = [
     ['Impossible de charger ton portefeuille pour le moment.', 'Unable to load your portfolio right now.', 'No se puede cargar tu cartera por el momento.'],
     ['Portefeuille simulé', 'Paper portfolio', 'Cartera simulada'],
     ['Chargement du classement…', 'Loading leaderboard…', 'Cargando la clasificación…'],
-    ['Aucun trader n’est encore classé.', 'No paper traders have ranked yet.', 'Aún no hay traders clasificados.']
+    ['Aucun trader n’est encore classé.', 'No paper traders have ranked yet.', 'Aún no hay traders clasificados.'],
+    ['Apprends à trader sans risquer ton argent.', 'Learn to trade without risking your money.', 'Aprende a operar sin arriesgar tu dinero.'],
+    ['Mode replay', 'Replay mode', 'Modo replay'],
+    ['Rejoue l’historique bougie par bougie et entraîne-toi sur un compte séparé, sans attendre le marché.', 'Replay history candle by candle and practise on a separate account, without waiting for the market.', 'Reproduce el historial vela a vela y practica en una cuenta aparte, sin esperar al mercado.'],
+    ['Période du classement', 'Leaderboard period', 'Periodo de la clasificación'],
+    ['Ouvrir le menu', 'Open menu', 'Abrir el menú'],
+    ['Navigation principale', 'Main navigation', 'Navegación principal'],
+    ['Fonctionnalités', 'Features', 'Funciones'],
+    ['Créer un compte', 'Create an account', 'Crear una cuenta'],
+    ['Tradio — trading simulé', 'Tradio — paper trading', 'Tradio — trading simulado'],
+    ['Connecte-toi pour passer un ordre', 'Sign in to place an order', 'Inicia sesión para enviar una orden'],
+    ['Les graphiques, les indicateurs et le replay sont libres d’accès. Pour ouvrir une position sur ton compte démo de 100 000 $, il te faut un compte gratuit.', 'Charts, indicators and replay are free to use. To open a position on your $100,000 demo account, you need a free account.', 'Los gráficos, los indicadores y el replay son de libre acceso. Para abrir una posición en tu cuenta demo de 100 000 $ necesitas una cuenta gratuita.'],
+    ['Plus tard', 'Not now', 'Más tarde'],
+    ['Chargement de l’historique…', 'Loading history…', 'Cargando el historial…']
 ];
 
 // Patterns for texts that contain values: [regex per language source, builder per language]
