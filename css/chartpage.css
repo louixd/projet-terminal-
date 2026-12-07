@@ -1354,3 +1354,21 @@ body {
 .login-prompt__text { margin: 0; padding: 16px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .login-prompt__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .login-prompt__actions .paper-button { width: auto; text-decoration: none; text-align: center; }
+
+/* Chart layout: tools in a vertical bar on the left, chart in the centre. */
+.market-chart__body { display: flex; flex: 1; min-height: 0; }
+.market-chart__body > .market-chart__canvas { flex: 1; min-width: 0; }
+.chart-sidebar { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-right: 1px solid var(--border); background: var(--surface); overflow-y: auto; scrollbar-width: none; }
+.chart-sidebar .chart-tool { flex: none; border-color: transparent; background: none; }
+.chart-sidebar .chart-tool:hover { background: var(--surface-3); border-color: transparent; }
+.chart-sidebar .chart-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+.chart-sidebar__separator { flex: none; width: 22px; height: 1px; margin: 3px 0; background: var(--border); }
+.chart-ohlc { position: absolute; z-index: 5; top: 6px; left: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: calc(100% - 90px); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.chart-ohlc__toggle { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; pointer-events: auto; }
+.chart-ohlc__toggle:hover { background: var(--surface-3); color: var(--text); }
+.chart-ohlc__item { display: inline-flex; gap: 4px; color: var(--muted); }
+.chart-ohlc__item strong { font-weight: 700; }
+.chart-ohlc__item .is-up { color: var(--up); }
+.chart-ohlc__item .is-down { color: var(--down); }
+.chart-legend { top: 30px; }
+.chart-legend[hidden] { display: none; }

@@ -275,7 +275,8 @@ export const loadSettings = () => {
         chart: { ...defaultsOf(CHART_DEF), ...stored.chart },
         indicators: merge(INDICATOR_DEFS, stored.indicators, true),
         tools: merge(TOOL_DEFS, stored.tools, false),
-        drawingsVisible: stored.drawingsVisible ?? true
+        drawingsVisible: stored.drawingsVisible ?? true,
+        legendCollapsed: stored.legendCollapsed ?? false
     };
 };
 

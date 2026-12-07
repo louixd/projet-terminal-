@@ -220,7 +220,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         autoSize: true,
         crosshair: { mode: CrosshairMode.Normal },
         rightPriceScale: { borderVisible: false },
-        timeScale: { borderVisible: false, timeVisible: true, rightOffset: 8 }
+        timeScale: { borderVisible: false, timeVisible: true, rightOffset: 8, minBarSpacing: 0.05 }
     });
     const candleSeries = chart.addSeries(CandlestickSeries);
     const volumeSeries = chart.addSeries(HistogramSeries, { priceScaleId: 'volume', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
@@ -233,6 +233,53 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const paneOptions = { ...lineOptions, lastValueVisible: true };
     let paneSeries = {};
     let rsiGuides = [];
+    const ohlcElement = container.querySelector('[data-chart-ohlc]');
+    const formatQuote = (value) => Number(value).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(value) < 10 ? 5 : 2 });
+    const formatVolume = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+    // Open, high, low, close and volume of the candle under the crosshair (the latest one otherwise).
+    const renderOhlc = (candle) => {
+        ohlcElement.replaceChildren();
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'chart-ohlc__toggle';
+        toggle.textContent = settings.legendCollapsed ? '▸' : '▾';
+        toggle.title = settings.legendCollapsed ? 'Afficher les indicateurs' : 'Replier les indicateurs';
+        toggle.setAttribute('aria-label', toggle.title);
+        toggle.setAttribute('aria-expanded', String(!settings.legendCollapsed));
+        toggle.addEventListener('click', () => {
+            settings.legendCollapsed = !settings.legendCollapsed;
+            persist();
+            legend.hidden = settings.legendCollapsed;
+            renderOhlc(candle);
+        });
+        ohlcElement.append(toggle);
+        if (!candle) return;
+        const tone = candle.close >= candle.open ? 'is-up' : 'is-down';
+        const item = (label, value) => {
+            const node = document.createElement('span');
+            node.className = 'chart-ohlc__item';
+            const name = document.createElement('span');
+            name.textContent = label;
+            const number = document.createElement('strong');
+            number.className = tone;
+            number.textContent = value;
+            node.append(name, number);
+            return node;
+        };
+        const change = candle.open ? ((candle.close - candle.open) / candle.open) * 100 : 0;
+        ohlcElement.append(
+            item('O', formatQuote(candle.open)),
+            item('H', formatQuote(candle.high)),
+            item('B', formatQuote(candle.low)),
+            item('C', formatQuote(candle.close)),
+            item('', `${change >= 0 ? '+' : ''}${change.toFixed(2)} %`)
+        );
+        if (candle.volume != null) ohlcElement.append(item('Vol', formatVolume.format(candle.volume)));
+    };
+    chart.subscribeCrosshairMove((param) => {
+        const hovered = param?.time != null ? candles[indexOfTime(param.time)] : null;
+        renderOhlc(hovered ?? candles.at(-1));
+    });
     const flow = createOrderFlow();
     const flowCanvas = document.createElement('canvas');
     const flowContext = flowCanvas.getContext('2d');
@@ -367,6 +414,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             bollingerSeries[index].setData(bands ? bands[key] : []);
         });
         renderLegend();
+        legend.hidden = settings.legendCollapsed;
+        renderOhlc(candles.at(-1));
         syncOrderFlow();
     };
 
