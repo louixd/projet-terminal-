@@ -34,7 +34,8 @@ const niceStep = (range, target) => {
 };
 const formatPrice = (value, step = 0) => {
     const magnitude = Math.abs(value);
-    const digits = step > 0 && step < 1 ? Math.min(8, Math.ceil(-Math.log10(step)) + (step < 0.01 ? 1 : 0)) : magnitude >= 1000 ? 2 : magnitude >= 10 ? 2 : magnitude >= 1 ? 4 : 5;
+    // Very small prices (some cryptos trade far below a cent) keep four significant digits.
+    const digits = step > 0 && step < 1 ? Math.min(12, Math.ceil(-Math.log10(step)) + (step < 0.01 ? 1 : 0)) : magnitude >= 10 ? 2 : magnitude >= 1 ? 4 : magnitude > 0 ? Math.min(12, Math.ceil(-Math.log10(magnitude)) + 3) : 2;
     return value.toFixed(Math.max(2, digits));
 };
 const formatVolume = (value) => (Math.abs(value) >= 1e9 ? `${(value / 1e9).toFixed(2)}B` : Math.abs(value) >= 1e6 ? `${(value / 1e6).toFixed(2)}M` : Math.abs(value) >= 1e3 ? `${(value / 1e3).toFixed(2)}K` : value.toFixed(2));
@@ -99,6 +100,11 @@ export const createChart = (host, initialOptions = {}) => {
     const defaultRightEdge = () => times.length - 0.5 + (options.timeScale.rightOffset ?? 0);
 
     const invalidate = (layout = true) => {
+        // Scrolling never leaves the data entirely: a few candles always stay on screen.
+        if (times.length && width > 0) {
+            const span = plotWidth() / barSpacing;
+            rightEdge = Math.min(times.length - 1 + span - 3, Math.max(3, rightEdge));
+        }
         dirty = true;
         if (layout) layoutDirty = true;
         if (!frame && !destroyed) frame = requestAnimationFrame(render);
@@ -183,6 +189,13 @@ export const createChart = (host, initialOptions = {}) => {
                 scale.max = Math.max(scale.max, 0);
             }
         }
+        panes.forEach((pane) => {
+            const right = pane.scales.get('right');
+            if (pane.manual && right) {
+                right.min = pane.manual.min;
+                right.max = pane.manual.max;
+            }
+        });
         panes.forEach((pane) => pane.scales.forEach((scale) => {
             if (!Number.isFinite(scale.min) || !Number.isFinite(scale.max)) {
                 scale.min = 0;
@@ -698,7 +711,33 @@ export const createChart = (host, initialOptions = {}) => {
     // ── Interaction ──
     const pointers = new Map();
     let pinch = null;
-    const clampSpacing = (value) => Math.min(80, Math.max(options.timeScale.minBarSpacing ?? 0.5, value));
+    const clampSpacing = (value) => Math.min(50, Math.max(options.timeScale.minBarSpacing ?? 0.5, value));
+    // Where the pointer is: on the chart itself, on the price axis of a pane, or on the time axis.
+    const zoneAt = (event) => {
+        const bounds = canvas.getBoundingClientRect();
+        const x = event.clientX - bounds.left;
+        const y = event.clientY - bounds.top;
+        if (y > plotHeight()) return { zone: 'time', x, y };
+        const pane = panes.find((item) => y >= item.top && y < item.top + item.height) ?? panes[0];
+        return { zone: x > plotWidth() ? 'price' : 'plot', x, y, pane };
+    };
+    // Freezes the pane's current automatic range so it can be stretched or moved by hand.
+    const holdScale = (pane) => {
+        computeLayout();
+        const right = pane.scales.get('right');
+        if (!pane.manual && right) pane.manual = { min: right.min, max: right.max };
+        return pane.manual;
+    };
+    const stretchScale = (pane, factor) => {
+        const manual = holdScale(pane);
+        if (!manual) return;
+        const centre = (manual.min + manual.max) / 2;
+        const half = Math.max(1e-9, ((manual.max - manual.min) / 2) * factor);
+        manual.min = centre - half;
+        manual.max = centre + half;
+        invalidate();
+    };
+    let drag = null;
     const zoomAt = (x, factor) => {
         const logical = logicalAt(x);
         barSpacing = clampSpacing(barSpacing * factor);
@@ -735,6 +774,8 @@ export const createChart = (host, initialOptions = {}) => {
         invalidate(false);
     };
     canvas.addEventListener('pointerdown', (event) => {
+        const spot = zoneAt(event);
+        drag = { zone: spot.zone, pane: spot.pane };
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pointers.size === 2) {
             const [first, second] = [...pointers.values()];
@@ -756,15 +797,38 @@ export const createChart = (host, initialOptions = {}) => {
             notifyRange();
             return;
         }
-        if (previous && pointers.size === 1 && options.handleScroll) {
-            rightEdge -= (event.clientX - previous.x) / barSpacing;
+        if (previous && pointers.size === 1 && drag) {
+            const dx = event.clientX - previous.x;
+            const dy = event.clientY - previous.y;
             pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-            invalidate();
-            notifyRange();
+            if (drag.zone === 'price' && options.handleScale) {
+                // Dragging the price axis stretches or squeezes the candles vertically.
+                stretchScale(drag.pane, Math.exp(dy * 0.006));
+            } else if (drag.zone === 'time' && options.handleScale) {
+                // Dragging the time axis stretches or squeezes the candles horizontally, anchored on the right edge.
+                barSpacing = clampSpacing(barSpacing * Math.exp(dx * 0.006));
+                invalidate();
+                notifyRange();
+            } else if (drag.zone === 'plot' && options.handleScroll) {
+                rightEdge -= dx / barSpacing;
+                // Once the price scale is held by hand, dragging the chart also moves it up and down.
+                if (drag.pane?.manual && drag.pane.height > 0) {
+                    const perPixel = (drag.pane.manual.max - drag.pane.manual.min) / (drag.pane.height * 0.78);
+                    drag.pane.manual.min += dy * perPixel;
+                    drag.pane.manual.max += dy * perPixel;
+                }
+                invalidate();
+                notifyRange();
+            }
+        }
+        if (!previous) {
+            const zone = zoneAt(event).zone;
+            canvas.style.cursor = zone === 'price' ? 'ns-resize' : zone === 'time' ? 'ew-resize' : '';
         }
         if (event.pointerType !== 'touch' || pointers.size <= 1) emitCrosshair(event);
     });
     const release = (event) => {
+        if (pointers.size <= 1) drag = null;
         pointers.delete(event.pointerId);
         if (pointers.size < 2) pinch = null;
     };
@@ -773,9 +837,27 @@ export const createChart = (host, initialOptions = {}) => {
     canvas.addEventListener('pointerleave', (event) => {
         if (!pointers.has(event.pointerId)) emitCrosshair(null);
     });
+    // Double-click on an axis goes back to the automatic view.
+    canvas.addEventListener('dblclick', (event) => {
+        const spot = zoneAt(event);
+        if (spot.zone === 'price') {
+            spot.pane.manual = null;
+            invalidate();
+        } else if (spot.zone === 'time' && times.length) {
+            barSpacing = clampSpacing(plotWidth() / 168);
+            rightEdge = defaultRightEdge();
+            invalidate();
+            notifyRange();
+        }
+    });
     canvas.addEventListener('wheel', (event) => {
         event.preventDefault();
         const bounds = canvas.getBoundingClientRect();
+        const spot = zoneAt(event);
+        if (spot.zone === 'price' && options.handleScale) {
+            stretchScale(spot.pane, Math.exp(event.deltaY * 0.0015));
+            return;
+        }
         if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
             if (!options.handleScroll) return;
             rightEdge += event.deltaX / barSpacing;
@@ -858,6 +940,8 @@ export const createChart = (host, initialOptions = {}) => {
             if (!scaleOptions.has(id)) scaleOptions.set(id, { scaleMargins: { top: 0.12, bottom: 0.1 }, mode: 0 });
             return {
                 applyOptions(next) {
+                    // autoScale: true drops any range set by dragging the axis.
+                    if (next?.autoScale) panes.forEach((pane) => { pane.manual = null; });
                     merge(scaleOptions.get(id), next);
                     invalidate();
                 },

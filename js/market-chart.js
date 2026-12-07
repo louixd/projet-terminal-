@@ -206,7 +206,7 @@ const lineStyleOf = (style) => ({ solid: LineStyle.Solid, dashed: LineStyle.Dash
 
 const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text']);
 const RISK_TOOLS = new Set(['longpos', 'shortpos']);
-const INTERVAL_SECONDS = { '1min': 60, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
+const INTERVAL_SECONDS = { '1min': 60, '3min': 180, '1month': 2592000, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
 const HEAT_STOPS = [[0, [42, 26, 74]], [0.35, [109, 40, 217]], [0.6, [192, 38, 211]], [0.8, [249, 115, 22]], [1, [253, 224, 71]]];
 const HEAT_LEVELS = Array.from({ length: 24 }, (_, index) => {
     const value = (index + 1) / 24;
@@ -252,7 +252,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let paneSeries = {};
     let rsiGuides = [];
     const ohlcElement = container.querySelector('[data-chart-ohlc]');
-    const formatQuote = (value) => Number(value).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(value) < 10 ? 5 : 2 });
+    const quoteDigits = (value) => {
+        const magnitude = Math.abs(Number(value));
+        return magnitude >= 10 ? 2 : magnitude >= 1 ? 4 : magnitude > 0 ? Math.min(12, Math.ceil(-Math.log10(magnitude)) + 3) : 2;
+    };
+    const formatQuote = (value) => Number(value).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: quoteDigits(value) });
     const formatVolume = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
     // Open, high, low, close and volume of the candle under the crosshair (the latest one otherwise).
     const renderOhlc = (candle) => {
@@ -892,7 +896,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         indicatorList.append(create, importer);
     };
 
-    const BINANCE_INTERVALS = { '1min': '1m', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
+    const BINANCE_INTERVALS = { '1min': '1m', '3min': '3m', '1month': '1M', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
     const FIAT_BASES = new Set(['EUR', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY', 'USD', 'XAU', 'XAG', 'XPT', 'XPD', 'WTI', 'CNY', 'SEK', 'NOK', 'MXN', 'SGD', 'HKD']);
     const cryptoBase = (requested) => {
         const match = /^([A-Z0-9]{2,10})\/USDT?$/.exec(requested);
@@ -1111,19 +1115,27 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         setHistoryNote();
         setMainData();
         renderIndicators();
-        chart.timeScale().fitContent();
+        // A new symbol or timeframe starts from an automatic price scale again.
+        chart.priceScale('right').applyOptions({ autoScale: true });
+        showRecent();
         setStatus('');
         renderTradeLines();
         dataSource = source;
         startLive(source);
         syncOrderFlow();
         // Daily and weekly charts are small enough to load in full straight away.
-        if (interval === '1day' || interval === '1week') loadFullHistory(requested, requestedInterval);
+        // Daily and longer charts load their whole history in the background; shorter ones a few pages ahead.
+        loadFullHistory(requested, requestedInterval, interval === '1day' || interval === '1week' || interval === '1month' ? 40 : 4);
+    };
+    // Opening view: about 160 candles, like most charting tools, instead of everything squeezed together.
+    const showRecent = () => {
+        if (candles.length === 0) return;
+        chart.timeScale().setVisibleLogicalRange({ from: Math.max(-2, candles.length - 160), to: candles.length + 8 });
     };
 
     // Binance only lists a pair from the day it started trading there (August 2017 for Bitcoin).
     // Bitstamp's free public API goes further back (2011 for Bitcoin): it takes over once Binance runs out.
-    const BITSTAMP_STEPS = { '1min': 60, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 86400 };
+    const BITSTAMP_STEPS = { '1min': 60, '3min': 180, '1month': 86400, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 86400 };
     const WEEK = 604800;
     const MONDAY_OFFSET = 345600;
     const loadBitstampOlder = async (requested, beforeTime) => {
@@ -1137,11 +1149,16 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const list = rows.map((row) => ({
             time: Number(row.timestamp), open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume)
         })).filter((candle) => candle.time < beforeTime && candle.close > 0).sort((first, second) => first.time - second.time);
-        if (interval !== '1week') return list;
-        // Bitstamp has no weekly candles: build them from daily ones, weeks starting on Monday like Binance.
+        if (interval !== '1week' && interval !== '1month') return list;
+        // Bitstamp has no weekly or monthly candles: build them from daily ones
+        // (weeks start on Monday and months on the 1st, like Binance).
+        const monthly = interval === '1month';
         const weeks = new Map();
         for (const day of list) {
-            const start = Math.floor((day.time - MONDAY_OFFSET) / WEEK) * WEEK + MONDAY_OFFSET;
+            const date = new Date(day.time * 1000);
+            const start = monthly
+                ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000
+                : Math.floor((day.time - MONDAY_OFFSET) / WEEK) * WEEK + MONDAY_OFFSET;
             const week = weeks.get(start);
             if (!week) weeks.set(start, { ...day, time: start });
             else {
@@ -1206,14 +1223,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         setHistoryNote();
         return true;
     };
-    const loadFullHistory = async (requested, requestedInterval) => {
-        for (let page = 0; page < 40; page += 1) {
+    const loadFullHistory = async (requested, requestedInterval, pages) => {
+        for (let page = 0; page < pages; page += 1) {
             if (requested !== symbol || requestedInterval !== interval) return;
             // Another page may already be loading (scrolling triggers it too): wait for it instead of stopping.
             while (loadingOlder) await new Promise((resolve) => window.setTimeout(resolve, 120));
             if (historyComplete || !(await loadOlder())) break;
         }
-        if (requested === symbol && requestedInterval === interval && !replay) chart.timeScale().fitContent();
     };
     const setHistoryNote = () => {
         const note = container.querySelector('[data-history-note]');
@@ -1395,7 +1411,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (selected === shape) select(null);
     };
 
-    const roundPrice = (price) => Math.round(price * 100) / 100;
+    // Two decimals for ordinary prices, more for assets quoted far below one dollar.
+    const roundPrice = (price) => Number(Number(price).toFixed(Math.abs(price) >= 10 ? 2 : Math.abs(price) >= 1 ? 4 : Math.abs(price) > 0 ? Math.min(12, Math.ceil(-Math.log10(Math.abs(price))) + 3) : 2));
 
     const commitTradeDrag = () => {
         const { line, kind } = dragging;

@@ -87,6 +87,22 @@ const searchRemote = async (query) => {
     return data.results.map((item) => ({ ...item, type: normaliseType(item.type) }));
 };
 
+// Every crypto listed on Binance against USDT, loaded once on first search.
+let binancePairs = null;
+const loadBinancePairs = () => {
+    binancePairs ??= fetch('https://api.binance.com/api/v3/ticker/price')
+        .then((response) => (response.ok ? response.json() : []))
+        .then((rows) => rows
+            .map((row) => row.symbol)
+            .filter((pair) => pair.endsWith('USDT') && !/(UP|DOWN|BULL|BEAR)USDT$/.test(pair))
+            .map((pair) => pair.slice(0, -4))
+            .filter((base) => /^[A-Z0-9]{2,10}$/.test(base))
+            .sort()
+            .map((base) => ({ symbol: `${base}/USD`, name: `${base} / Dollar`, type: 'crypto', exchange: 'Binance' })))
+        .catch(() => []);
+    return binancePairs;
+};
+
 let dialog;
 
 export const openSymbolSearch = ({ current, onPick }) => {
@@ -111,6 +127,11 @@ export const openSymbolSearch = ({ current, onPick }) => {
     const list = dialog.querySelector('.symbol-search__list');
     let category = 'all';
     let remote = [];
+    let cryptos = [];
+    loadBinancePairs().then((list) => {
+        cryptos = list;
+        render();
+    });
     let timer;
     let requestId = 0;
 
@@ -170,6 +191,12 @@ export const openSymbolSearch = ({ current, onPick }) => {
         }
         CATALOG.forEach(add);
         remote.forEach(add);
+        // The full crypto list is long: show it when searching or on the Crypto tab, best matches first.
+        if (query || category === 'crypto') {
+            const pool = query ? [...cryptos.filter((item) => item.symbol.startsWith(query)), ...cryptos.filter((item) => !item.symbol.startsWith(query))] : cryptos;
+            pool.slice(0, 400).forEach(add);
+            items.splice(120);
+        }
         items.forEach((item) => list.append(row(item)));
         if (!list.children.length) list.append(heading('Aucun résultat'));
     };

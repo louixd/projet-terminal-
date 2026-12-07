@@ -9,7 +9,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
 
-const allowedIntervals = new Set(['1min', '5min', '15min', '30min', '1h', '4h', '1day', '1week']);
+const allowedIntervals = new Set(['1min', '5min', '15min', '30min', '1h', '4h', '1day', '1week', '1month']);
 
 function jsonResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: corsHeaders });
@@ -51,7 +51,7 @@ Deno.serve(async (request) => {
   }
 
   // Daily and weekly history fits in one large page; intraday is paged with "before" (unix seconds).
-  const outputSize = interval === '1day' || interval === '1week' ? 5000 : 1000;
+  const outputSize = interval === '1day' || interval === '1week' || interval === '1month' ? 5000 : 1000;
   const before = Number(body.before);
   const endDate = Number.isFinite(before) && before > 0
     ? `&end_date=${encodeURIComponent(new Date(before * 1000).toISOString().slice(0, 19).replace('T', ' '))}`
