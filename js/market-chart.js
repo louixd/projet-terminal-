@@ -205,7 +205,8 @@ const computeProfile = (list, rows, valueAreaPercent) => {
 const parseFibLevels =(text) => String(text).split(',').map(Number).filter(Number.isFinite);
 const lineStyleOf = (style) => ({ solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }[style] ?? LineStyle.Solid);
 
-const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text']);
+const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text', 'hray', 'cross', 'pricelabel']);
+const POINT_HANDLE_TOOLS = new Set(['text', 'hray', 'cross', 'pricelabel']);
 const RISK_TOOLS = new Set(['longpos', 'shortpos']);
 const INTERVAL_SECONDS = { '1min': 60, '3min': 180, '1month': 2592000, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
 const HEAT_STOPS = [[0, [42, 26, 74]], [0.35, [109, 40, 217]], [0.6, [192, 38, 211]], [0.8, [249, 115, 22]], [1, [253, 224, 71]]];
@@ -1357,8 +1358,12 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (!a) return [];
         if (shape.type === 'hline') return [{ key: 'a', x: chartHost.clientWidth / 2, y: a.y }];
         if (shape.type === 'vline') return [{ key: 'a', x: a.x, y: chartHost.clientHeight / 3 }];
-        if (shape.type === 'text') return [{ key: 'a', ...a }];
+        if (POINT_HANDLE_TOOLS.has(shape.type)) return [{ key: 'a', ...a }];
         if (!b) return [];
+        if (shape.type === 'channel') {
+            const stopY = candleSeries.priceToCoordinate(shape.stop);
+            return [{ key: 'a', ...a }, { key: 'b', ...b }, ...(stopY == null ? [] : [{ key: 'stop', x: a.x, y: stopY }])];
+        }
         if (RISK_TOOLS.has(shape.type)) {
             const stopY = candleSeries.priceToCoordinate(shape.stop);
             return [{ key: 'a', ...a }, { key: 'b', x: b.x, y: b.y }, ...(stopY == null ? [] : [{ key: 'stop', x: a.x, y: stopY }])];
@@ -1396,8 +1401,28 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 if (point.x >= a.x - 4 && point.x <= a.x + textWidth + 4 && point.y >= a.y - shape.style.size - 4 && point.y <= a.y + 6) return shape;
                 continue;
             }
+            if (shape.type === 'hray') {
+                if (Math.abs(point.y - a.y) <= HIT_TOLERANCE && point.x >= a.x - HIT_TOLERANCE) return shape;
+                continue;
+            }
+            if (shape.type === 'cross') {
+                if (Math.abs(point.y - a.y) <= HIT_TOLERANCE || Math.abs(point.x - a.x) <= HIT_TOLERANCE) return shape;
+                continue;
+            }
+            if (shape.type === 'pricelabel') {
+                const size = shape.style.size ?? 12;
+                if (point.x >= a.x - 4 && point.x <= a.x + size * 7 && point.y >= a.y - size - 4 && point.y <= a.y + size + 4) return shape;
+                continue;
+            }
             const b = shape.b && toScreen(shape.b);
             if (!b) continue;
+            if (shape.type === 'channel') {
+                const offset = (candleSeries.priceToCoordinate(shape.stop) ?? a.y) - a.y;
+                const [start, end] = extendSegment(a, b, shape.style.extend, width);
+                const shifted = (p) => ({ x: p.x, y: p.y + offset });
+                if (distanceToSegment(point, start, end) <= HIT_TOLERANCE || distanceToSegment(point, shifted(start), shifted(end)) <= HIT_TOLERANCE) return shape;
+                continue;
+            }
             const [left, right, top, bottom] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
             if (shape.type === 'trend' || shape.type === 'ray' || shape.type === 'arrow') {
                 const [start, end] = shape.type === 'ray' ? rayEnds(a, b, width) : extendSegment(a, b, shape.style.extend, width);
@@ -1737,6 +1762,12 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             shape.b = { ...point, price: shape.a.price + direction * distance };
             shape.stop = shape.a.price - direction * distance;
         }
+        if (activeTool === 'channel') {
+            // The second line starts below the first; its handle sets the channel's width.
+            const visible = [candleSeries.coordinateToPrice(0), candleSeries.coordinateToPrice(chartHost.clientHeight)];
+            const span = Math.abs((visible[0] ?? 0) - (visible[1] ?? 0)) || shape.a.price * 0.1;
+            shape.stop = shape.a.price - span * 0.08;
+        }
         pendingPoint = null;
         pressStart = null;
         drawings().push(shape);
@@ -2035,6 +2066,30 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         } else if (shape.type === 'vline') {
             strokeLine({ x: a.x, y: 0 }, { x: a.x, y: chartHost.clientHeight }, style);
             if (style.showDate && shape.a.time) context.fillText(new Date(shape.a.time * 1000).toISOString().slice(0, 16).replace('T', ' '), a.x + 4, 14);
+        } else if (shape.type === 'hray') {
+            strokeLine(a, { x: width, y: a.y }, style);
+            if (style.showPrice) context.fillText(formatQuote(shape.a.price), a.x + 6, a.y - 4);
+        } else if (shape.type === 'cross') {
+            strokeLine({ x: 0, y: a.y }, { x: width, y: a.y }, style);
+            strokeLine({ x: a.x, y: 0 }, { x: a.x, y: chartHost.clientHeight }, style);
+            if (style.showPrice) context.fillText(formatQuote(shape.a.price), a.x + 6, a.y - 4);
+        } else if (shape.type === 'pricelabel') {
+            const size = style.size ?? 12;
+            const label = formatQuote(shape.a.price);
+            context.font = `700 ${size}px Inter, system-ui, sans-serif`;
+            const boxWidth = context.measureText(label).width + 14;
+            const boxHeight = size + 10;
+            context.beginPath();
+            context.moveTo(a.x, a.y);
+            context.lineTo(a.x + 8, a.y - boxHeight / 2);
+            context.lineTo(a.x + 8 + boxWidth, a.y - boxHeight / 2);
+            context.lineTo(a.x + 8 + boxWidth, a.y + boxHeight / 2);
+            context.lineTo(a.x + 8, a.y + boxHeight / 2);
+            context.closePath();
+            context.fill();
+            context.fillStyle = style.textColor ?? '#ffffff';
+            context.fillText(label, a.x + 15, a.y + size * 0.36);
+            context.font = '11px Inter, system-ui, sans-serif';
         } else if (shape.type === 'text') {
             context.font = `${style.size}px Inter, system-ui, sans-serif`;
             const text = style.text || ' ';
@@ -2048,7 +2103,36 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         } else {
             const b = toScreen(shape.b);
             if (!b) return;
-            if (shape.type === 'trend') {
+            if (shape.type === 'channel') {
+                const offset = (candleSeries.priceToCoordinate(shape.stop) ?? a.y) - a.y;
+                const [start, end] = extendSegment(a, b, style.extend, width);
+                const shifted = (p, ratio = 1) => ({ x: p.x, y: p.y + offset * ratio });
+                if (style.fill) {
+                    context.fillStyle = hexToRgba(style.color, style.fillOpacity);
+                    context.beginPath();
+                    context.moveTo(start.x, start.y);
+                    context.lineTo(end.x, end.y);
+                    context.lineTo(end.x, end.y + offset);
+                    context.lineTo(start.x, start.y + offset);
+                    context.closePath();
+                    context.fill();
+                }
+                strokeLine(start, end, style);
+                strokeLine(shifted(start), shifted(end), style);
+                if (style.middle) {
+                    context.globalAlpha = 0.6;
+                    strokeLine(shifted(start, 0.5), shifted(end, 0.5), { style: 'dashed' });
+                    context.globalAlpha = 1;
+                }
+            } else if (shape.type === 'ellipse') {
+                context.beginPath();
+                context.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, Math.PI * 2);
+                context.fillStyle = hexToRgba(style.fillColor ?? style.color, style.fillOpacity);
+                context.fill();
+                context.setLineDash(DASHES[style.style] ?? []);
+                context.stroke();
+                context.setLineDash([]);
+            } else if (shape.type === 'trend') {
                 const [start, end] = extendSegment(a, b, style.extend, width);
                 strokeLine(start, end, style);
             } else if (shape.type === 'ray') {

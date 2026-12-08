@@ -248,6 +248,34 @@ export const TOOL_DEFS = {
         label: 'Rayon',
         params: [color('color', 'Couleur', '#a78bfa'), lineWidth(2), lineStyle()]
     },
+    hray: {
+        label: 'Rayon horizontal',
+        params: [color('color', 'Couleur', '#a78bfa'), lineWidth(1), lineStyle(), toggle('showPrice', 'Afficher le prix', true)]
+    },
+    cross: {
+        label: 'Ligne croisée',
+        params: [color('color', 'Couleur', '#a78bfa'), lineWidth(1), lineStyle('dashed'), toggle('showPrice', 'Afficher le prix', true)]
+    },
+    channel: {
+        label: 'Canal parallèle',
+        params: [
+            color('color', 'Couleur', '#38bdf8'),
+            lineWidth(2),
+            lineStyle(),
+            toggle('middle', 'Ligne médiane', true),
+            toggle('fill', 'Remplissage', true),
+            number('fillOpacity', 'Opacité du remplissage', 0.1, 0, 1, 0.05),
+            select('extend', 'Prolonger', 'none', [{ value: 'none', label: 'Non' }, { value: 'right', label: 'À droite' }, { value: 'both', label: 'Des deux côtés' }])
+        ]
+    },
+    ellipse: {
+        label: 'Ellipse',
+        params: [color('color', 'Bordure', '#f472b6'), color('fillColor', 'Remplissage', '#f472b6'), lineWidth(1), lineStyle(), number('fillOpacity', 'Opacité du remplissage', 0.15, 0, 1, 0.05)]
+    },
+    pricelabel: {
+        label: 'Étiquette de prix',
+        params: [color('color', 'Fond', '#8b5cf6'), color('textColor', 'Texte', '#ffffff'), number('size', 'Taille', 12, 8, 30)]
+    },
     vline: {
         label: 'Ligne verticale',
         params: [color('color', 'Couleur', '#a78bfa'), lineWidth(1), lineStyle('dashed'), toggle('showDate', 'Afficher la date', true)]
