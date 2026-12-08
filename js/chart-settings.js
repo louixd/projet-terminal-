@@ -338,6 +338,7 @@ export const loadSettings = () => {
         tools: merge(TOOL_DEFS, stored.tools, false),
         drawingsVisible: stored.drawingsVisible ?? true,
         legendCollapsed: stored.legendCollapsed ?? false,
+        compareSymbol: typeof stored.compareSymbol === 'string' ? stored.compareSymbol : '',
         customIndicators: Array.isArray(stored.customIndicators) ? stored.customIndicators.filter((entry) => entry && typeof entry.code === 'string').slice(0, 10) : [],
         templates: stored.templates && typeof stored.templates === 'object' ? stored.templates : {}
     };

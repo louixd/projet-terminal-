@@ -245,6 +245,13 @@ const ROWS = [
     ['Dow Jones (clôtures quotidiennes)', 'Dow Jones (daily closes)', 'Dow Jones (cierres diarios)'],
     ['VIX, volatilité du S&P 500 (clôtures quotidiennes)', 'VIX, S&P 500 volatility (daily closes)', 'VIX, volatilidad del S&P 500 (cierres diarios)'],
     ['Nikkei 225 (clôtures quotidiennes)', 'Nikkei 225 (daily closes)', 'Nikkei 225 (cierres diarios)'],
+    ['⇄ Comparer', '⇄ Compare', '⇄ Comparar'],
+    ['Comparer avec un autre actif', 'Compare with another asset', 'Comparar con otro activo'],
+    ['Variation depuis le bord gauche de la vue. La courbe est remise à l’échelle pour partir du même point que l’actif principal.', 'Change since the left edge of the view. The line is rescaled to start from the same point as the main asset.', 'Variación desde el borde izquierdo de la vista. La curva se reescala para partir del mismo punto que el activo principal.'],
+    ['Lignes : autres outils', 'Lines: more tools', 'Líneas: más herramientas'],
+    ['Formes et texte : autres outils', 'Shapes and text: more tools', 'Formas y texto: más herramientas'],
+    ['Mesures : autres outils', 'Measures: more tools', 'Medidas: más herramientas'],
+    ['Positions : autres outils', 'Positions: more tools', 'Posiciones: más herramientas'],
     ['Valeur du portefeuille', 'Portfolio value', 'Valor de la cartera'],
     ['Liquidités disponibles', 'Available cash', 'Efectivo disponible'],
     ['P&L total', 'Total P&L', 'P&L total'],
@@ -425,6 +432,10 @@ const ROWS = [
 
 // Patterns for texts that contain values: [regex per language source, builder per language]
 const PATTERNS = [
+    {
+        match: [/^Comparaison : (.+)$/, /^Comparison: (.+)$/, /^Comparación: (.+)$/],
+        build: [(v) => `Comparaison : ${v}`, (v) => `Comparison: ${v}`, (v) => `Comparación: ${v}`]
+    },
     {
         match: [/^(.+) sur 24 h$/, /^(.+) over 24h$/, /^(.+) en 24 h$/],
         build: [(v) => `${v} sur 24 h`, (v) => `${v} over 24h`, (v) => `${v} en 24 h`]

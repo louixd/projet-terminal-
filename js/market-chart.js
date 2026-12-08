@@ -252,6 +252,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const volumeSeries = chart.addSeries(HistogramSeries, { priceScaleId: 'volume', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     const lineOptions = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
     const volumeMaSeries = chart.addSeries(LineSeries, { ...lineOptions, priceScaleId: 'volume' });
+    const compareSeries = chart.addSeries(LineSeries, { ...lineOptions, color: '#f59e0b', lineWidth: 2 });
     const smaSeries = chart.addSeries(LineSeries, lineOptions);
     const emaSeries = chart.addSeries(LineSeries, lineOptions);
     const bollingerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
@@ -583,6 +584,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         legend.hidden = settings.legendCollapsed;
         renderOhlc(candles.at(-1));
         syncOrderFlow();
+        drawCompare();
     };
 
     const iconButton = (text, label, onClick) => {
@@ -836,8 +838,94 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         picker.click();
     };
 
+    // Comparison: a second asset drawn as a line, rescaled so both start from the same point at the left edge
+    // of the view. The line then shows relative performance, readable on the main asset's price axis.
+    let compare = null;
+    let compareStamp = 0;
+    let compareKey = '';
+    const compareText = document.createElement('span');
+    const signedPercent = (value) => `${value >= 0 ? '+' : ''}${value.toFixed(2).replace('.', ',')} %`;
+    const drawCompare = () => {
+        if (!compare?.candles?.length || candles.length === 0) {
+            if (compareKey !== '') compareSeries.setData([]);
+            compareKey = '';
+            return;
+        }
+        const others = compare.candles;
+        const range = chart.timeScale().getVisibleLogicalRange();
+        const firstVisible = Math.min(candles.length - 1, Math.max(0, Math.ceil(range?.from ?? 0)));
+        // For every main candle, the other asset's latest close at or before it (markets do not share opening hours).
+        const aligned = new Array(candles.length).fill(null);
+        let pointer = -1;
+        candles.forEach((candle, index) => {
+            while (pointer + 1 < others.length && others[pointer + 1].time <= candle.time) pointer += 1;
+            if (pointer >= 0) aligned[index] = others[pointer].close;
+        });
+        let anchor = firstVisible;
+        while (anchor < candles.length && aligned[anchor] == null) anchor += 1;
+        if (anchor >= candles.length) {
+            compareSeries.setData([]);
+            compareKey = '';
+            compareText.textContent = `Comparaison : ${compare.symbol} · pas de données sur cette période`;
+            return;
+        }
+        const factor = candles[anchor].close / aligned[anchor];
+        const key = `${compare.symbol}|${candles.length}|${candles[0].time}|${candles.at(-1).close}|${others.length}|${factor}`;
+        if (key !== compareKey) {
+            compareKey = key;
+            compareSeries.setData(candles.flatMap((candle, index) => (aligned[index] == null ? [] : [{ time: candle.time, value: aligned[index] * factor }])));
+        }
+        const otherChange = (aligned.at(-1) / aligned[anchor] - 1) * 100;
+        const mainChange = (candles.at(-1).close / candles[anchor].close - 1) * 100;
+        compareText.textContent = `Comparaison : ${compare.symbol} ${signedPercent(otherChange)} · ${symbol} ${signedPercent(mainChange)}`;
+        compareText.title = 'Variation depuis le bord gauche de la vue. La courbe est remise à l’échelle pour partir du même point que l’actif principal.';
+    };
+    const fetchCloses = async (requested) => {
+        const direct = await loadCryptoFallback(requested).catch(() => null);
+        if (direct?.length) return direct;
+        const { data } = await supabase.functions.invoke('market-candles', { body: { symbol: requested, interval } }).catch(() => ({ data: null }));
+        return Array.isArray(data?.candles) && data.candles.length > 0 ? data.candles : null;
+    };
+    const loadCompare = async () => {
+        const requested = settings.compareSymbol;
+        const stamp = ++compareStamp;
+        if (!requested || requested === symbol) {
+            compare = null;
+            drawCompare();
+            renderLegend();
+            return;
+        }
+        const list = await fetchCloses(requested);
+        if (stamp !== compareStamp) return;
+        compare = { symbol: requested, candles: list ?? [] };
+        compareKey = '';
+        if (!list) compareText.textContent = `Comparaison : ${requested} · données indisponibles sur cette unité de temps`;
+        drawCompare();
+        renderLegend();
+    };
+    const setCompare = (next) => {
+        settings.compareSymbol = next && next !== symbol ? next : '';
+        persist();
+        loadCompare();
+    };
+    let compareTimer = null;
+    chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+        if (!compare) return;
+        window.clearTimeout(compareTimer);
+        compareTimer = window.setTimeout(drawCompare, 120);
+    });
+
     const renderLegend = () => {
         legend.replaceChildren();
+        if (compare) {
+            const row = document.createElement('div');
+            row.className = 'chart-legend__row';
+            const swatch = document.createElement('span');
+            swatch.className = 'chart-legend__swatch';
+            swatch.style.background = '#f59e0b';
+            row.append(swatch, compareText, iconButton('×', `Retirer la comparaison avec ${compare.symbol}`, () => setCompare('')));
+            legend.append(row);
+        }
         for (const entry of settings.customIndicators) {
             if (!entry.enabled) continue;
             const result = customResults.get(entry.id);
@@ -1171,6 +1259,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         quoteSource = source;
         startLive(source);
         syncOrderFlow();
+        loadCompare();
         // Daily and weekly charts are small enough to load in full straight away.
         // Daily and longer charts load their whole history in the background; shorter ones a few pages ahead.
         // The quoted provider allows few calls per minute on its free plan: intraday preloading is kept for cryptos.
@@ -2463,10 +2552,82 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
     container.querySelector('[data-chart-symbol-form]').addEventListener('submit', (event) => event.preventDefault());
     container.querySelector('[data-chart-symbol]').addEventListener('click', () => openSymbolSearch({ current: symbol, onPick: changeSymbol }));
+    container.querySelector('[data-chart-compare]')?.addEventListener('click', () => openSymbolSearch({ current: settings.compareSymbol || symbol, onPick: setCompare }));
     container.querySelector('[data-chart-interval]').addEventListener('change', (event) => {
         interval = event.target.value;
         loadCandles();
     });
+    // One button per family in the side bar; the other tools of the family open in a menu beside it.
+    const TOOL_GROUPS = [
+        ['Lignes', ['trend', 'ray', 'hline', 'hray', 'vline', 'cross', 'arrow', 'channel']],
+        ['Formes et texte', ['rect', 'ellipse', 'text', 'pricelabel']],
+        ['Mesures', ['fib', 'measure', 'vprofile']],
+        ['Positions', ['longpos', 'shortpos']]
+    ];
+    const sidebar = container.querySelector('.chart-sidebar');
+    let openToolMenu = null;
+    const closeToolMenu = () => {
+        if (!openToolMenu) return;
+        openToolMenu.menu.hidden = true;
+        openToolMenu.caret.setAttribute('aria-expanded', 'false');
+        openToolMenu = null;
+    };
+    if (sidebar) {
+        for (const [label, tools] of TOOL_GROUPS) {
+            const buttons = tools.map((tool) => sidebar.querySelector(`[data-tool="${tool}"]`)).filter(Boolean);
+            if (buttons.length < 2) continue;
+            const group = document.createElement('div');
+            group.className = 'chart-tool-group';
+            const menu = document.createElement('div');
+            menu.className = 'chart-tool-menu';
+            menu.hidden = true;
+            menu.setAttribute('role', 'group');
+            menu.setAttribute('aria-label', label);
+            const caret = document.createElement('button');
+            caret.type = 'button';
+            caret.className = 'chart-tool-group__caret';
+            caret.textContent = '›';
+            caret.title = `${label} : autres outils`;
+            caret.setAttribute('aria-label', `${label} : autres outils`);
+            caret.setAttribute('aria-expanded', 'false');
+            buttons[0].before(group);
+            group.append(buttons[0], caret, menu);
+            buttons.slice(1).forEach((button) => menu.append(button));
+            const setFace = (button) => {
+                if (button.parentElement === group) return;
+                buttons.forEach((item) => item !== button && menu.append(item));
+                group.prepend(button);
+            };
+            buttons.forEach((button) => button.addEventListener('click', () => {
+                setFace(button);
+                closeToolMenu();
+            }));
+            caret.addEventListener('click', () => {
+                const wasOpen = openToolMenu?.menu === menu;
+                closeToolMenu();
+                if (wasOpen) return;
+                menu.hidden = false;
+                caret.setAttribute('aria-expanded', 'true');
+                const rect = group.getBoundingClientRect();
+                menu.style.left = `${rect.right + 6}px`;
+                menu.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - menu.offsetHeight - 8))}px`;
+                openToolMenu = { menu, caret };
+            });
+        }
+        // Families replace the separators that used to split the long list.
+        sidebar.querySelectorAll('.chart-sidebar__separator').forEach((separator) => {
+            const next = separator.nextElementSibling;
+            if (!next || next.classList.contains('chart-sidebar__separator') || next.classList.contains('chart-tool-group')) separator.remove();
+        });
+        document.addEventListener('pointerdown', (event) => {
+            if (openToolMenu && !event.target.closest?.('.chart-tool-group')) closeToolMenu();
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') closeToolMenu();
+        });
+        sidebar.addEventListener('scroll', closeToolMenu);
+    }
+
     container.querySelectorAll('[data-tool]').forEach((button) => {
         button.addEventListener('click', () => setTool(button.dataset.tool));
         if (TOOL_DEFS[button.dataset.tool]) {

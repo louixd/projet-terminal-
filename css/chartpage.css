@@ -1558,3 +1558,14 @@ body {
   border: 0;
   background: none;
 }
+
+/* Drawing tools grouped by family */
+.chart-tool-group { position: relative; display: flex; flex: none; align-items: center; }
+.chart-tool-group__caret { position: absolute; right: -3px; bottom: 0; width: 12px; height: 14px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); font-size: 11px; line-height: 1; cursor: pointer; }
+.chart-tool-group__caret:hover, .chart-tool-group__caret[aria-expanded="true"] { background: var(--surface-3); color: var(--text); }
+.chart-tool-group__caret:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chart-tool-menu { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 2px; min-width: 210px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.chart-tool-menu[hidden] { display: none; }
+.chart-sidebar .chart-tool-menu .chart-tool { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: 34px; padding: 0 10px 0 6px; font-size: 13px; text-align: left; }
+.chart-tool-menu .chart-tool::after { content: attr(aria-label); white-space: nowrap; }
+.chart-tool-menu .chart-tool .chart-tool__icon { flex: none; }
