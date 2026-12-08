@@ -72,6 +72,8 @@ let replayAccount = null;
 const primaryChartElement = document.getElementById('market-chart');
 const chartTemplate = primaryChartElement.innerHTML;
 const chartPanel = primaryChartElement.parentElement;
+const quickTrade = document.getElementById('chart-quick');
+primaryChartElement.querySelector('.market-chart__canvas').append(quickTrade);
 const LAYOUT_KEY = 'tradio-chart-layout';
 // Extra charts open on cryptos: they load without any data key.
 const EXTRA_SYMBOLS = ['ETH/USD', 'SOL/USD', 'XRP/USD'];
@@ -759,6 +761,25 @@ orderForm.addEventListener('submit', (event) => {
 });
 
 setOrderMode('long', 'market');
+const QUICK_HALF_SPREAD = 0.0001;
+const quickBid = quickTrade.querySelector('[data-quick-bid]');
+const quickAsk = quickTrade.querySelector('[data-quick-ask]');
+const quickSpread = quickTrade.querySelector('[data-quick-spread]');
+const quickDigits = (value) => (value >= 100 ? 2 : value >= 1 ? 4 : 6);
+const quickFormat = (value, digits) => value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const updateQuickTrade = () => {
+    const price = Number(currentPrice());
+    const valid = Number.isFinite(price) && price > 0;
+    const digits = valid ? quickDigits(price) : 2;
+    const bid = price * (1 - QUICK_HALF_SPREAD);
+    const ask = price * (1 + QUICK_HALF_SPREAD);
+    const texts = valid ? [quickFormat(bid, digits), quickFormat(ask, digits), quickFormat(ask - bid, digits)] : ['—', '—', ''];
+    [quickBid, quickAsk, quickSpread].forEach((element, index) => {
+        if (element.textContent !== texts[index]) element.textContent = texts[index];
+    });
+};
+updateQuickTrade();
+window.setInterval(updateQuickTrade, 500);
 window.setInterval(() => {
     if (panel.hidden || orderType !== 'market') return;
     const sameSymbol = marketChart.symbol === symbolInput.value.trim().toUpperCase();
