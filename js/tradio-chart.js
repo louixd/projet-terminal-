@@ -747,7 +747,7 @@ export const createChart = (host, initialOptions = {}) => {
     // ── Interaction ──
     const pointers = new Map();
     let pinch = null;
-    const clampSpacing = (value) => Math.min(50, Math.max(options.timeScale.minBarSpacing ?? 0.5, value));
+    const clampSpacing = (value) => Math.min(140, Math.max(options.timeScale.minBarSpacing ?? 0.5, value));
     // Where the pointer is: on the chart itself, on the price axis of a pane, or on the time axis.
     const zoneAt = (event) => {
         const bounds = canvas.getBoundingClientRect();

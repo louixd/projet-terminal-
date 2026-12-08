@@ -2,6 +2,7 @@ import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
 import { createOrderFlow } from './order-flow.js';
+import { createFootprint } from './footprint.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
@@ -334,7 +335,24 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const flowCanvas = document.createElement('canvas');
     const flowContext = flowCanvas.getContext('2d');
     let flowKey = '';
+    const footprint = createFootprint();
+    const footCanvas = document.createElement('canvas');
+    const footContext = footCanvas.getContext('2d');
+    const footprintButton = container.querySelector('[data-chart-footprint]');
+    let footKey = '';
+    let footShown = 0;
+    const syncFootprint = () => {
+        const config = settings.indicators.footprint;
+        footprintButton?.setAttribute('aria-pressed', String(config.enabled));
+        const base = config.enabled && !replay ? cryptoBase(symbol) : null;
+        if (!base) {
+            if (footprint.base) footprint.stop();
+            return;
+        }
+        if (footprint.base !== base || footprint.history !== config.history) footprint.start(base, config.history);
+    };
     const syncOrderFlow = () => {
+        syncFootprint();
         const config = settings.indicators.orderflow;
         const base = config.enabled && !replay ? cryptoBase(symbol) : null;
         if (!base) {
@@ -2037,8 +2055,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const config = settings.indicators.bollinger;
         if (!bands || !config.fill) return;
         const timeScale = chart.timeScale();
-        const upper = bands.upper.map((point) => ({ x: timeScale.timeToCoordinate(point.time), y: candleSeries.priceToCoordinate(point.value) })).filter((point) => point.x != null && point.y != null);
-        const lower = bands.lower.map((point) => ({ x: timeScale.timeToCoordinate(point.time), y: candleSeries.priceToCoordinate(point.value) })).filter((point) => point.x != null && point.y != null);
+        // The built-in engine has no timeToCoordinate: fall back to the candle-centre helper.
+        const bandX = (time) => (timeScale.timeToCoordinate ? timeScale.timeToCoordinate(time) : timeToX(time + (INTERVAL_SECONDS[interval] ?? 60) / 2));
+        const upper = bands.upper.map((point) => ({ x: bandX(point.time), y: candleSeries.priceToCoordinate(point.value) })).filter((point) => point.x != null && point.y != null);
+        const lower = bands.lower.map((point) => ({ x: bandX(point.time), y: candleSeries.priceToCoordinate(point.value) })).filter((point) => point.x != null && point.y != null);
         if (upper.length < 2) return;
         context.beginPath();
         upper.forEach((point, index) => (index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y)));
@@ -2406,6 +2426,172 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             context.stroke();
         }
     };
+    const footVolume = (value) => {
+        const text = value >= 1e6 ? `${(value / 1e6).toFixed(1)}M`
+            : value >= 1e4 ? `${Math.round(value / 1e3)}k`
+            : value >= 1e3 ? `${(value / 1e3).toFixed(1)}k`
+            : value >= 100 ? String(Math.round(value))
+            : value >= 10 ? value.toFixed(1)
+            : value >= 1 ? value.toFixed(2)
+            : value >= 0.0005 ? value.toFixed(3)
+            : '0';
+        return text.replace('.', ',');
+    };
+    const FOOT_MULTIPLES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+    const drawFootprint = (width, height) => {
+        const config = settings.indicators.footprint;
+        const notice = (text) => {
+            context.fillStyle = '#aaa1b3';
+            context.fillText(text, width / 2 - context.measureText(text).width / 2, 46);
+        };
+        if (replay) return notice('Footprint : indisponible pendant le replay');
+        if (!cryptoBase(symbol)) return notice('Footprint : disponible uniquement sur les cryptos (transactions gratuites)');
+        const { step, from, loading, version } = footprint.state;
+        const range = chart.timeScale().getVisibleLogicalRange();
+        const last = candles.at(-1);
+        if (!range || !last || !step || from == null) return notice('Footprint : chargement des transactions…');
+        const plotWidth = width - (chart.priceScale('right').width() || 0);
+        const plotHeight = chart.panes()[0]?.getHeight?.() ?? height;
+        const spacing = plotWidth / Math.max(1, range.to - range.from);
+        if (spacing < 9) return notice('Footprint : zoome sur le graphique pour afficher le détail des bougies');
+        const referenceY = candleSeries.priceToCoordinate(last.close);
+        const stepY = candleSeries.priceToCoordinate(last.close + step);
+        if (referenceY == null || stepY == null) return null;
+        const pixelsPerStep = Math.abs(referenceY - stepY);
+        const detailed = spacing >= 64;
+        let multiple = config.tick > 0 ? Math.max(1, Math.round(config.tick / step)) : 1;
+        if (!(config.tick > 0)) {
+            for (const candidate of FOOT_MULTIPLES) {
+                multiple = candidate;
+                if (pixelsPerStep * candidate >= (detailed ? 13 : 4)) break;
+            }
+        }
+        const key = [version, candles.length, range.from.toFixed(2), range.to.toFixed(2), referenceY.toFixed(1), pixelsPerStep.toFixed(5), width, height, multiple, JSON.stringify(config), settings.chart.background, settings.chart.up, settings.chart.down].join('|');
+        if (key !== footKey) {
+            footKey = key;
+            if (footCanvas.width !== overlay.width || footCanvas.height !== overlay.height) {
+                footCanvas.width = overlay.width;
+                footCanvas.height = overlay.height;
+            }
+            const ratio = overlay.width / width;
+            const g = footContext;
+            g.setTransform(ratio, 0, 0, ratio, 0, 0);
+            g.clearRect(0, 0, width, height);
+            g.save();
+            g.beginPath();
+            g.rect(0, 0, plotWidth, plotHeight);
+            g.clip();
+            const seconds = INTERVAL_SECONDS[interval] ?? 60;
+            const rowSize = step * multiple;
+            const textColor = getComputedStyle(chartHost).color;
+            const items = [];
+            let peakSide = 0;
+            let peakTotal = 0;
+            const firstIndex = Math.max(0, Math.floor(range.from));
+            const lastIndex = Math.min(candles.length - 1, Math.ceil(range.to));
+            for (let index = firstIndex; index <= lastIndex; index += 1) {
+                const candle = candles[index];
+                if (candle.time < from) continue;
+                const rows = footprint.candleRows(candle.time, candles[index + 1]?.time ?? candle.time + seconds, multiple);
+                const x = chart.timeScale().logicalToCoordinate(index);
+                if (rows.size === 0 || x == null) continue;
+                let buy = 0;
+                let sell = 0;
+                let pocRow = null;
+                let pocVolume = 0;
+                let lowRow = Infinity;
+                let highRow = -Infinity;
+                for (const [row, [bought, sold]] of rows) {
+                    buy += bought;
+                    sell += sold;
+                    lowRow = Math.min(lowRow, row);
+                    highRow = Math.max(highRow, row);
+                    peakSide = Math.max(peakSide, bought, sold);
+                    peakTotal = Math.max(peakTotal, bought + sold);
+                    if (bought + sold > pocVolume) {
+                        pocVolume = bought + sold;
+                        pocRow = row;
+                    }
+                }
+                items.push({ candle, x, rows, buy, sell, pocRow, lowRow, highRow });
+            }
+            const yOf = (row) => candleSeries.priceToCoordinate(row * rowSize);
+            for (const { candle, x, rows, buy, sell, pocRow, lowRow, highRow } of items) {
+                const left = x - spacing / 2 + 1;
+                const cellWidth = Math.max(2, spacing - 2);
+                const half = cellWidth / 2;
+                const columnTop = yOf(highRow + 1);
+                const columnBottom = yOf(lowRow);
+                if (columnTop == null || columnBottom == null) continue;
+                g.fillStyle = hexToRgba(settings.chart.background, config.opacity);
+                g.fillRect(left, columnTop, cellWidth, columnBottom - columnTop);
+                for (const [row, [bought, sold]] of rows) {
+                    const top = yOf(row + 1);
+                    const bottom = yOf(row);
+                    if (top == null || bottom == null || bottom < 0 || top > plotHeight) continue;
+                    const rowHeight = Math.max(1, bottom - top - 1);
+                    if (!detailed) {
+                        g.fillStyle = hexToRgba(bought >= sold ? config.buyColor : config.sellColor, 0.15 + 0.75 * ((bought + sold) / peakTotal));
+                        g.fillRect(left, top, cellWidth, rowHeight);
+                    } else {
+                        g.fillStyle = hexToRgba(config.sellColor, 0.06 + 0.5 * (sold / peakSide));
+                        g.fillRect(left, top, half - 2, rowHeight);
+                        g.fillStyle = hexToRgba(config.buyColor, 0.06 + 0.5 * (bought / peakSide));
+                        g.fillRect(left + half + 2, top, half - 2, rowHeight);
+                        if (rowHeight >= 8) {
+                            const below = rows.get(row - 1)?.[1];
+                            const above = rows.get(row + 1)?.[0];
+                            const buyImbalance = config.showImbalance && bought > 0 && below !== undefined && bought >= config.imbalance * below;
+                            const sellImbalance = config.showImbalance && sold > 0 && above !== undefined && sold >= config.imbalance * above;
+                            const size = Math.max(8, Math.min(11, rowHeight - 1));
+                            const baseline = top + rowHeight / 2 + size * 0.36;
+                            g.font = `${sellImbalance ? '700 ' : ''}${size}px Inter, system-ui, sans-serif`;
+                            g.fillStyle = sellImbalance ? config.sellColor : textColor;
+                            g.textAlign = 'right';
+                            g.fillText(footVolume(sold), left + half - 5, baseline);
+                            g.font = `${buyImbalance ? '700 ' : ''}${size}px Inter, system-ui, sans-serif`;
+                            g.fillStyle = buyImbalance ? config.buyColor : textColor;
+                            g.textAlign = 'left';
+                            g.fillText(footVolume(bought), left + half + 5, baseline);
+                        }
+                    }
+                    if (config.showPoc && row === pocRow) {
+                        g.strokeStyle = config.pocColor;
+                        g.lineWidth = 1;
+                        g.strokeRect(left + 0.5, top + 0.5, cellWidth - 1, Math.max(1, rowHeight - 1));
+                    }
+                }
+                if (spacing >= 14) {
+                    const candleColor = candle.close >= candle.open ? settings.chart.up : settings.chart.down;
+                    const openY = candleSeries.priceToCoordinate(candle.open);
+                    const closeY = candleSeries.priceToCoordinate(candle.close);
+                    const highY = candleSeries.priceToCoordinate(candle.high);
+                    const lowY = candleSeries.priceToCoordinate(candle.low);
+                    if (openY != null && closeY != null && highY != null && lowY != null) {
+                        g.fillStyle = candleColor;
+                        g.fillRect(left + half - 0.5, highY, 1, lowY - highY);
+                        g.fillRect(left + half - 1.5, Math.min(openY, closeY), 3, Math.max(1, Math.abs(closeY - openY)));
+                    }
+                }
+                if (config.showTotals && spacing >= 44) {
+                    const delta = buy - sell;
+                    g.font = '700 10px Inter, system-ui, sans-serif';
+                    g.textAlign = 'center';
+                    g.fillStyle = delta >= 0 ? config.buyColor : config.sellColor;
+                    g.fillText(`Δ ${delta >= 0 ? '+' : '−'}${footVolume(Math.abs(delta))}`, x, columnBottom + 13);
+                    g.font = '10px Inter, system-ui, sans-serif';
+                    g.fillStyle = textColor;
+                    g.fillText(`Vol ${footVolume(buy + sell)}`, x, columnBottom + 25);
+                }
+            }
+            g.restore();
+            footShown = items.length;
+        }
+        context.drawImage(footCanvas, 0, 0, width, height);
+        if (loading) notice('Footprint : chargement de l’historique des transactions…');
+        else if (footShown === 0) notice('Footprint : aucune bougie visible n’est couverte, choisis une unité de temps plus courte ou reviens aux dernières bougies');
+        return null;
+    };
     const drawOrderFlow = (width, height) => {
         const config = settings.indicators.orderflow;
         const notice = (text) => {
@@ -2517,6 +2703,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.clearRect(0, 0, width, height);
         context.font = '11px Inter, system-ui, sans-serif';
         if (settings.indicators.orderflow.enabled) drawOrderFlow(width, height);
+        if (settings.indicators.footprint.enabled) drawFootprint(width, height);
         drawBollingerFill();
         drawCustomBands();
         if (settings.indicators.volumeProfile.enabled) drawVolumeProfile(width, height);
@@ -2554,6 +2741,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
     container.querySelector('[data-chart-symbol-form]').addEventListener('submit', (event) => event.preventDefault());
     container.querySelector('[data-chart-symbol]').addEventListener('click', () => openSymbolSearch({ current: symbol, onPick: changeSymbol }));
+    footprintButton?.addEventListener('click', () => setIndicatorEnabled('footprint', !settings.indicators.footprint.enabled));
     container.querySelector('[data-chart-compare]')?.addEventListener('click', () => openSymbolSearch({ current: settings.compareSymbol || symbol, onPick: setCompare }));
     container.querySelector('[data-chart-interval]').addEventListener('change', (event) => {
         interval = event.target.value;

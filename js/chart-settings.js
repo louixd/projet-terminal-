@@ -172,6 +172,23 @@ export const INDICATOR_DEFS = {
             lineWidth(1)
         ]
     },
+    footprint: {
+        label: 'Footprint (achats × ventes par prix)',
+        enabled: false,
+        summary: (values) => `${values.history} min · cryptos`,
+        params: [
+            number('history', 'Historique chargé à l’ouverture (minutes)', 60, 5, 480, 5),
+            number('tick', 'Palier de prix (0 = automatique)', 0, 0, 100000, 0.0001),
+            toggle('showImbalance', 'Surligner les déséquilibres', true),
+            number('imbalance', 'Seuil de déséquilibre (×)', 3, 1.5, 10, 0.5),
+            toggle('showPoc', 'Encadrer le niveau le plus échangé (POC)', true),
+            toggle('showTotals', 'Afficher delta et volume sous la bougie', true),
+            color('buyColor', 'Achats agressifs', '#34d399'),
+            color('sellColor', 'Ventes agressives', '#f87171'),
+            color('pocColor', 'Couleur du POC', '#facc15'),
+            number('opacity', 'Opacité du fond des bougies', 0.88, 0.3, 1, 0.02)
+        ]
+    },
     orderflow: {
         label: 'Order flow (carnet d’ordres)',
         enabled: false,
