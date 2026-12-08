@@ -221,6 +221,11 @@ const ROWS = [
     ['Avidité extrême', 'Extreme greed', 'Codicia extrema'],
     ['Données indisponibles pour le moment.', 'Data unavailable right now.', 'Datos no disponibles por el momento.'],
     ['Sources : Binance (cryptos et contrats à terme), CoinGecko (capitalisations et tendances), Alternative.me (peur et avidité), Twelve Data (indices, or, forex ; clôtures quotidiennes).', 'Sources: Binance (crypto and futures), CoinGecko (market caps and trends), Alternative.me (fear and greed), Twelve Data (indices, gold, forex; daily closes).', 'Fuentes: Binance (criptos y futuros), CoinGecko (capitalizaciones y tendencias), Alternative.me (miedo y codicia), Twelve Data (índices, oro, forex; cierres diarios).'],
+    ['Cours et ordres vérifiés en continu tant que cette page est ouverte.', 'Prices and orders are checked continuously while this page is open.', 'Precios y órdenes comprobados de forma continua mientras esta página esté abierta.'],
+    ['Marchés émergents (via l’ETF EEM)', 'Emerging markets (via the EEM ETF)', 'Mercados emergentes (vía el ETF EEM)'],
+    ['Pétrole WTI / Dollar', 'WTI crude oil / Dollar', 'Petróleo WTI / Dólar'],
+    ['Cours du marché Binance, coté en USDT (stablecoin indexé sur le dollar). Il peut s’écarter d’environ 0,1 % du cours en dollars.', 'Binance market price, quoted in USDT (a dollar-pegged stablecoin). It can differ from the dollar price by about 0.1%.', 'Precio del mercado Binance, cotizado en USDT (stablecoin vinculada al dólar). Puede diferir alrededor de un 0,1 % del precio en dólares.'],
+    ['Cours du marché Bitstamp, coté en dollars.', 'Bitstamp market price, quoted in dollars.', 'Precio del mercado Bitstamp, cotizado en dólares.'],
     ['Valeur du portefeuille', 'Portfolio value', 'Valor de la cartera'],
     ['Liquidités disponibles', 'Available cash', 'Efectivo disponible'],
     ['P&L total', 'Total P&L', 'P&L total'],
@@ -401,6 +406,30 @@ const ROWS = [
 
 // Patterns for texts that contain values: [regex per language source, builder per language]
 const PATTERNS = [
+    {
+        match: [/^(.+) sur 24 h$/, /^(.+) over 24h$/, /^(.+) en 24 h$/],
+        build: [(v) => `${v} sur 24 h`, (v) => `${v} over 24h`, (v) => `${v} en 24 h`]
+    },
+    {
+        match: [/^(.+) · séance en cours$/, /^(.+) · session in progress$/, /^(.+) · sesión en curso$/],
+        build: [(v) => `${v} · séance en cours`, (v) => `${v} · session in progress`, (v) => `${v} · sesión en curso`]
+    },
+    {
+        match: [/^(.+) · clôture du (.+)$/, /^(.+) · close on (.+)$/, /^(.+) · cierre del (.+)$/],
+        build: [(v, d) => `${v} · clôture du ${d}`, (v, d) => `${v} · close on ${d}`, (v, d) => `${v} · cierre del ${d}`]
+    },
+    {
+        match: [/^(\S+) perpétuel$/, /^(\S+) perpetual$/, /^(\S+) perpetuo$/],
+        build: [(v) => `${v} perpétuel`, (v) => `${v} perpetual`, (v) => `${v} perpetuo`]
+    },
+    {
+        match: [/^(.+) cryptos suivies$/, /^(.+) cryptos tracked$/, /^(.+) criptos seguidas$/],
+        build: [(v) => `${v} cryptos suivies`, (v) => `${v} cryptos tracked`, (v) => `${v} criptos seguidas`]
+    },
+    {
+        match: [/^Dernière mise à jour : (.+)$/, /^Last update: (.+)$/, /^Última actualización: (.+)$/],
+        build: [(v) => `Dernière mise à jour : ${v}`, (v) => `Last update: ${v}`, (v) => `Última actualización: ${v}`]
+    },
     {
         match: [/^Repli maximal : (.+)$/, /^Max drawdown: (.+)$/, /^Caída máxima: (.+)$/],
         build: [(v) => `Repli maximal : ${v}`, (v) => `Max drawdown: ${v}`, (v) => `Caída máxima: ${v}`]

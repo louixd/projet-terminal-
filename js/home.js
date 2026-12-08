@@ -53,7 +53,7 @@ function createLeaderboardRow(entry, index) {
     score.textContent = `${pnl > 0 ? '+' : ''}${leaderboardCurrency.format(pnl)}`;
     const returnValue = document.createElement('span');
     returnValue.className = `card-10__delta card-10__delta--${returnPercent > 0 ? 'up' : returnPercent < 0 ? 'down' : 'flat'}`;
-    returnValue.textContent = `${returnPercent > 0 ? '+' : ''}${returnPercent.toFixed(2)}%`;
+    returnValue.textContent = `${returnPercent > 0 ? '+' : ''}${returnPercent.toFixed(2).replace('.', ',')}%`;
     scoreWrap.append(score, returnValue);
 
     row.append(rankWrap, avatar, who, scoreWrap);

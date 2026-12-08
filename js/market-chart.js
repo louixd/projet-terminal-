@@ -296,9 +296,20 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             item('H', formatQuote(candle.high)),
             item('B', formatQuote(candle.low)),
             item('C', formatQuote(candle.close)),
-            item('', `${change >= 0 ? '+' : ''}${change.toFixed(2)} %`)
+            item('', `${change >= 0 ? '+' : ''}${change.toFixed(2).replace('.', ',')} %`)
         );
         if (candle.volume != null) ohlcElement.append(item('Vol', formatVolume.format(candle.volume)));
+        // Crypto prices come from an exchange pair that is not always quoted in dollars: say which one.
+        const pair = /^([A-Z0-9]{2,10})\/USDT?$/.exec(symbol);
+        if (pair && (quoteSource === 'binance' || quoteSource === 'bitstamp')) {
+            const source = document.createElement('span');
+            source.className = 'chart-ohlc__source';
+            source.textContent = quoteSource === 'binance' ? `Binance · ${pair[1]}/USDT` : `Bitstamp · ${pair[1]}/USD`;
+            source.title = quoteSource === 'binance'
+                ? 'Cours du marché Binance, coté en USDT (stablecoin indexé sur le dollar). Il peut s’écarter d’environ 0,1 % du cours en dollars.'
+                : 'Cours du marché Bitstamp, coté en dollars.';
+            ohlcElement.append(source);
+        }
     };
     chart.subscribeCrosshairMove((param) => {
         const hovered = param?.time != null ? candles[indexOfTime(param.time)] : null;
@@ -332,6 +343,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let pendingPoint = null;
     let hoverPoint = null;
     let selected = null;
+    let quoteSource = '';
 
     const persist = () => saveSettings(settings);
     let undoStack = [];
@@ -939,7 +951,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const stopLive = () => {
         if (liveSocket) {
             liveSocket.onclose = null;
-            liveSocket.close();
+            liveSocket.onmessage = null;
+            // Closing a socket that is still connecting logs an error: let it open first, then close it.
+            const socket = liveSocket;
+            if (socket.readyState === WebSocket.CONNECTING) socket.onopen = () => socket.close();
+            else socket.close();
             liveSocket = null;
         }
         window.clearInterval(liveTimer);
@@ -1124,6 +1140,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             return;
         }
         dataSource = source;
+        quoteSource = source;
         allCandles = data.candles;
         candles = allCandles;
         setHistoryNote();
@@ -1135,6 +1152,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         setStatus('');
         renderTradeLines();
         dataSource = source;
+        quoteSource = source;
         startLive(source);
         syncOrderFlow();
         // Daily and weekly charts are small enough to load in full straight away.

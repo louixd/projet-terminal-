@@ -1368,6 +1368,7 @@ body {
 .chart-ohlc__toggle:hover { background: var(--surface-3); color: var(--text); }
 .chart-ohlc__item { display: inline-flex; gap: 4px; color: var(--muted); }
 .chart-ohlc__item strong { font-weight: 700; }
+.chart-ohlc__source { color: var(--muted); font-size: 11px; pointer-events: auto; cursor: help; }
 .chart-ohlc__item .is-up { color: var(--up); }
 .chart-ohlc__item .is-down { color: var(--down); }
 .chart-legend { top: 30px; }

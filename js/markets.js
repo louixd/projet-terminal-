@@ -23,7 +23,7 @@ const element = (tag, className, text) => {
     return node;
 };
 const chartUrl = (symbol) => `./graphique.html?symbol=${encodeURIComponent(symbol)}`;
-const changeText = (percent) => `${percent > 0 ? '+' : ''}${percent.toFixed(2)} %`;
+const changeText = (percent) => `${percent > 0 ? '+' : ''}${percent.toFixed(2).replace('.', ',')} %`;
 
 const sparkline = (values) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

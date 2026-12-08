@@ -19,7 +19,7 @@ const SENTIMENT_LABELS = { 'Extreme Fear': 'Peur extrême', Fear: 'Peur', Neutra
 
 const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 2 });
 const price = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: value < 1 ? 5 : value < 10 ? 4 : 2 }).format(value);
-const percent = (value, digits = 2) => `${value > 0 ? '+' : ''}${value.toFixed(digits)} %`;
+const percent = (value, digits = 2) => `${value > 0 ? '+' : ''}${value.toFixed(digits).replace('.', ',')} %`;
 const tone = (value) => (value >= 0 ? 'is-positive' : 'is-negative');
 const chartUrl = (symbol) => `./graphique.html?symbol=${encodeURIComponent(symbol)}`;
 
@@ -74,7 +74,7 @@ const loadGlobal = async () => {
         const change = global.market_cap_change_percentage_24h_usd;
         metric(host, 'Capitalisation crypto', `${compact.format(global.total_market_cap.usd)} $`, `${percent(change)} sur 24 h`, tone(change));
         metric(host, 'Volume 24 h', `${compact.format(global.total_volume.usd)} $`, `${compact.format(global.active_cryptocurrencies)} cryptos suivies`);
-        metric(host, 'Dominance Bitcoin', `${global.market_cap_percentage.btc.toFixed(1)} %`, `Ethereum ${global.market_cap_percentage.eth.toFixed(1)} %`);
+        metric(host, 'Dominance Bitcoin', `${global.market_cap_percentage.btc.toFixed(1).replace('.', ',')} %`, `Ethereum ${global.market_cap_percentage.eth.toFixed(1).replace('.', ',')} %`);
         const reading = sentiment?.data?.[0];
         if (reading) {
             const value = Number(reading.value);
@@ -94,13 +94,17 @@ const loadGlobal = async () => {
 };
 
 // ---- Reference indices (daily close versus the previous close)
-const loadReference = (symbol) => cached(`ref-${symbol}`, 30, async () => {
+const loadReference = (symbol) => cached(`ref2-${symbol}`, 15, async () => {
     const { data, error } = await supabase.functions.invoke('market-candles', { body: { symbol, interval: '1day' } });
     const candles = data?.candles;
     if (error || !Array.isArray(candles) || candles.length < 2) throw new Error(`reference ${symbol}`);
-    const last = candles.at(-1);
-    const previous = candles.at(-2);
-    return { close: last.close, change: ((last.close - previous.close) / previous.close) * 100, time: last.time };
+    // Weekend stubs (forex and metals trade a few hours on Sunday) are not sessions: compare trading days only.
+    const sessions = candles.filter((candle) => ![0, 6].includes(new Date(candle.time * 1000).getUTCDay()));
+    const last = sessions.at(-1);
+    const previous = sessions.at(-2);
+    if (!last || !previous) throw new Error(`reference ${symbol}`);
+    const day = (time) => new Date(time * 1000).toISOString().slice(0, 10);
+    return { close: last.close, change: ((last.close - previous.close) / previous.close) * 100, time: last.time, live: day(last.time) === day(Date.now() / 1000) };
 });
 
 const loadReferences = async () => {
@@ -116,7 +120,9 @@ const loadReferences = async () => {
             card.append(
                 element('span', '', `${name} · ${detail}`),
                 element('strong', '', price(quote.close)),
-                element('span', tone(quote.change), `${percent(quote.change)} · séance du ${new Date(quote.time * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`)
+                element('span', tone(quote.change), quote.live
+                    ? `${percent(quote.change)} · séance en cours`
+                    : `${percent(quote.change)} · clôture du ${new Date(quote.time * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })}`)
             );
             host.append(card);
             shown += 1;
@@ -274,11 +280,11 @@ const loadFutures = async () => {
             if (Number.isFinite(long)) {
                 const bar = element('div', 'ratio');
                 bar.setAttribute('role', 'img');
-                bar.setAttribute('aria-label', `${(long * 100).toFixed(0)} % de comptes acheteurs, ${((1 - long) * 100).toFixed(0)} % vendeurs`);
+                bar.setAttribute('aria-label', `${(long * 100).toFixed(0).replace('.', ',')} % de comptes acheteurs, ${((1 - long) * 100).toFixed(0).replace('.', ',')} % vendeurs`);
                 const fill = element('i');
                 fill.style.width = `${long * 100}%`;
                 bar.append(fill);
-                ratio.append(bar, element('span', 'ratio__text', `${(long * 100).toFixed(0)} % / ${((1 - long) * 100).toFixed(0)} %`));
+                ratio.append(bar, element('span', 'ratio__text', `${(long * 100).toFixed(0).replace('.', ',')} % / ${((1 - long) * 100).toFixed(0).replace('.', ',')} %`));
             } else ratio.textContent = '—';
             row.append(
                 name,

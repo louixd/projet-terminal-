@@ -430,10 +430,9 @@ function renderPortfolio(portfolio) {
     document.getElementById('paper-updated-at').textContent = snapshotTime
         ? `Dernière mise à jour : ${new Intl.DateTimeFormat('fr-FR', {
             dateStyle: 'short',
-            timeStyle: 'short',
-            timeZone: 'UTC'
-        }).format(new Date(snapshotTime))} UTC`
-        : 'Les cours et les ordres sont vérifiés chaque minute.';
+            timeStyle: 'short'
+        }).format(new Date(snapshotTime))}`
+        : 'Cours et ordres vérifiés en continu tant que cette page est ouverte.';
 
     renderPositions(portfolio.positions ?? []);
     lastPositions = portfolio.positions ?? [];
@@ -468,7 +467,7 @@ function renderHistoryGraphs() {
         initialBalance: historyData.initialBalance,
         totalRealized: historyData.stats.total_realized
     });
-    document.getElementById('trade-history-drawdown').textContent = hasTrades ? `Repli maximal : ${curve.drawdown.toFixed(2)} %` : '';
+    document.getElementById('trade-history-drawdown').textContent = hasTrades ? `Repli maximal : ${curve.drawdown.toFixed(2).replace('.', ',')} %` : '';
 }
 
 function renderHistory(history, stats) {
@@ -510,7 +509,7 @@ function renderHistory(history, stats) {
         cell(formatCurrency.format(Number(trade.fees_paid ?? 0)));
         const pnlCell = makeElement('td', 'trade-history__pnl', formatPnl(trade.realized_pnl ?? 0));
         setPnlClass(pnlCell, trade.realized_pnl ?? 0);
-        const returnCell = makeElement('td', 'trade-history__pnl', trade.return_percent == null ? '—' : `${Number(trade.return_percent) > 0 ? '+' : ''}${Number(trade.return_percent).toFixed(2)} %`);
+        const returnCell = makeElement('td', 'trade-history__pnl', trade.return_percent == null ? '—' : `${Number(trade.return_percent) > 0 ? '+' : ''}${Number(trade.return_percent).toFixed(2).replace('.', ',')} %`);
         setPnlClass(returnCell, trade.return_percent ?? 0);
         row.append(pnlCell, returnCell);
         cell(formatDateTime.format(new Date(trade.opened_at)));

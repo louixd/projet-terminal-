@@ -55,7 +55,7 @@ export const renderDashboard = (portfolio) => {
 
     setMetric('dashboard-equity', currency.format(equity));
     setMetric('dashboard-cash', currency.format(Number(portfolio.cash_balance)));
-    setMetric('dashboard-pnl', `${signed(equity - initial)} (${(((equity - initial) / initial) * 100).toFixed(2)} %)`, equity - initial);
+    setMetric('dashboard-pnl', `${signed(equity - initial)} (${(((equity - initial) / initial) * 100).toFixed(2).replace('.', ',')} %)`, equity - initial);
     setMetric('dashboard-unrealized', signed(unrealized), unrealized);
     setMetric('dashboard-winrate', closedCount ? `${Math.round((Number(stats.win_count ?? 0) / closedCount) * 100)} % · ${closedCount} trade(s)` : '—');
     setMetric('dashboard-fees', currency.format(Number(stats.total_fees ?? 0)));
@@ -91,7 +91,7 @@ export const renderDashboard = (portfolio) => {
             cell(currency.format(Number(trade.invested))),
             cell(currency.format(Number(trade.fees_paid ?? 0))),
             cell(signed(trade.realized_pnl ?? 0), pnlClass(trade.realized_pnl)),
-            cell(trade.return_percent == null ? '—' : `${Number(trade.return_percent) > 0 ? '+' : ''}${Number(trade.return_percent).toFixed(2)} %`, pnlClass(trade.return_percent)),
+            cell(trade.return_percent == null ? '—' : `${Number(trade.return_percent) > 0 ? '+' : ''}${Number(trade.return_percent).toFixed(2).replace('.', ',')} %`, pnlClass(trade.return_percent)),
             cell(trade.closed_at ? dateTime.format(new Date(trade.closed_at)) : '—')
         );
         historyBody.append(row);
@@ -108,5 +108,5 @@ export const renderDashboard = (portfolio) => {
         initialBalance: initial,
         totalRealized: stats.total_realized
     });
-    document.getElementById('dashboard-drawdown').textContent = hasTrades ? `Repli maximal : ${curve.drawdown.toFixed(2)} %` : '';
+    document.getElementById('dashboard-drawdown').textContent = hasTrades ? `Repli maximal : ${curve.drawdown.toFixed(2).replace('.', ',')} %` : '';
 };

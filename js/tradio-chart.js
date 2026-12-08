@@ -476,7 +476,7 @@ export const createChart = (host, initialOptions = {}) => {
     // In percentage mode every price label reads as a change from the first visible candle.
     const percentOf = (pane, value) => {
         const base = pane.percentBase && (pane.percentBase.close ?? pane.percentBase.value);
-        return base ? `${value >= base ? '+' : ''}${((value / base - 1) * 100).toFixed(2)} %` : null;
+        return base ? `${value >= base ? '+' : ''}${((value / base - 1) * 100).toFixed(2).replace('.', ',')} %` : null;
     };
     const tickKind = (time, previous) => {
         if (previous == null) return 2;
