@@ -29,6 +29,42 @@
       <span id="markets-status" class="note" role="status"></span>
     </div>
 
+    <section id="market-global" class="grid grid--metrics" aria-label="Vue d’ensemble du marché crypto">
+      <p class="card__empty">Chargement…</p>
+    </section>
+
+    <section class="market-block" aria-labelledby="references-title">
+      <h2 id="references-title">Indices et références</h2>
+      <div id="market-references" class="grid grid--metrics"><p class="card__empty">Chargement…</p></div>
+    </section>
+
+    <section class="market-block" aria-labelledby="heatmap-title">
+      <div class="market-block__header">
+        <h2 id="heatmap-title">Carte du marché crypto</h2>
+        <div id="market-heatmap-periods" class="tabs" role="group" aria-label="Période de variation"></div>
+      </div>
+      <div id="market-heatmap" class="heatmap"><p class="card__empty">Chargement…</p></div>
+      <p class="note">Taille selon la capitalisation, couleur selon la variation sur la période. Stablecoins et jetons enveloppés exclus.</p>
+    </section>
+
+    <section class="grid grid--split">
+      <div class="market-block" aria-labelledby="futures-title">
+        <h2 id="futures-title">Contrats à terme perpétuels</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>Contrat</th><th>Prix de marque</th><th>24 h</th><th>Financement</th><th>Prochain</th><th>Écart au comptant</th><th>Positions ouvertes</th><th>Volume 24 h</th><th>Acheteurs / vendeurs</th></tr>
+            </thead>
+            <tbody id="market-futures"><tr><td colspan="9">Chargement…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Cryptos les plus recherchées</h2>
+        <div id="market-trending"><p class="card__empty">Chargement…</p></div>
+      </div>
+    </section>
+
     <section class="grid grid--movers" aria-label="Plus fortes variations sur 24 heures">
       <div class="card">
         <h2>Plus fortes hausses · 24 h</h2>
@@ -54,9 +90,11 @@
       </table>
     </div>
     <p class="note">Les cryptos sont cotées en direct. Pour les actions, ETF, indices, forex et matières premières, le prix s’affiche sur le graphique de l’actif.</p>
+    <p class="note">Sources : Binance (cryptos et contrats à terme), CoinGecko (capitalisations et tendances), Alternative.me (peur et avidité), Twelve Data (indices, or, forex ; clôtures quotidiennes).</p>
   </main>
 
   <script type="module" src="../js/theme.js"></script>
   <script type="module" src="../js/markets.js"></script>
+  <script type="module" src="../js/market-overview.js"></script>
 </body>
 </html>
