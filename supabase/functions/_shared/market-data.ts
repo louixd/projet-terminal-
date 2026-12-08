@@ -11,6 +11,9 @@ function isUsdQuoted(quote: JsonRecord, symbol: string): boolean {
 
 const CRYPTO_SYMBOL = /^([A-Z0-9]{2,10})\/USDT?$/;
 
+// Indices charted from daily closes only: there is no live quote to fill an order against.
+export const CLOSE_ONLY_SYMBOLS = new Set(['SPX', 'NDX', 'IXIC', 'DJI', 'VIX', 'N225']);
+
 // Crypto quotes come from Binance's public market-data mirror: no key, no quota shared with the charts,
 // and the same price the chart shows. Anything it does not list falls through to the provider below.
 async function getCryptoPrices(symbols: string[]): Promise<Record<string, number>> {
@@ -79,13 +82,13 @@ async function getProviderPrices(
 
   if (!response.ok || (isRecord(payload) && payload.status === 'error')) {
     if (response.status === 429 || responseCode === 429) {
-      throw new Error('Market data rate limit reached. Try again later.');
+      throw new Error('Limite de requêtes de cotations atteinte. Réessaie dans une minute.');
     }
-    throw new Error('The market data provider could not return these symbols.');
+    throw new Error('Le fournisseur de cotations ne connaît pas ce symbole.');
   }
 
   if (!isRecord(payload) || !isRecord(payload.data)) {
-    throw new Error('The market data provider returned an invalid response.');
+    throw new Error('Le fournisseur de cotations a renvoyé une réponse invalide.');
   }
 
   const prices: Record<string, number> = {};
@@ -108,7 +111,7 @@ async function getProviderPrices(
 
   const missingSymbols = symbols.filter((symbol) => prices[symbol.toUpperCase()] === undefined);
   if (missingSymbols.length > 0 && !partial) {
-    throw new Error(`No valid quote was returned for: ${missingSymbols.join(', ')}.`);
+    throw new Error(`Aucune cotation disponible pour ${missingSymbols.join(', ')}.`);
   }
 
   return prices;

@@ -1,6 +1,6 @@
 // @ts-ignore Deno resolves npm: imports at runtime; the workspace TypeScript resolver does not.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { getPrices } from '../_shared/market-data.ts';
+import { CLOSE_ONLY_SYMBOLS, getPrices } from '../_shared/market-data.ts';
 
 declare const Deno: {
   env: { get(name: string): string | undefined };
@@ -32,30 +32,30 @@ function isPositionId(value: unknown): value is string {
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
+  if (request.method !== 'POST') return jsonResponse({ error: 'Méthode non autorisée.' }, 405);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const marketDataApiKey = Deno.env.get('TWELVE_DATA_API_KEY');
   if (!supabaseUrl || !serviceRoleKey || !marketDataApiKey) {
-    return jsonResponse({ error: 'Paper trading is not configured on the server.' }, 503);
+    return jsonResponse({ error: 'Le compte démo n’est pas configuré sur le serveur.' }, 503);
   }
 
   const authorization = request.headers.get('authorization');
   const accessToken = authorization?.match(/^Bearer (.+)$/i)?.[1];
-  if (!accessToken) return jsonResponse({ error: 'Sign in to place a paper trade.' }, 401);
+  if (!accessToken) return jsonResponse({ error: 'Connecte-toi pour passer un ordre.' }, 401);
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false }
   });
   const { data: { user }, error: authError } = await admin.auth.getUser(accessToken);
-  if (authError || !user) return jsonResponse({ error: 'Your session is invalid. Sign in again.' }, 401);
+  if (authError || !user) return jsonResponse({ error: 'Ta session a expiré. Reconnecte-toi.' }, 401);
 
   let body: Record<string, unknown>;
   try {
     body = await request.json();
   } catch {
-    return jsonResponse({ error: 'Invalid request body.' }, 400);
+    return jsonResponse({ error: 'Requête invalide.' }, 400);
   }
 
   const action = body.action;
@@ -74,6 +74,10 @@ Deno.serve(async (request) => {
         || !Number.isFinite(leverage) || leverage < 1 || leverage > 10
         || limitPrice === undefined || takeProfit === undefined || stopLoss === undefined) {
         return jsonResponse({ error: 'Saisis un symbole valide (ex. AAPL, SPY, BTC/USD), un sens (long ou short), une quantité, un levier (1x–10x) et des prix valides.' }, 400);
+      }
+
+      if (CLOSE_ONLY_SYMBOLS.has(symbol)) {
+        return jsonResponse({ error: `${symbol} est un indice suivi en clôtures quotidiennes : il ne se négocie pas sur le compte démo. Choisis un ETF équivalent, par exemple SPY ou QQQ.` }, 400);
       }
 
       const [price] = Object.values(await getPrices([symbol], marketDataApiKey));
@@ -180,7 +184,7 @@ Deno.serve(async (request) => {
     if (action === 'sell') {
       const positionId = body.position_id;
       if (!isPositionId(positionId)) {
-        return jsonResponse({ error: 'Choose an open position to close.' }, 400);
+        return jsonResponse({ error: 'Choisis une position ouverte à clôturer.' }, 400);
       }
 
       const { data: position, error: positionError } = await admin
@@ -190,8 +194,8 @@ Deno.serve(async (request) => {
         .eq('user_id', user.id)
         .eq('status', 'open')
         .maybeSingle();
-      if (positionError) return jsonResponse({ error: 'Unable to load that position.' }, 500);
-      if (!position) return jsonResponse({ error: 'That open position was not found.' }, 404);
+      if (positionError) return jsonResponse({ error: 'Impossible de charger cette position.' }, 500);
+      if (!position) return jsonResponse({ error: 'Cette position ouverte est introuvable.' }, 404);
 
       const [price] = Object.values(await getPrices([position.symbol], marketDataApiKey));
       const { data, error } = await admin.rpc('close_paper_position', {
@@ -203,10 +207,10 @@ Deno.serve(async (request) => {
       return jsonResponse({ order: data });
     }
 
-    return jsonResponse({ error: 'Choose a buy or sell action.' }, 400);
+    return jsonResponse({ error: 'Action inconnue.' }, 400);
   } catch (error) {
     console.error('Paper trade failed:', error);
-    const message = error instanceof Error ? error.message : 'The paper trade could not be completed.';
+    const message = error instanceof Error ? error.message : 'L’ordre n’a pas pu être exécuté.';
     return jsonResponse({ error: message }, 502);
   }
 });

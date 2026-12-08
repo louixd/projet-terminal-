@@ -1587,3 +1587,4 @@ body {
   .chart-quick { top: 46px; }
   .market-chart__canvas:has(> .chart-quick) .chart-legend { top: 96px; }
 }
+.chart-quick__button:disabled { border-color: var(--border); color: var(--muted); background: color-mix(in srgb, var(--chart-background, var(--bg)) 86%, transparent); cursor: not-allowed; }

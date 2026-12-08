@@ -1049,7 +1049,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
 
     const setLiveBadge = (state) => {
         liveBadge.dataset.state = state;
-        liveBadge.textContent = { live: '● Temps réel', polling: '● Actualisé toutes les 2 min', replay: '● Replay', off: '○ Hors ligne' }[state] ?? '';
+        liveBadge.textContent = state === 'polling' && closeOnlySeries
+            ? '● Clôtures quotidiennes'
+            : { live: '● Temps réel', polling: '● Actualisé toutes les 2 min', replay: '● Replay', off: '○ Hors ligne' }[state] ?? '';
     };
     const stopLive = () => {
         if (liveSocket) {
@@ -2767,6 +2769,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         },
         get replayPrice() {
             return replay ? candles.at(-1)?.close ?? null : null;
+        },
+        get closeOnly() {
+            return closeOnlySeries;
         },
         get lastPrice() {
             return allCandles.at(-1)?.close ?? null;

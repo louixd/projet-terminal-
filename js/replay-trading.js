@@ -107,7 +107,10 @@ export const createReplayAccount = () => {
         },
         setBrackets(positionId, takeProfit, stopLoss) {
             const position = findPosition(positionId);
-            if (!bracketsValid(position.side, position.entry_price, takeProfit, stopLoss)) throw new Error(BRACKET_ERROR);
+            // On an open position the stop may cross the entry to lock in a gain: only the order of the two levels matters.
+            if (takeProfit != null && stopLoss != null && directionOf(position.side) * (takeProfit - stopLoss) <= 0) {
+                throw new Error('Niveaux de sortie invalides : en long, le TP doit rester au-dessus du SL ; en short, en dessous');
+            }
             position.take_profit_price = takeProfit ?? null;
             position.stop_loss_price = stopLoss ?? null;
             return { status: 'updated' };

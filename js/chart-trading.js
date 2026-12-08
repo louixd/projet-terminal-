@@ -233,7 +233,7 @@ function updateEstimatedTotal() {
     document.getElementById('paper-estimated-fees').textContent = valid ? formatCurrency.format(entry * quantity * FEE_RATE * 2) : '—';
     rewardElement.textContent = reward == null ? '—' : reward > 0 ? `+${formatCurrency.format(reward)}` : 'TP du mauvais côté';
     riskElement.textContent = risk == null ? '—' : risk > 0 ? `-${formatCurrency.format(risk)}` : 'SL du mauvais côté';
-    ratioElement.textContent = reward > 0 && risk > 0 ? `1 : ${(reward / risk).toFixed(2)}` : '—';
+    ratioElement.textContent = reward > 0 && risk > 0 ? `1 : ${(reward / risk).toFixed(2).replace('.', ',')}` : '—';
 }
 
 for (const input of [limitPriceInput, quantityInput, leverageInput, takeProfitInput, stopLossInput]) {
@@ -767,9 +767,19 @@ const quickAsk = quickTrade.querySelector('[data-quick-ask]');
 const quickSpread = quickTrade.querySelector('[data-quick-spread]');
 const quickDigits = (value) => (value >= 100 ? 2 : value >= 1 ? 4 : 6);
 const quickFormat = (value, digits) => value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const QUICK_TITLES = { sell: sellTrigger.title, buy: buyTrigger.title };
+const INDEX_NOTICE = 'Indice en clôtures quotidiennes : non négociable sur le compte démo. Choisis un ETF, par exemple SPY ou QQQ.';
 const updateQuickTrade = () => {
     const price = Number(currentPrice());
-    const valid = Number.isFinite(price) && price > 0;
+    const blocked = !replayAccount && marketChart.closeOnly;
+    const valid = !blocked && Number.isFinite(price) && price > 0;
+    if (sellTrigger.disabled !== blocked) {
+        sellTrigger.disabled = blocked;
+        buyTrigger.disabled = blocked;
+        sellTrigger.title = blocked ? INDEX_NOTICE : QUICK_TITLES.sell;
+        buyTrigger.title = blocked ? INDEX_NOTICE : QUICK_TITLES.buy;
+        if (blocked && !panel.hidden && marketChart.symbol === symbolInput.value.trim().toUpperCase()) setMessage(INDEX_NOTICE, 'error');
+    }
     const digits = valid ? quickDigits(price) : 2;
     const bid = price * (1 - QUICK_HALF_SPREAD);
     const ask = price * (1 + QUICK_HALF_SPREAD);
