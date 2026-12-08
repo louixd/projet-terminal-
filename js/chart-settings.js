@@ -70,7 +70,10 @@ export const INDICATOR_DEFS = {
             number('opacity', 'Opacité', 0.45, 0.1, 1, 0.05),
             toggle('candleColors', 'Couleurs des bougies', true),
             color('upColor', 'Volume haussier', '#34d399'),
-            color('downColor', 'Volume baissier', '#f87171')
+            color('downColor', 'Volume baissier', '#f87171'),
+            toggle('showMa', 'Moyenne mobile du volume', false),
+            number('maPeriod', 'Période de la moyenne', 20, 2, 200),
+            color('maColor', 'Couleur de la moyenne', '#f59e0b')
         ]
     },
     volumeProfile: {
@@ -93,13 +96,13 @@ export const INDICATOR_DEFS = {
         label: 'Moyenne mobile simple',
         enabled: false,
         summary: (values) => `${values.period} ${values.source}`,
-        params: [number('period', 'Période', 20, 2, 400), select('source', 'Source', 'close', PRICE_SOURCES), color('color', 'Couleur', '#f59e0b'), lineWidth()]
+        params: [number('period', 'Période', 20, 2, 400), select('source', 'Source', 'close', PRICE_SOURCES), color('color', 'Couleur', '#f59e0b'), lineWidth(), lineStyle()]
     },
     ema: {
         label: 'Moyenne mobile exponentielle',
         enabled: false,
         summary: (values) => `${values.period} ${values.source}`,
-        params: [number('period', 'Période', 50, 2, 400), select('source', 'Source', 'close', PRICE_SOURCES), color('color', 'Couleur', '#38bdf8'), lineWidth()]
+        params: [number('period', 'Période', 50, 2, 400), select('source', 'Source', 'close', PRICE_SOURCES), color('color', 'Couleur', '#38bdf8'), lineWidth(), lineStyle()]
     },
     bollinger: {
         label: 'Bandes de Bollinger',
@@ -121,7 +124,8 @@ export const INDICATOR_DEFS = {
         params: [
             select('anchor', 'Ancrage', 'session', [{ value: 'session', label: 'Séance (jour)' }, { value: 'week', label: 'Semaine' }, { value: 'month', label: 'Mois' }]),
             color('color', 'Couleur', '#f472b6'),
-            lineWidth()
+            lineWidth(),
+            lineStyle()
         ]
     },
     rsi: {
@@ -134,6 +138,7 @@ export const INDICATOR_DEFS = {
             color('color', 'Couleur', '#a78bfa'),
             number('overbought', 'Surachat', 70, 50, 100),
             number('oversold', 'Survente', 30, 0, 50),
+            color('levelColor', 'Couleur des niveaux', '#aaa1b3'),
             lineWidth(1)
         ]
     },
@@ -149,7 +154,8 @@ export const INDICATOR_DEFS = {
             color('color', 'Ligne MACD', '#38bdf8'),
             color('signalColor', 'Ligne signal', '#f59e0b'),
             color('upColor', 'Histogramme positif', '#34d399'),
-            color('downColor', 'Histogramme négatif', '#f87171')
+            color('downColor', 'Histogramme négatif', '#f87171'),
+            lineWidth(1)
         ]
     },
     stochastic: {
@@ -162,7 +168,8 @@ export const INDICATOR_DEFS = {
             number('smooth', 'Lissage %K', 3, 1, 20),
             number('dPeriod', 'Période %D', 3, 1, 20),
             color('color', 'Couleur %K', '#38bdf8'),
-            color('dColor', 'Couleur %D', '#f59e0b')
+            color('dColor', 'Couleur %D', '#f59e0b'),
+            lineWidth(1)
         ]
     },
     orderflow: {
@@ -207,7 +214,7 @@ export const TOOL_DEFS = {
     },
     rect: {
         label: 'Rectangle',
-        params: [color('color', 'Couleur', '#8b5cf6'), lineWidth(1), number('fillOpacity', 'Opacité du remplissage', 0.15, 0, 1, 0.05)]
+        params: [color('color', 'Bordure', '#8b5cf6'), color('fillColor', 'Remplissage', '#8b5cf6'), lineWidth(1), lineStyle(), number('fillOpacity', 'Opacité du remplissage', 0.15, 0, 1, 0.05)]
     },
     fib: {
         label: 'Retracement de Fibonacci',
@@ -247,7 +254,7 @@ export const TOOL_DEFS = {
     },
     arrow: {
         label: 'Flèche',
-        params: [color('color', 'Couleur', '#facc15'), lineWidth(2)]
+        params: [color('color', 'Couleur', '#facc15'), lineWidth(2), lineStyle()]
     },
     text: {
         label: 'Texte',

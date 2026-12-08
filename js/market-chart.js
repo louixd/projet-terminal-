@@ -244,6 +244,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const candleSeries = chart.addSeries(CandlestickSeries);
     const volumeSeries = chart.addSeries(HistogramSeries, { priceScaleId: 'volume', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
     const lineOptions = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+    const volumeMaSeries = chart.addSeries(LineSeries, { ...lineOptions, priceScaleId: 'volume' });
     const smaSeries = chart.addSeries(LineSeries, lineOptions);
     const emaSeries = chart.addSeries(LineSeries, lineOptions);
     const bollingerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
@@ -492,29 +493,29 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         });
         if (!samePanes) chart.panes().forEach((pane, index) => pane.setStretchFactor?.(index === 0 ? 3 : 1));
 
-        vwapSeries.applyOptions({ color: vwap.color, lineWidth: vwap.width });
+        vwapSeries.applyOptions({ color: vwap.color, lineWidth: vwap.width, lineStyle: lineStyleOf(vwap.style) });
         vwapSeries.setData(vwap.enabled ? vwapValues(candles, vwap.anchor) : []);
 
         if (paneSeries.rsi) {
             rsiGuides.forEach((line) => paneSeries.rsi[0].removePriceLine(line));
             paneSeries.rsi[0].applyOptions({ color: rsi.color, lineWidth: rsi.width });
             paneSeries.rsi[0].setData(relativeStrength(candles, rsi.period));
-            rsiGuides = [rsi.overbought, 50, rsi.oversold].map((price) => paneSeries.rsi[0].createPriceLine({ price, color: 'rgba(170, 161, 179, 0.45)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false }));
+            rsiGuides = [rsi.overbought, 50, rsi.oversold].map((price) => paneSeries.rsi[0].createPriceLine({ price, color: hexToRgba(rsi.levelColor ?? '#aaa1b3', 0.45), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false }));
         }
         if (paneSeries.macd) {
             const values = macdValues(candles, macd.fast, macd.slow, macd.signal);
             const [histogram, line, signal] = paneSeries.macd;
             histogram.setData(values.histogram.map((point) => ({ ...point, color: hexToRgba(point.value >= 0 ? macd.upColor : macd.downColor, 0.6) })));
-            line.applyOptions({ color: macd.color, lineWidth: 1 });
+            line.applyOptions({ color: macd.color, lineWidth: macd.width ?? 1 });
             line.setData(values.macd);
-            signal.applyOptions({ color: macd.signalColor, lineWidth: 1 });
+            signal.applyOptions({ color: macd.signalColor, lineWidth: macd.width ?? 1 });
             signal.setData(values.signal);
         }
         if (paneSeries.stochastic) {
             const values = stochasticValues(candles, stochastic.kPeriod, stochastic.smooth, stochastic.dPeriod);
-            paneSeries.stochastic[0].applyOptions({ color: stochastic.color, lineWidth: 1 });
+            paneSeries.stochastic[0].applyOptions({ color: stochastic.color, lineWidth: stochastic.width ?? 1 });
             paneSeries.stochastic[0].setData(values.k);
-            paneSeries.stochastic[1].applyOptions({ color: stochastic.dColor, lineWidth: 1 });
+            paneSeries.stochastic[1].applyOptions({ color: stochastic.dColor, lineWidth: stochastic.width ?? 1 });
             paneSeries.stochastic[1].setData(values.d);
         }
         if (paneSeries.atr) {
@@ -527,8 +528,20 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             return { time: candle.time, value: candle.volume, color: hexToRgba(base, volume.opacity) };
         }) : []);
 
+        volumeMaSeries.applyOptions({ color: volume.maColor, lineWidth: 1 });
+        const volumeMa = [];
+        if (volume.enabled && volume.showMa) {
+            let sum = 0;
+            candles.forEach((candle, index) => {
+                sum += candle.volume;
+                if (index >= volume.maPeriod) sum -= candles[index - volume.maPeriod].volume;
+                if (index >= volume.maPeriod - 1) volumeMa.push({ time: candle.time, value: sum / volume.maPeriod });
+            });
+        }
+        volumeMaSeries.setData(volumeMa);
+
         for (const [series, config, compute] of [[smaSeries, sma, movingAverage], [emaSeries, ema, exponentialAverage]]) {
-            series.applyOptions({ color: config.color, lineWidth: config.width });
+            series.applyOptions({ color: config.color, lineWidth: config.width, lineStyle: lineStyleOf(config.style) });
             series.setData(config.enabled && candles.length >= config.period ? compute(candles, config.period, config.source) : []);
         }
 
@@ -1391,9 +1404,143 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return null;
     };
 
+    // Quick bar shown over the chart for the selected drawing: colours, width, line style, lock, duplicate, settings, delete.
+    const PALETTE = [
+        '#ffffff', '#d1d4dc', '#9598a1', '#5d606b', '#2a2e39', '#000000', '#fecaca', '#fed7aa', '#fef08a', '#bbf7d0',
+        '#f87171', '#fb923c', '#facc15', '#34d399', '#2dd4bf', '#38bdf8', '#60a5fa', '#a78bfa', '#8b5cf6', '#f472b6',
+        '#dc2626', '#ea580c', '#ca8a04', '#059669', '#0d9488', '#0284c7', '#2563eb', '#7c3aed', '#6d28d9', '#db2777',
+        '#7f1d1d', '#7c2d12', '#713f12', '#064e3b', '#134e4a', '#0c4a6e', '#1e3a8a', '#4c1d95', '#3b0764', '#831843'
+    ];
+    const BAR_ICONS = {
+        lock: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
+        unlock: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.6-1.3"/></svg>',
+        copy: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>',
+        gear: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4"/></svg>',
+        trash: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/></svg>'
+    };
+    const quickBar = document.createElement('div');
+    quickBar.className = 'drawing-bar';
+    quickBar.hidden = true;
+    quickBar.setAttribute('role', 'toolbar');
+    quickBar.setAttribute('aria-label', 'Style du dessin sélectionné');
+    chartHost.parentElement.append(quickBar);
+    quickBar.addEventListener('pointerdown', (event) => event.stopPropagation());
+    let palette = null;
+    const closePalette = () => {
+        palette?.remove();
+        palette = null;
+    };
+    const openPalette = (current, onPick) => {
+        closePalette();
+        palette = document.createElement('div');
+        palette.className = 'drawing-palette';
+        for (const tone of PALETTE) {
+            const swatch = document.createElement('button');
+            swatch.type = 'button';
+            swatch.className = 'drawing-palette__swatch';
+            swatch.style.background = tone;
+            swatch.title = tone;
+            swatch.setAttribute('aria-label', tone);
+            if (tone.toLowerCase() === String(current).toLowerCase()) swatch.setAttribute('aria-pressed', 'true');
+            swatch.addEventListener('click', () => {
+                onPick(tone);
+                closePalette();
+            });
+            palette.append(swatch);
+        }
+        const custom = document.createElement('label');
+        custom.className = 'drawing-palette__custom';
+        custom.textContent = 'Personnalisée';
+        const input = document.createElement('input');
+        input.type = 'color';
+        input.value = /^#[0-9a-f]{6}$/i.test(current) ? current : '#8b5cf6';
+        input.addEventListener('input', () => onPick(input.value));
+        custom.append(input);
+        palette.append(custom);
+        quickBar.append(palette);
+    };
+    const barButton = (icon, label, onClick) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'drawing-bar__button';
+        button.innerHTML = icon;
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.addEventListener('click', onClick);
+        return button;
+    };
+    const barSelect = (label, options, value, onChange) => {
+        const control = document.createElement('select');
+        control.className = 'drawing-bar__select';
+        control.title = label;
+        control.setAttribute('aria-label', label);
+        for (const option of options) control.add(new Option(option.label, option.value));
+        control.value = String(value);
+        control.addEventListener('change', () => onChange(control.value));
+        return control;
+    };
+    const renderQuickBar = () => {
+        closePalette();
+        quickBar.replaceChildren();
+        quickBar.hidden = !selected;
+        if (!selected) return;
+        const shape = selected;
+        const params = TOOL_DEFS[shape.type].params;
+        const name = document.createElement('span');
+        name.className = 'drawing-bar__name';
+        name.textContent = TOOL_DEFS[shape.type].label;
+        quickBar.append(name);
+        for (const param of params.filter((item) => item.type === 'color')) {
+            const swatch = document.createElement('button');
+            swatch.type = 'button';
+            swatch.className = 'drawing-bar__swatch';
+            swatch.title = param.label;
+            swatch.setAttribute('aria-label', param.label);
+            const paint = () => { swatch.style.setProperty('--swatch', shape.style[param.key] ?? param.default); };
+            paint();
+            swatch.addEventListener('click', () => openPalette(shape.style[param.key] ?? param.default, (tone) => {
+                shape.style[param.key] = tone;
+                paint();
+                saveDrawings();
+            }));
+            quickBar.append(swatch);
+        }
+        if (params.some((item) => item.key === 'width' && item.label === 'Épaisseur')) {
+            quickBar.append(barSelect('Épaisseur', [1, 2, 3, 4, 5].map((value) => ({ value, label: `${value} px` })), shape.style.width, (value) => {
+                shape.style.width = Number(value);
+                saveDrawings();
+            }));
+        }
+        const styleParam = params.find((item) => item.key === 'style');
+        if (styleParam) {
+            quickBar.append(barSelect(styleParam.label, styleParam.options, shape.style.style ?? styleParam.default, (value) => {
+                shape.style.style = value;
+                saveDrawings();
+            }));
+        }
+        quickBar.append(
+            barButton(shape.locked ? BAR_ICONS.lock : BAR_ICONS.unlock, shape.locked ? 'Déverrouiller' : 'Verrouiller', () => {
+                shape.locked = !shape.locked;
+                saveDrawings();
+                renderQuickBar();
+            }),
+            barButton(BAR_ICONS.copy, 'Dupliquer', () => {
+                const shift = (point) => point && pointFromLogical(logicalOf(point) + 4, point.price);
+                const copy = { ...JSON.parse(JSON.stringify(shape)), a: shift(shape.a), b: shift(shape.b), locked: false };
+                drawings().push(copy);
+                saveDrawings();
+                select(copy);
+            }),
+            barButton(BAR_ICONS.gear, 'Tous les réglages', () => openDrawingSettings(shape)),
+            barButton(BAR_ICONS.trash, 'Supprimer', () => deleteDrawing(shape))
+        );
+    };
+
     const select = (shape) => {
+        const changed = selected !== shape;
         selected = shape;
         selectionGroup.hidden = !shape;
+        if (changed) renderQuickBar();
     };
 
     const openDrawingSettings = (shape) => openSettingsDialog({
@@ -1464,13 +1611,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         const shape = hitDrawing(point);
         select(shape);
-        if (shape) {
+        if (shape && !shape.locked) {
             const start = pointFromEvent(event);
             if (start) startDrag(event, { type: 'drawing', shape, start, original: { a: { ...shape.a }, b: shape.b && { ...shape.b }, stop: shape.stop } });
         }
     }, true);
 
-    const handleAt = (point) => (selected && settings.drawingsVisible
+    const handleAt = (point) => (selected && !selected.locked && settings.drawingsVisible
         ? handlesOf(selected).find((handle) => Math.hypot(handle.x - point.x, handle.y - point.y) <= HIT_TOLERANCE + 2)
         : null);
 
@@ -1673,7 +1820,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             else setTool('cursor');
             select(null);
         }
-        if ((event.key === 'Delete' || event.key === 'Backspace') && selected) deleteDrawing(selected);
+        if ((event.key === 'Delete' || event.key === 'Backspace') && selected && !event.target.closest?.('input, select, textarea')) deleteDrawing(selected);
     });
 
     const strokeLine = (from, to, style) => {
@@ -1904,9 +2051,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             } else if (RISK_TOOLS.has(shape.type)) {
                 drawRiskTool(shape, a, b);
             } else if (shape.type === 'rect') {
-                context.fillStyle = hexToRgba(style.color, style.fillOpacity);
+                context.fillStyle = hexToRgba(style.fillColor ?? style.color, style.fillOpacity);
                 context.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+                context.setLineDash(DASHES[style.style] ?? []);
                 context.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+                context.setLineDash([]);
             } else if (shape.type === 'fib') {
                 const left = Math.min(a.x, b.x);
                 const right = style.extend ? width : Math.max(a.x, b.x);
