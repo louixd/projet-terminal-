@@ -7,17 +7,19 @@ const COINGECKO = 'https://api.coingecko.com/api/v3';
 const FUTURES = 'https://fapi.binance.com';
 const STABLE_OR_WRAPPED = new Set(['usdt', 'usdc', 'dai', 'usds', 'usde', 'fdusd', 'pyusd', 'tusd', 'usd1', 'busd', 'wbtc', 'weth', 'steth', 'wsteth', 'weeth', 'cbbtc', 'susde', 'susds', 'bsc-usd', 'usdt0', 'buidl', 'wbeth', 'reth', 'leo']);
 const REFERENCES = [
-    ['SPY', 'S&P 500', 'ETF SPY'],
-    ['QQQ', 'Nasdaq 100', 'ETF QQQ'],
-    ['DIA', 'Dow Jones', 'ETF DIA'],
-    ['IWM', 'Russell 2000', 'ETF IWM'],
-    ['XAU/USD', 'Or', 'once'],
-    ['EUR/USD', 'Euro / Dollar', 'forex']
+    ['SPX', 'S&P 500', 'indice', 'points'],
+    ['NDX', 'Nasdaq 100', 'indice', 'points'],
+    ['DJI', 'Dow Jones', 'indice', 'points'],
+    ['N225', 'Nikkei 225', 'indice', 'points'],
+    ['VIX', 'VIX', 'volatilité', 'points'],
+    ['XAU/USD', 'Or', 'once', 'usd'],
+    ['EUR/USD', 'Euro / Dollar', 'forex', 'usd']
 ];
 const FUTURES_PAIRS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'BNBUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT'];
 const SENTIMENT_LABELS = { 'Extreme Fear': 'Peur extrême', Fear: 'Peur', Neutral: 'Neutre', Greed: 'Avidité', 'Extreme Greed': 'Avidité extrême' };
 
 const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 2 });
+const points = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const price = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: value < 1 ? 5 : value < 10 ? 4 : 2 }).format(value);
 const percent = (value, digits = 2) => `${value > 0 ? '+' : ''}${value.toFixed(digits).replace('.', ',')} %`;
 const tone = (value) => (value >= 0 ? 'is-positive' : 'is-negative');
@@ -94,8 +96,8 @@ const loadGlobal = async () => {
 };
 
 // ---- Reference indices (daily close versus the previous close)
-const loadReference = (symbol) => cached(`ref2-${symbol}`, 15, async () => {
-    const { data, error } = await supabase.functions.invoke('market-candles', { body: { symbol, interval: '1day' } });
+const loadReference = (symbol) => cached(`ref3-${symbol}`, 15, async () => {
+    const { data, error } = await supabase.functions.invoke('market-candles', { body: { symbol, interval: '1day', limit: 10 } });
     const candles = data?.candles;
     if (error || !Array.isArray(candles) || candles.length < 2) throw new Error(`reference ${symbol}`);
     // Weekend stubs (forex and metals trade a few hours on Sunday) are not sessions: compare trading days only.
@@ -112,14 +114,14 @@ const loadReferences = async () => {
     host.replaceChildren();
     let shown = 0;
     // One at a time: the stock data provider only allows a few calls per minute on its free plan.
-    for (const [symbol, name, detail] of REFERENCES) {
+    for (const [symbol, name, detail, unit] of REFERENCES) {
         try {
             const quote = await loadReference(symbol);
             const card = element('a', 'card metric reference');
             card.href = chartUrl(symbol);
             card.append(
                 element('span', '', `${name} · ${detail}`),
-                element('strong', '', price(quote.close)),
+                element('strong', '', unit === 'points' ? points.format(quote.close) : price(quote.close)),
                 element('span', tone(quote.change), quote.live
                     ? `${percent(quote.change)} · séance en cours`
                     : `${percent(quote.change)} · clôture du ${new Date(quote.time * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })}`)

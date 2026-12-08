@@ -11,6 +11,47 @@ const corsHeaders = {
 
 const allowedIntervals = new Set(['1min', '5min', '15min', '30min', '1h', '4h', '1day', '1week', '1month']);
 
+// Index levels published by the Federal Reserve Bank of St. Louis (FRED): daily closes only, one business day late.
+const FRED_SERIES: Record<string, string> = {
+  SPX: 'SP500',
+  NDX: 'NASDAQ100',
+  IXIC: 'NASDAQCOM',
+  DJI: 'DJIA',
+  VIX: 'VIXCLS',
+  N225: 'NIKKEI225'
+};
+
+type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
+
+async function loadFredCloses(series: string): Promise<Candle[] | null> {
+  const response = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${series}`);
+  if (!response.ok) return null;
+  const candles: Candle[] = [];
+  for (const line of (await response.text()).split('\n').slice(1)) {
+    const [date, raw] = line.trim().split(',');
+    const close = Number(raw);
+    const time = Math.floor(Date.parse(`${date}T00:00:00Z`) / 1000);
+    // Holidays are published as "." or left empty.
+    if (!raw || !Number.isFinite(close) || close <= 0 || !Number.isFinite(time)) continue;
+    candles.push({ time, open: close, high: close, low: close, close, volume: 0 });
+  }
+  return candles;
+}
+
+// Weeks start on Monday and months on the 1st (UTC); each bucket keeps its last close.
+function groupCloses(candles: Candle[], interval: string): Candle[] {
+  if (interval === '1day') return candles;
+  const buckets = new Map<number, Candle>();
+  for (const candle of candles) {
+    const date = new Date(candle.time * 1000);
+    const start = interval === '1month'
+      ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000
+      : Math.floor((candle.time - 345600) / 604800) * 604800 + 345600;
+    buckets.set(start, { ...candle, time: start });
+  }
+  return [...buckets.values()];
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: corsHeaders });
 }
@@ -48,6 +89,20 @@ Deno.serve(async (request) => {
   const interval = typeof body.interval === 'string' ? body.interval : '1day';
   if (!/^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(symbol) || !allowedIntervals.has(interval)) {
     return jsonResponse({ error: 'Symbole ou intervalle invalide.' }, 400);
+  }
+
+  const fredSeries = FRED_SERIES[symbol];
+  if (fredSeries) {
+    if (interval !== '1day' && interval !== '1week' && interval !== '1month') {
+      return jsonResponse({ error: `${symbol} n’est disponible qu’en clôtures quotidiennes : choisis 1J, 1S ou 1M.` }, 400);
+    }
+    // The whole history comes in one page: a "before" request means there is nothing older.
+    if (Number(body.before) > 0) return jsonResponse({ symbol, interval, candles: [], closeOnly: true });
+    const closes = await loadFredCloses(fredSeries);
+    if (!closes || closes.length === 0) return jsonResponse({ error: `Aucune donnée pour ${symbol}.` }, 404);
+    const grouped = groupCloses(closes, interval);
+    const limit = Number(body.limit);
+    return jsonResponse({ symbol, interval, candles: Number.isInteger(limit) && limit > 0 ? grouped.slice(-Math.min(limit, 20000)) : grouped, closeOnly: true });
   }
 
   // Daily and weekly history fits in one large page; intraday is paged with "before" (unix seconds).

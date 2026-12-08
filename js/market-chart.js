@@ -205,6 +205,12 @@ const computeProfile = (list, rows, valueAreaPercent) => {
 const parseFibLevels =(text) => String(text).split(',').map(Number).filter(Number.isFinite);
 const lineStyleOf = (style) => ({ solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }[style] ?? LineStyle.Solid);
 
+// Series published as closes only (indices from FRED) are drawn close to close:
+// each candle opens at the previous close, so its body is the day's change and nothing is invented.
+const closeToClose = (list) => list.map((candle, index) => {
+    const open = index > 0 ? list[index - 1].close : candle.close;
+    return { ...candle, open, high: Math.max(open, candle.close), low: Math.min(open, candle.close) };
+});
 const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text', 'hray', 'cross', 'pricelabel']);
 const POINT_HANDLE_TOOLS = new Set(['text', 'hray', 'cross', 'pricelabel']);
 const RISK_TOOLS = new Set(['longpos', 'shortpos']);
@@ -311,6 +317,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 : 'Cours du marché Bitstamp, coté en dollars.';
             ohlcElement.append(source);
         }
+        if (closeOnlySeries) {
+            const source = document.createElement('span');
+            source.className = 'chart-ohlc__source';
+            source.textContent = 'FRED · clôtures quotidiennes';
+            source.title = 'Indice publié en clôture quotidienne, avec un jour ouvré de délai. Chaque bougie va de la clôture précédente à la clôture du jour.';
+            ohlcElement.append(source);
+        }
     };
     chart.subscribeCrosshairMove((param) => {
         const hovered = param?.time != null ? candles[indexOfTime(param.time)] : null;
@@ -345,6 +358,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let hoverPoint = null;
     let selected = null;
     let quoteSource = '';
+    let closeOnlySeries = false;
 
     const persist = () => saveSettings(settings);
     let undoStack = [];
@@ -1006,7 +1020,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             if (document.hidden || stamp !== liveStamp) return;
             const { data } = await supabase.functions.invoke('market-candles', { body: { symbol, interval } }).catch(() => ({ data: null }));
             if (stamp !== liveStamp || !Array.isArray(data?.candles)) return;
-            data.candles.slice(-2).forEach(applyLiveCandle);
+            (data.closeOnly ? closeToClose(data.candles).slice(-1) : data.candles.slice(-2)).forEach(applyLiveCandle);
         }, 120000);
     };
 
@@ -1142,7 +1156,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         dataSource = source;
         quoteSource = source;
-        allCandles = data.candles;
+        allCandles = data.closeOnly ? closeToClose(data.candles) : data.candles;
+        closeOnlySeries = Boolean(data.closeOnly);
         candles = allCandles;
         setHistoryNote();
         setMainData();

@@ -28,7 +28,13 @@ export const CATALOG = [
     ['DIA', 'SPDR Dow Jones ETF', 'fund', 'NYSE Arca'],
     ['IWM', 'iShares Russell 2000 ETF', 'fund', 'NYSE Arca'],
     ['GLD', 'SPDR Gold Shares', 'fund', 'NYSE Arca'],
-    // The free data plan has no index quotes: each index is offered through the ETF that tracks it.
+    // Real index levels come from FRED as daily closes; the ETFs that track them add intraday candles and volume.
+    ['SPX', 'S&P 500 (clôtures quotidiennes)', 'index', 'FRED'],
+    ['NDX', 'Nasdaq 100 (clôtures quotidiennes)', 'index', 'FRED'],
+    ['IXIC', 'Nasdaq Composite (clôtures quotidiennes)', 'index', 'FRED'],
+    ['DJI', 'Dow Jones (clôtures quotidiennes)', 'index', 'FRED'],
+    ['VIX', 'VIX, volatilité du S&P 500 (clôtures quotidiennes)', 'index', 'FRED'],
+    ['N225', 'Nikkei 225 (clôtures quotidiennes)', 'index', 'FRED'],
     ['SPY', 'S&P 500 (via l’ETF SPY)', 'index', 'NYSE Arca'],
     ['QQQ', 'Nasdaq 100 (via l’ETF QQQ)', 'index', 'NASDAQ'],
     ['DIA', 'Dow Jones (via l’ETF DIA)', 'index', 'NYSE Arca'],
