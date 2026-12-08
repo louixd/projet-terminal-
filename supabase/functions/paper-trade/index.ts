@@ -94,6 +94,24 @@ Deno.serve(async (request) => {
       return jsonResponse({ order: data });
     }
 
+    // Runs the market cycle for the symbols this user holds, so stops, targets and limit orders
+    // execute while the site is open even if the scheduled refresh is not configured.
+    if (action === 'refresh') {
+      const [{ data: positions, error: positionsError }, { data: orders, error: ordersError }] = await Promise.all([
+        admin.from('paper_positions').select('symbol').eq('user_id', user.id).eq('status', 'open'),
+        admin.from('paper_limit_orders').select('symbol').eq('user_id', user.id).eq('status', 'pending')
+      ]);
+      if (positionsError || ordersError) return jsonResponse({ error: 'Impossible de charger tes positions.' }, 500);
+      const symbols = [...new Set([...(positions ?? []), ...(orders ?? [])].map(({ symbol }) => symbol))].slice(0, 8);
+      if (symbols.length === 0) return jsonResponse({ filled_orders: 0, closed_positions: 0, updated_symbols: 0 });
+
+      const prices = await getPrices(symbols, marketDataApiKey, { partial: true });
+      if (Object.keys(prices).length === 0) return jsonResponse({ filled_orders: 0, closed_positions: 0, updated_symbols: 0 });
+      const { data, error } = await admin.rpc('run_paper_market_cycle', { p_prices: prices });
+      if (error) return jsonResponse({ error: error.message }, 400);
+      return jsonResponse({ ...data, updated_symbols: Object.keys(prices).length });
+    }
+
     if (action === 'cancel_limit') {
       if (!isPositionId(body.order_id)) {
         return jsonResponse({ error: 'Choisis un ordre limite en attente à annuler.' }, 400);

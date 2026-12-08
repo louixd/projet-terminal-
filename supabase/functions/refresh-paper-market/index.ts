@@ -38,7 +38,7 @@ Deno.serve(async (request) => {
       ...(positions ?? []).map(({ symbol }) => symbol),
       ...(pendingOrders ?? []).map(({ symbol }) => symbol)
     ])];
-    const prices = await getPrices(symbols, marketDataApiKey);
+    const prices = await getPrices(symbols, marketDataApiKey, { partial: true });
     const { data: result, error: refreshError } = await admin.rpc('run_paper_market_cycle', {
       p_prices: prices
     });

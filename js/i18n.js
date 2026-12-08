@@ -272,7 +272,9 @@ const ROWS = [
     ['Frais', 'Fees', 'Comisiones'],
     ['Frais payés', 'Fees paid', 'Comisiones pagadas'],
     ['Frais estimés (ouverture + clôture)', 'Estimated fees (open + close)', 'Comisiones estimadas (apertura + cierre)'],
-    ['Réinitialiser le compte à 100 000 $', 'Reset the account to $100,000', 'Restablecer la cuenta a 100 000 $'],
+    ['Une position vient d’être clôturée (take profit, stop loss ou liquidation).', 'A position was just closed (take profit, stop loss or liquidation).', 'Se acaba de cerrar una posición (take profit, stop loss o liquidación).'],
+    ['Un ordre limite vient d’être exécuté.', 'A limit order was just filled.', 'Se acaba de ejecutar una orden límite.'],
+    ['Réinitialiser le compte à 100 000 $','Reset the account to $100,000', 'Restablecer la cuenta a 100 000 $'],
     ['Mode replay : compte d’entraînement de 100 000 $, séparé de ton compte démo. Les ordres s’exécutent sur les bougies rejouées.', 'Replay mode: a $100,000 practice account, separate from your demo account. Orders fill on the replayed candles.', 'Modo replay: cuenta de práctica de 100 000 $, separada de tu cuenta demo. Las órdenes se ejecutan sobre las velas reproducidas.'],
     ['Compte démo', 'Demo account', 'Cuenta demo'],
 

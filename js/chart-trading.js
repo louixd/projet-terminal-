@@ -440,6 +440,7 @@ function renderPortfolio(portfolio) {
     marketChart.setPositions(lastPositions);
     extraCharts.forEach((item) => item.chart.setPositions(lastPositions));
     renderPendingOrders(portfolio.pending_orders ?? []);
+    heldSymbols = [...new Set([...lastPositions, ...(portfolio.pending_orders ?? [])].map((item) => String(item.symbol)))];
     renderTrades(portfolio.trades ?? []);
     historyData = { history: portfolio.history ?? [], stats: portfolio.stats ?? {}, initialBalance };
     renderHistory(historyData.history, historyData.stats);
@@ -532,6 +533,21 @@ document.getElementById('close-history').addEventListener('click', () => history
 historyDialog.addEventListener('click', (event) => {
     if (event.target === historyDialog) historyDialog.close();
 });
+
+// Symbols with an open position or a pending order: the server re-prices them and runs stops, targets and limit orders.
+let heldSymbols = [];
+let refreshTick = 0;
+async function refreshMarket() {
+    if (replayAccount || document.hidden || heldSymbols.length === 0) return;
+    refreshTick += 1;
+    // Stocks, forex and ETFs go through a quota-limited provider: once a minute is enough. Crypto is checked every tick.
+    const cryptoOnly = heldSymbols.every((symbol) => /^[A-Z0-9]{2,10}\/USDT?$/.test(symbol));
+    if (!cryptoOnly && refreshTick % 4 !== 0) return;
+    const { data, error } = await supabase.functions.invoke('paper-trade', { body: { action: 'refresh' } });
+    if (error) return;
+    if (data?.closed_positions > 0) setMessage('Une position vient d’être clôturée (take profit, stop loss ou liquidation).', 'success');
+    else if (data?.filled_orders > 0) setMessage('Un ordre limite vient d’être exécuté.', 'success');
+}
 
 async function loadPortfolio() {
     if (replayAccount) return;
@@ -776,10 +792,10 @@ if (sessionError) {
 
     window.setInterval(async () => {
         try {
+            await refreshMarket().catch(() => {});
             await loadPortfolio();
         } catch (error) {
             console.error('Unable to refresh the paper portfolio:', error);
-            setMessage(error instanceof Error ? error.message : 'Impossible d’actualiser le portefeuille.', 'error');
         }
-    }, 60 * 1000);
+    }, 15 * 1000);
 }
