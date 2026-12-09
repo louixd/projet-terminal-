@@ -224,7 +224,7 @@ export const INDICATOR_DEFS = {
         enabled: false,
         summary: (values) => GEX_SCOPE_LABELS[values.expiry] ?? '',
         params: [
-            select('expiry', 'Échéances prises en compte', 'near', [
+            select('expiry', 'Échéances prises en compte', 'month', [
                 { value: 'near', label: 'Échéance la plus proche' },
                 { value: 'week', label: '7 prochains jours' },
                 { value: 'month', label: '31 prochains jours' },
@@ -406,6 +406,127 @@ export const TOOL_DEFS = {
 
 export const defaultsOf = (definition) => Object.fromEntries(definition.params.map((param) => [param.key, param.default]));
 
+// ── Colour choice: ready-made swatches first, then the user's own colours (picker or #code) ──
+const COLOR_PRESETS = [
+    '#ffffff', '#d1d4dc', '#9598a1', '#5d606b', '#2a2e39', '#15111b', '#0b0e14', '#000000',
+    '#26a69a', '#34d399', '#22c55e', '#2dd4bf', '#38bdf8', '#60a5fa', '#2962ff', '#8b5cf6',
+    '#ef5350', '#f87171', '#f23645', '#fb923c', '#f59e0b', '#facc15', '#f472b6', '#a78bfa'
+];
+const CUSTOM_COLORS_KEY = 'tradio-chart-colors';
+const HEX_COLOR = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const normaliseColor = (value) => {
+    const match = HEX_COLOR.exec(String(value).trim());
+    if (!match) return null;
+    const digits = match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join('') : match[1];
+    return `#${digits.toLowerCase()}`;
+};
+const readCustomColors = () => {
+    try {
+        const stored = JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY));
+        return Array.isArray(stored) ? stored.map(normaliseColor).filter(Boolean).slice(0, 16) : [];
+    } catch {
+        return [];
+    }
+};
+const writeCustomColors = (colors) => {
+    try {
+        localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(colors));
+    } catch {}
+};
+const colorField = (param, initial, onPick) => {
+    let current = normaliseColor(initial) ?? param.default;
+    const field = document.createElement('div');
+    field.className = 'chart-dialog__field chart-dialog__field--color';
+    const caption = document.createElement('span');
+    caption.textContent = param.label;
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'color-field__current';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', `${param.label} : changer la couleur`);
+    const panel = document.createElement('div');
+    panel.className = 'color-field__panel';
+    panel.hidden = true;
+    const paintToggle = () => {
+        toggle.style.setProperty('--swatch', current);
+        toggle.textContent = current;
+    };
+    const render = () => {
+        panel.replaceChildren();
+        const custom = readCustomColors();
+        const grid = (title, colors) => {
+            if (colors.length === 0) return;
+            const heading = document.createElement('span');
+            heading.className = 'color-field__title';
+            heading.textContent = title;
+            const list = document.createElement('div');
+            list.className = 'color-field__grid';
+            for (const tone of colors) {
+                const swatch = document.createElement('button');
+                swatch.type = 'button';
+                swatch.className = 'color-field__swatch';
+                swatch.style.background = tone;
+                swatch.title = tone;
+                swatch.setAttribute('aria-label', tone);
+                swatch.setAttribute('aria-pressed', String(tone === current));
+                swatch.addEventListener('click', () => pick(tone));
+                list.append(swatch);
+            }
+            panel.append(heading, list);
+        };
+        grid('Couleurs prédéfinies', COLOR_PRESETS);
+        grid('Mes couleurs', custom);
+        const row = document.createElement('div');
+        row.className = 'color-field__custom';
+        const picker = document.createElement('input');
+        picker.type = 'color';
+        picker.value = current;
+        picker.setAttribute('aria-label', 'Choisir une couleur personnalisée');
+        const code = document.createElement('input');
+        code.type = 'text';
+        code.className = 'chart-input';
+        code.value = current;
+        code.maxLength = 7;
+        code.placeholder = '#8b5cf6';
+        code.spellcheck = false;
+        code.setAttribute('aria-label', 'Code de couleur, par exemple #8b5cf6');
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'chart-tool';
+        const saved = custom.includes(current);
+        save.textContent = saved ? 'Retirer de mes couleurs' : 'Ajouter à mes couleurs';
+        save.disabled = !saved && COLOR_PRESETS.includes(current);
+        picker.addEventListener('input', () => pick(picker.value, false));
+        picker.addEventListener('change', render);
+        code.addEventListener('input', () => {
+            const value = normaliseColor(code.value);
+            code.classList.toggle('is-invalid', !value);
+            if (value) pick(value, false);
+        });
+        code.addEventListener('change', render);
+        save.addEventListener('click', () => {
+            writeCustomColors(saved ? custom.filter((tone) => tone !== current) : [current, ...custom].slice(0, 16));
+            render();
+        });
+        row.append(picker, code, save);
+        panel.append(row);
+    };
+    const pick = (value, redraw = true) => {
+        current = value;
+        paintToggle();
+        onPick(value);
+        if (redraw) render();
+    };
+    toggle.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute('aria-expanded', String(!panel.hidden));
+        if (!panel.hidden) render();
+    });
+    paintToggle();
+    field.append(caption, toggle, panel);
+    return field;
+};
+
 const GEX_SCOPE_LABELS = { near: 'échéance proche', week: '7 jours', month: '31 jours', all: 'toutes échéances' };
 
 export const loadSettings = () => {
@@ -479,6 +600,13 @@ export const openSettingsDialog = ({ title, params, values, onChange, onReset, e
     const renderFields = () => {
         fields.replaceChildren();
         for (const param of params) {
+            if (param.type === 'color') {
+                fields.append(colorField(param, values[param.key], (value) => {
+                    values[param.key] = value;
+                    onChange(values);
+                }));
+                continue;
+            }
             const label = document.createElement('label');
             label.className = `chart-dialog__field chart-dialog__field--${param.type}`;
             const caption = document.createElement('span');

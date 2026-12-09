@@ -1,5 +1,6 @@
 // Forced liquidations on Binance perpetual contracts (free public stream). The exchange publishes
 // no history, so events are collected while the page is open and kept for a day in this browser.
+// The stream carries at most one liquidation per second: totals are a floor, not an exhaustive count.
 const STORAGE_KEY = 'tradio-liquidations';
 const KEEP = 24 * 3600;
 const MAX_EVENTS = 600;

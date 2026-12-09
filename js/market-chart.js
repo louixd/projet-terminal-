@@ -183,7 +183,11 @@ const computeProfile = (list, rows, valueAreaPercent) => {
         const first = Math.min(rows - 1, Math.floor((candle.low - low) / step));
         const last = Math.min(rows - 1, Math.floor((candle.high - low) / step));
         const share = (candle.volume || 1) / (last - first + 1);
-        for (let row = first; row <= last; row += 1) buckets[row][candle.close >= candle.open ? 'up' : 'down'] += share;
+        const bought = candle.takerBuy != null && candle.volume > 0 ? Math.min(1, candle.takerBuy / candle.volume) : candle.close >= candle.open ? 1 : 0;
+        for (let row = first; row <= last; row += 1) {
+            buckets[row].up += share * bought;
+            buckets[row].down += share * (1 - bought);
+        }
     }
     const totals = buckets.map((bucket) => bucket.up + bucket.down);
     const maxVolume = Math.max(...totals) || 1;
@@ -2915,7 +2919,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         context.restore();
         if (config.showTotals) {
-            const text = `Liquidations sur 1 h · longs ${flowMoney(longs)} · shorts ${flowMoney(shorts)}${status === 'live' ? '' : ' · connexion…'}${events.length ? '' : ' · en écoute depuis l’ouverture de la page'}`;
+            const text = `Liquidations reçues sur 1 h (minimum) · longs ${flowMoney(longs)} · shorts ${flowMoney(shorts)}${status === 'live' ? '' : ' · connexion…'}${events.length ? '' : ' · en écoute depuis l’ouverture de la page'}`;
             context.fillStyle = '#aaa1b3';
             context.fillText(text, 8, plotHeight - 8);
         }

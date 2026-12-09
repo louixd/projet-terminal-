@@ -15,7 +15,7 @@ const newYorkTime = new Intl.DateTimeFormat('fr-FR', { timeZone: 'America/New_Yo
 const expiryDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: '2-digit' });
 
 let dialog = null;
-let state = { currency: 'BTC', scope: 'near', minimum: 0, type: 'all', chain: null, index: [], trades: [], stopFeed: null, timer: null, token: 0 };
+let state = { currency: 'BTC', scope: 'month', minimum: 0, type: 'all', chain: null, index: [], trades: [], stopFeed: null, timer: null, token: 0 };
 
 const prepare = (canvas) => {
     const ratio = window.devicePixelRatio || 1;
@@ -300,6 +300,7 @@ const build = () => {
     });
     dialog.addEventListener('close', stop);
     dialog.querySelectorAll('[data-options-currency]').forEach((button) => button.addEventListener('click', () => start(button.dataset.optionsCurrency)));
+    dialog.querySelector('[data-options-scope]').value = state.scope;
     dialog.querySelector('[data-options-scope]').addEventListener('change', (event) => {
         state.scope = event.target.value;
         renderStats();
