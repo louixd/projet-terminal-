@@ -173,7 +173,7 @@ export const INDICATOR_DEFS = {
         ]
     },
     footprint: {
-        label: 'Footprint (achats × ventes par prix)',
+        label: 'Order flow · Footprint (achats × ventes par prix)',
         enabled: false,
         summary: (values) => `${values.history} min · cryptos`,
         params: [
@@ -190,14 +190,14 @@ export const INDICATOR_DEFS = {
         ]
     },
     orderflow: {
-        label: 'Order flow (carnet d’ordres)',
+        label: 'Order flow · Carnet d’ordres (carte de liquidité)',
         enabled: false,
         summary: (values) => `±${values.range} % · cryptos`,
         params: [
             number('range', 'Profondeur affichée (± % du prix)', 1.5, 0.2, 5, 0.1),
             number('contrast', 'Contraste (plus bas = plus lumineux)', 0.5, 0.2, 2, 0.05),
             number('opacity', 'Opacité de la carte de chaleur', 0.75, 0.1, 1, 0.05),
-            toggle('showHistory', 'Historique : volume échangé par prix et solde acheteurs / vendeurs', true),
+            toggle('showHistory', 'Solde acheteurs / vendeurs des bougies passées', true),
             toggle('showTrades', 'Afficher les transactions (bulles)', true),
             number('minTrade', 'Transaction minimale affichée (USD par seconde)', 50000, 0, 10000000, 5000),
             color('buyColor', 'Achats agressifs', '#34d399'),
