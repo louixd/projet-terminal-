@@ -191,21 +191,22 @@ export const INDICATOR_DEFS = {
         ]
     },
     orderflow: {
-        label: 'Order flow · Delta cumulé et grosses transactions',
+        label: 'Order flow · Carte de liquidité (panneau à côté du graphique)',
         enabled: false,
-        pane: true,
-        summary: (values) => `${values.bubbleMin > 0 ? `≥ ${Math.round(values.bubbleMin / 1000)} k$` : 'seuil auto'} · cryptos`,
+        summary: (values) => `${values.duration} min · cryptos`,
         params: [
-            toggle('showCvd', 'Afficher le delta cumulé (panneau sous le graphique)', true),
-            color('cvdColor', 'Couleur du delta cumulé', '#38bdf8'),
-            lineWidth(2),
-            toggle('showTrades', 'Afficher les grosses transactions (bulles)', true),
+            number('paneWidth', 'Largeur du panneau (px)', 420, 260, 900, 10),
+            number('duration', 'Durée affichée (minutes)', 10, 2, 60),
+            number('range', 'Profondeur enregistrée (± % du cours)', 1.5, 0.2, 5, 0.1),
+            number('contrast', 'Contraste de la carte (plus bas = plus lumineux)', 0.5, 0.2, 2, 0.05),
             number('bubbleMin', 'Taille minimale d’une bulle en USD (0 = automatique)', 0, 0, 100000000, 1000),
-            toggle('showZones', 'Prolonger les plus grosses en zones de prix', true),
-            number('zoneMultiple', 'Zone à partir de (× la taille minimale)', 4, 1.5, 50, 0.5),
-            number('history', 'Transactions chargées à l’ouverture (minutes)', 60, 5, 480, 5),
             color('buyColor', 'Achats agressifs', '#34d399'),
-            color('sellColor', 'Ventes agressives', '#f87171')
+            color('sellColor', 'Ventes agressives', '#f87171'),
+            toggle('showLadder', 'Afficher le carnet actuel à droite', true),
+            toggle('showLiquidations', 'Afficher les liquidations reçues (flux limité à une par seconde)', true),
+            color('longColor', 'Longs liquidés', '#fb923c'),
+            color('shortColor', 'Shorts liquidés', '#22d3ee'),
+            toggle('showEstimate', 'Afficher les niveaux de liquidation estimés (estimation, pas une donnée)', false)
         ]
     },
     liquidations: {

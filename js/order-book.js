@@ -1,0 +1,306 @@
+// Order book of a crypto pair from Binance's free public data: a locally maintained book
+// (REST snapshot + diff stream) sampled once per second into price buckets for the liquidity map.
+const REST = 'https://api.binance.com/api/v3/depth';
+const STREAM = 'wss://data-stream.binance.vision/ws/';
+const KEEP_SECONDS = 2 * 3600;
+const MAX_COLUMNS = KEEP_SECONDS;
+
+// The exchange gives no history of the book: what was recorded is kept in this browser (IndexedDB),
+// one record per symbol and minute, so a reload does not restart the map from zero.
+const database = new Promise((resolve) => {
+    try {
+        const request = indexedDB.open('tradio-orderbook', 1);
+        request.onupgradeneeded = () => {
+            request.result.createObjectStore('minutes', { keyPath: 'id' }).createIndex('byBase', ['base', 'minute']);
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+    } catch {
+        resolve(null);
+    }
+});
+const saveMinute = async (record) => {
+    const db = await database;
+    if (!db) return;
+    try {
+        db.transaction('minutes', 'readwrite').objectStore('minutes').put(record);
+    } catch (error) {
+        console.error('Unable to save the order book history:', error);
+    }
+};
+const loadMinutes = async (base) => {
+    const db = await database;
+    if (!db) return [];
+    const now = Math.floor(Date.now() / 60000);
+    const oldest = now - KEEP_SECONDS / 60;
+    return new Promise((resolve) => {
+        try {
+            const transaction = db.transaction('minutes', 'readwrite');
+            const records = [];
+            transaction.objectStore('minutes').index('byBase').openCursor(IDBKeyRange.bound([base, 0], [base, now + 1])).onsuccess = (event) => {
+                const cursor = event.target.result;
+                if (!cursor) return;
+                if (cursor.value.minute < oldest) cursor.delete();
+                else records.push(cursor.value);
+                cursor.continue();
+            };
+            transaction.oncomplete = () => resolve(records);
+            transaction.onerror = () => resolve([]);
+        } catch {
+            resolve([]);
+        }
+    });
+};
+
+const niceStep = (raw) => {
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const ratio = raw / power;
+    return (ratio < 1.5 ? 1 : ratio < 3.5 ? 2 : ratio < 7.5 ? 5 : 10) * power;
+};
+
+export const createOrderBook = () => {
+    let socket = null;
+    let sampler = null;
+    let session = 0;
+    let base = null;
+    let range = 0.015;
+    let bids = new Map();
+    let asks = new Map();
+    let synced = false;
+    let lastUpdate = 0;
+    let buffer = [];
+    let minuteColumns = [];
+    let minuteKey = null;
+    let unsaved = 0;
+    // columns: one per second — { time (s), step, prices, sizes (USD, bids positive, asks negative), max, bid, ask }
+    const state = { status: 'off', columns: [], book: null, version: 0, since: null };
+
+    const flushMinute = () => {
+        if (!base || minuteKey == null || minuteColumns.length === 0) return;
+        saveMinute({ id: `${base}|${range}|${minuteKey}`, base: `${base}|${range}`, minute: minuteKey, columns: minuteColumns });
+        unsaved = 0;
+    };
+    const apply = (side, levels) => {
+        for (const [price, quantity] of levels) {
+            const size = Number(quantity);
+            if (size === 0) side.delete(Number(price));
+            else side.set(Number(price), size);
+        }
+    };
+
+    const sample = () => {
+        if (!synced || bids.size === 0 || asks.size === 0) return;
+        let bid = -Infinity;
+        let ask = Infinity;
+        for (const price of bids.keys()) if (price > bid) bid = price;
+        for (const price of asks.keys()) if (price < ask) ask = price;
+        // A crossed book means a missed update: drop the stale side of the cross.
+        if (bid >= ask) {
+            for (const price of bids.keys()) if (price >= ask) bids.delete(price);
+            return;
+        }
+        const mid = (bid + ask) / 2;
+        const step = niceStep(mid * 0.00025);
+        const low = mid * (1 - range);
+        const high = mid * (1 + range);
+        const buckets = new Map();
+        const collect = (side, sign) => {
+            for (const [price, size] of side) {
+                if (price < low || price > high) {
+                    if (price < mid * 0.9 || price > mid * 1.1) side.delete(price);
+                    continue;
+                }
+                const key = Math.round(price / step);
+                buckets.set(key, (buckets.get(key) ?? 0) + sign * size * price);
+            }
+        };
+        collect(bids, 1);
+        collect(asks, -1);
+        const prices = new Float64Array(buckets.size);
+        const sizes = new Float32Array(buckets.size);
+        let max = 0;
+        let index = 0;
+        for (const [key, value] of buckets) {
+            prices[index] = key * step;
+            sizes[index] = value;
+            if (Math.abs(value) > max) max = Math.abs(value);
+            index += 1;
+        }
+        const column = { time: Date.now() / 1000, step, prices, sizes, max, bid, ask };
+        const key = Math.floor(column.time / 60);
+        if (key !== minuteKey) {
+            flushMinute();
+            minuteKey = key;
+            minuteColumns = [];
+        }
+        minuteColumns.push(column);
+        unsaved += 1;
+        if (unsaved >= 15) flushMinute();
+        state.columns.push(column);
+        if (state.columns.length > MAX_COLUMNS) state.columns.shift();
+        state.book = column;
+        state.since = state.since ?? column.time;
+        state.version += 1;
+    };
+
+    const stop = () => {
+        flushMinute();
+        minuteColumns = [];
+        minuteKey = null;
+        session += 1;
+        if (socket) {
+            socket.onclose = null;
+            socket.close();
+            socket = null;
+        }
+        window.clearInterval(sampler);
+        sampler = null;
+        base = null;
+        synced = false;
+        bids = new Map();
+        asks = new Map();
+        buffer = [];
+        Object.assign(state, { status: 'off', columns: [], book: null, since: null });
+        state.version += 1;
+    };
+
+    const start = (nextBase, nextRange) => {
+        stop();
+        base = nextBase;
+        range = nextRange;
+        const current = session;
+        const pair = `${nextBase}USDT`;
+        state.status = 'connecting';
+        loadMinutes(`${nextBase}|${nextRange}`).then((records) => {
+            if (current !== session || records.length === 0) return;
+            const stored = records.sort((first, second) => first.minute - second.minute).flatMap((record) => record.columns);
+            const firstLive = state.columns[0]?.time ?? Infinity;
+            state.columns = [...stored.filter((column) => column.time < firstLive), ...state.columns].slice(-MAX_COLUMNS);
+            state.since = state.columns[0]?.time ?? state.since;
+            state.version += 1;
+        });
+
+        const connect = () => {
+            if (current !== session) return;
+            synced = false;
+            buffer = [];
+            socket = new WebSocket(`${STREAM}${pair.toLowerCase()}@depth@100ms`);
+            socket.onopen = async () => {
+                try {
+                    const response = await fetch(`${REST}?symbol=${pair}&limit=5000`);
+                    if (!response.ok) throw new Error(`depth ${response.status}`);
+                    const snapshot = await response.json();
+                    if (current !== session) return;
+                    bids = new Map();
+                    asks = new Map();
+                    apply(bids, snapshot.bids);
+                    apply(asks, snapshot.asks);
+                    lastUpdate = snapshot.lastUpdateId;
+                    for (const event of buffer) {
+                        if (event.u <= lastUpdate) continue;
+                        apply(bids, event.b);
+                        apply(asks, event.a);
+                        lastUpdate = event.u;
+                    }
+                    buffer = [];
+                    synced = true;
+                    state.status = 'live';
+                    sample();
+                } catch (error) {
+                    console.error('Unable to load the order book:', error);
+                    if (current !== session) return;
+                    state.status = 'error';
+                    socket?.close();
+                }
+            };
+            socket.onmessage = (message) => {
+                if (current !== session) return;
+                const payload = JSON.parse(message.data);
+                if (payload?.e !== 'depthUpdate') return;
+                if (!synced) {
+                    buffer.push(payload);
+                    return;
+                }
+                if (payload.u <= lastUpdate) return;
+                // Each update starts right after the previous one: a hole means lost messages, so start over.
+                if (payload.U > lastUpdate + 1) {
+                    synced = false;
+                    state.status = 'connecting';
+                    socket.close();
+                    return;
+                }
+                apply(bids, payload.b);
+                apply(asks, payload.a);
+                lastUpdate = payload.u;
+            };
+            socket.onclose = () => {
+                if (current !== session) return;
+                if (state.status !== 'error') state.status = 'connecting';
+                window.setTimeout(connect, 4000);
+            };
+        };
+        connect();
+        sampler = window.setInterval(sample, 1000);
+    };
+
+    return {
+        state,
+        get base() {
+            return base;
+        },
+        get range() {
+            return range;
+        },
+        start,
+        stop
+    };
+};
+
+// ── Estimated liquidation levels ──
+// An estimate, not exchange data: nobody publishes where positions would be liquidated.
+// Assumption: every rise of open interest on the Binance perpetual over the last ~41 hours opened as many
+// longs as shorts at that moment's price, spread over common leverages; a level disappears once price has crossed it.
+const LEVERAGES = [[5, 0.15], [10, 0.3], [25, 0.3], [50, 0.15], [100, 0.1]];
+const estimates = new Map();
+export const loadLiquidationEstimate = (base) => {
+    const cached = estimates.get(base);
+    if (cached && Date.now() - cached.time < 5 * 60 * 1000) return cached.promise;
+    const symbol = `${base}USDT`;
+    const read = async (url) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Binance ${response.status}`);
+        return response.json();
+    };
+    const promise = Promise.all([
+        read(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${symbol}&period=5m&limit=500`),
+        read(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=5m&limit=500`)
+    ]).then(([interest, klines]) => {
+        const candles = klines.map((row) => ({ time: row[0], high: Number(row[2]), low: Number(row[3]), close: Number(row[4]) }));
+        // Lowest low and highest high from each candle to now, to drop the levels already reached.
+        const lowAfter = new Array(candles.length + 1).fill(Infinity);
+        const highAfter = new Array(candles.length + 1).fill(-Infinity);
+        for (let index = candles.length - 1; index >= 0; index -= 1) {
+            lowAfter[index] = Math.min(lowAfter[index + 1], candles[index].low);
+            highAfter[index] = Math.max(highAfter[index + 1], candles[index].high);
+        }
+        const indexOf = new Map(candles.map((candle, index) => [candle.time, index]));
+        const levels = [];
+        for (let row = 1; row < interest.length; row += 1) {
+            const opened = Number(interest[row].sumOpenInterest) - Number(interest[row - 1].sumOpenInterest);
+            const index = indexOf.get(interest[row].timestamp);
+            if (!(opened > 0) || index == null) continue;
+            const price = candles[index].close;
+            for (const [leverage, weight] of LEVERAGES) {
+                const notional = opened * price * weight;
+                const long = price * (1 - 1 / leverage);
+                const short = price * (1 + 1 / leverage);
+                if (lowAfter[index + 1] > long) levels.push({ price: long, notional, side: 'long' });
+                if (highAfter[index + 1] < short) levels.push({ price: short, notional, side: 'short' });
+            }
+        }
+        return levels;
+    });
+    estimates.set(base, { time: Date.now(), promise });
+    promise.catch(() => estimates.delete(base));
+    return promise;
+};

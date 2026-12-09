@@ -2,6 +2,7 @@ import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
 import { createLiquidations } from './liquidations.js';
+import { createOrderBook, loadLiquidationEstimate } from './order-book.js';
 import { OPTION_CURRENCIES, loadOptionChain, computeGex } from './options-data.js';
 import { createFootprint } from './footprint.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
@@ -280,7 +281,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const emaSeries = chart.addSeries(LineSeries, lineOptions);
     const bollingerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
     const vwapSeries = chart.addSeries(LineSeries, lineOptions);
-    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr', 'orderflow'];
+    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr'];
     const paneOptions = { ...lineOptions, lastValueVisible: true };
     let paneSeries = {};
     let rsiGuides = [];
@@ -359,11 +360,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const footprintButton = container.querySelector('[data-chart-footprint]');
     let footKey = '';
     let footShown = 0;
-    // One trade feed serves both the footprint and the large-trade bubbles.
+    // One trade feed serves both the footprint and the bubbles of the liquidity map.
     const syncFootprint = () => {
         const { footprint: cells, orderflow: bubbles } = settings.indicators;
         footprintButton?.setAttribute('aria-pressed', String(cells.enabled));
-        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled && bubbles.showTrades ? bubbles.history : 0);
+        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled ? Math.max(5, Number(bubbles.duration) || 10) : 0);
         const base = wanted > 0 && !replay ? cryptoBase(symbol) : null;
         if (!base) {
             if (footprint.base) footprint.stop();
@@ -372,12 +373,19 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (footprint.base !== base || footprint.history !== wanted) footprint.start(base, wanted);
     };
     const liquidations = createLiquidations();
+    const book = createOrderBook();
     const syncOrderFlow = () => {
         syncFootprint();
-        const base = settings.indicators.liquidations.enabled && !replay ? cryptoBase(symbol) : null;
+        const map = settings.indicators.orderflow;
+        const crypto = replay ? null : cryptoBase(symbol);
+        const base = settings.indicators.liquidations.enabled || (map.enabled && map.showLiquidations) ? crypto : null;
         if (!base) {
             if (liquidations.base) liquidations.stop();
         } else if (liquidations.base !== base) liquidations.start(base);
+        const bookBase = map.enabled ? crypto : null;
+        if (!bookBase) {
+            if (book.base) book.stop();
+        } else if (book.base !== bookBase || book.range !== map.range / 100) book.start(bookBase, map.range / 100);
     };
 
     let symbol = initialSymbol;
@@ -557,10 +565,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
 
     const renderIndicators = () => {
-        const { volume, sma, ema, bollinger, vwap, rsi, macd, stochastic, atr, orderflow } = settings.indicators;
-        const hasTakerVolume = candles.some((candle) => candle.takerBuy != null);
+        const { volume, sma, ema, bollinger, vwap, rsi, macd, stochastic, atr } = settings.indicators;
         chart.priceScale('volume').applyOptions({ scaleMargins: { top: 1 - volume.height / 100, bottom: 0 } });
-        const panes = candles.length ? PANE_KEYS.filter((key) => settings.indicators[key].enabled && (key !== 'orderflow' || (orderflow.showCvd && hasTakerVolume))) : [];
+        const panes = candles.length ? PANE_KEYS.filter((key) => settings.indicators[key].enabled) : [];
         const samePanes = panes.join(',') === Object.keys(paneSeries).join(',');
         if (!samePanes) {
             clearCustomSeries();
@@ -607,15 +614,6 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (paneSeries.atr) {
             paneSeries.atr[0].applyOptions({ color: atr.color, lineWidth: atr.width });
             paneSeries.atr[0].setData(averageTrueRange(candles, atr.period));
-        }
-        if (paneSeries.orderflow) {
-            // Aggressive buys minus aggressive sells, added up candle after candle (in the asset's own unit).
-            let total = 0;
-            paneSeries.orderflow[0].applyOptions({ color: orderflow.cvdColor, lineWidth: orderflow.width ?? 2 });
-            paneSeries.orderflow[0].setData(candles.filter((candle) => candle.takerBuy != null).map((candle) => {
-                total += 2 * candle.takerBuy - candle.volume;
-                return { time: candle.time, value: total };
-            }));
         }
         volumeSeries.setData(volume.enabled ? candles.map((candle) => {
             const rising = candle.close >= candle.open;
@@ -2570,70 +2568,6 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return null;
     };
     const flowMoney = (value) => (value >= 1e6 ? `${(value / 1e6).toFixed(value >= 1e7 ? 0 : 1)} M$` : `${Math.round(value / 1e3)} k$`).replace('.', ',');
-    let flowThreshold = { version: -1, value: 0 };
-    // Large aggressive orders as bubbles (size = amount, colour = side); the largest leave a price zone.
-    const drawOrderFlow = (width) => {
-        const config = settings.indicators.orderflow;
-        const notice = (text) => {
-            context.fillStyle = '#aaa1b3';
-            context.fillText(text, width / 2 - context.measureText(text).width / 2, 62);
-        };
-        if (!cryptoBase(symbol)) return notice('Order flow : disponible uniquement sur les cryptos (transactions gratuites)');
-        if (!config.showTrades || replay) return null;
-        const { big, loading, version } = footprint.state;
-        if (flowThreshold.version !== version) {
-            const sizes = big.map((trade) => trade.notional).sort((first, second) => second - first);
-            flowThreshold = { version, value: sizes[Math.min(39, sizes.length - 1)] ?? 0 };
-        }
-        const threshold = config.bubbleMin > 0 ? config.bubbleMin : flowThreshold.value;
-        const plotWidth = width - (chart.priceScale('right').width() || 0);
-        const plotHeight = chart.panes()[0]?.getHeight?.() ?? chartHost.clientHeight;
-        context.save();
-        context.beginPath();
-        context.rect(0, 0, plotWidth, plotHeight);
-        context.clip();
-        const shown = [];
-        if (threshold > 0) {
-            for (const trade of big) {
-                if (trade.notional < threshold) continue;
-                const x = timeToX(trade.time);
-                const y = candleSeries.priceToCoordinate(trade.price);
-                if (x == null || y == null || x < -30 || x > plotWidth + 30) continue;
-                shown.push({ trade, x, y });
-            }
-        }
-        if (config.showZones) {
-            for (const { trade, x, y } of shown) {
-                if (trade.notional < threshold * config.zoneMultiple) continue;
-                const tone = trade.side === 'buy' ? config.buyColor : config.sellColor;
-                context.fillStyle = hexToRgba(tone, 0.16);
-                context.fillRect(x, y - 3, plotWidth - x, 6);
-                context.fillStyle = tone;
-                const label = flowMoney(trade.notional);
-                context.fillText(label, plotWidth - context.measureText(label).width - 6, y - 5);
-            }
-        }
-        for (const { trade, x, y } of shown) {
-            const radius = Math.min(26, 3 + Math.sqrt(trade.notional / threshold) * 3);
-            const tone = trade.side === 'buy' ? config.buyColor : config.sellColor;
-            context.beginPath();
-            context.arc(x, y, radius, 0, Math.PI * 2);
-            context.fillStyle = hexToRgba(tone, 0.32);
-            context.fill();
-            context.strokeStyle = tone;
-            context.lineWidth = 1;
-            context.stroke();
-            if (radius >= 15) {
-                const label = flowMoney(trade.notional);
-                context.fillStyle = '#ffffff';
-                context.fillText(label, x - context.measureText(label).width / 2, y + 4);
-            }
-        }
-        context.restore();
-        if (loading) notice('Order flow : chargement des transactions récentes…');
-        return null;
-    };
-
     // ── Shared helpers of the overlays below ──
     const plotArea = (width) => ({ plotWidth: width - (chart.priceScale('right').width() || 0), plotHeight: chart.panes()[0]?.getHeight?.() ?? chartHost.clientHeight });
     const overlayNote = (text, width, y) => {
@@ -2930,6 +2864,288 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return null;
     };
 
+    // ── Liquidity map: order book heat, price, trade pressure and liquidations, in a pane beside the chart ──
+    const HEAT_STOPS = [[0, [20, 16, 40]], [0.3, [76, 29, 149]], [0.55, [192, 38, 211]], [0.78, [249, 115, 22]], [1, [254, 240, 138]]];
+    const HEAT_LEVELS = Array.from({ length: 24 }, (_, index) => {
+        const value = index / 23;
+        const upper = HEAT_STOPS.findIndex(([stop]) => stop >= value);
+        const [fromStop, fromTone] = HEAT_STOPS[Math.max(0, upper - 1)];
+        const [toStop, toTone] = HEAT_STOPS[upper];
+        const mix = toStop === fromStop ? 0 : (value - fromStop) / (toStop - fromStop);
+        return `rgb(${fromTone.map((channel, position) => Math.round(channel + (toTone[position] - channel) * mix)).join(',')})`;
+    });
+    const flowPane = document.createElement('aside');
+    flowPane.className = 'gex-pane flow-pane';
+    flowPane.hidden = true;
+    flowPane.setAttribute('aria-label', 'Carte de liquidité du carnet d’ordres');
+    const flowCanvas = document.createElement('canvas');
+    const flowClose = document.createElement('button');
+    flowClose.type = 'button';
+    flowClose.className = 'gex-pane__close';
+    flowClose.textContent = '×';
+    flowClose.title = 'Masquer la carte de liquidité';
+    flowClose.setAttribute('aria-label', 'Masquer la carte de liquidité');
+    flowClose.addEventListener('click', () => setIndicatorEnabled('orderflow', false));
+    flowPane.append(flowCanvas, flowClose);
+    chartHost.parentElement.after(flowPane);
+    const heatCanvas = document.createElement('canvas');
+    const heatContext = heatCanvas.getContext('2d');
+    let heatKey = '';
+    let flowEstimate = { base: null, levels: null, loadedAt: 0 };
+    let flowFailed = false;
+    const clockFormats = new Map();
+    const clockOf = (time) => {
+        const zone = settings.chart.timezone === 'utc' ? 'UTC' : settings.chart.timezone === 'local' ? undefined : 'America/New_York';
+        if (!clockFormats.has(zone)) clockFormats.set(zone, new Intl.DateTimeFormat('fr-FR', { timeZone: zone, hour: '2-digit', minute: '2-digit' }));
+        return clockFormats.get(zone).format(new Date(time * 1000));
+    };
+    const drawFlow = (width) => {
+        const config = settings.indicators.orderflow;
+        const wanted = `${Math.max(260, Number(config.paneWidth) || 420)}px`;
+        if (flowPane.style.width !== wanted) flowPane.style.width = wanted;
+        const paneWidth = flowPane.clientWidth;
+        const paneHeight = flowPane.clientHeight;
+        if (!paneWidth || !paneHeight) return null;
+        const ratio = window.devicePixelRatio || 1;
+        if (flowCanvas.width !== Math.round(paneWidth * ratio) || flowCanvas.height !== Math.round(paneHeight * ratio)) {
+            flowCanvas.width = Math.round(paneWidth * ratio);
+            flowCanvas.height = Math.round(paneHeight * ratio);
+        }
+        const pen = flowCanvas.getContext('2d');
+        pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+        pen.clearRect(0, 0, paneWidth, paneHeight);
+        pen.font = '11px Inter, system-ui, sans-serif';
+        const write = (text, x, y, tone = '#aaa1b3', align = 'left') => {
+            pen.fillStyle = tone;
+            pen.textAlign = align;
+            pen.fillText(text, x, y);
+            pen.textAlign = 'left';
+        };
+        const base = cryptoBase(symbol);
+        write(`Carte de liquidité · ${base ?? symbol}`, 8, 16, '#e9e4f0');
+        if (!base) return write('Disponible uniquement sur les cryptos', 8, 34);
+        if (replay) return write('Indisponible en mode replay', 8, 34);
+        const { columns, book: current, status, since } = book.state;
+        const { plotHeight } = plotArea(width);
+        const top = 42;
+        const bottom = Math.min(plotHeight, paneHeight - 18);
+        const ladderWidth = config.showLadder ? 64 : 0;
+        const estimateWidth = config.showEstimate ? 56 : 0;
+        const heatWidth = paneWidth - ladderWidth - estimateWidth;
+        const now = Date.now() / 1000;
+        const span = Math.max(2, Number(config.duration) || 10) * 60;
+        const from = now - span;
+        const xOf = (time) => ((time - from) / span) * heatWidth;
+        const yOf = (price) => candleSeries.priceToCoordinate(price);
+        if (!current) return write(status === 'error' ? 'Carnet indisponible, nouvel essai en cours…' : 'Connexion au carnet d’ordres…', 8, 34);
+        flowPane.dataset.bid = String(current.bid);
+        flowPane.dataset.ask = String(current.ask);
+
+        // Heat of the resting orders: redrawn only when the book or the price scale changes.
+        const key = [book.state.version, heatWidth, bottom, span, config.contrast, yOf(current.bid), yOf(current.bid * 1.01), ratio].join('|');
+        if (key !== heatKey) {
+            heatKey = key;
+            heatCanvas.width = Math.round(heatWidth * ratio);
+            heatCanvas.height = Math.round(paneHeight * ratio);
+            heatContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+            heatContext.clearRect(0, 0, heatWidth, paneHeight);
+            let pointer = columns.length - 1;
+            while (pointer > 0 && columns[pointer - 1].time >= from - 3) pointer -= 1;
+            let scale = 0;
+            for (let index = pointer; index < columns.length; index += 1) scale = Math.max(scale, columns[index].max);
+            const paths = HEAT_LEVELS.map(() => new Path2D());
+            for (let x = 0; x < heatWidth && scale > 0; x += 2) {
+                const time = from + ((x + 1) / heatWidth) * span;
+                while (pointer < columns.length - 1 && columns[pointer + 1].time <= time) pointer += 1;
+                const column = columns[pointer];
+                // No sample within three seconds: the book was not being recorded then, leave it empty.
+                if (!column || column.time > time + 1 || time - column.time > 3) continue;
+                const half = column.step / 2;
+                for (let row = 0; row < column.prices.length; row += 1) {
+                    const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((Math.abs(column.sizes[row]) / scale) ** config.contrast * HEAT_LEVELS.length));
+                    if (level <= 0) continue;
+                    const high = yOf(column.prices[row] + half);
+                    const low = yOf(column.prices[row] - half);
+                    if (high == null || low == null || low < top || high > bottom) continue;
+                    paths[level].rect(x, high, 2, Math.max(1, low - high));
+                }
+            }
+            paths.forEach((shape, level) => {
+                heatContext.fillStyle = HEAT_LEVELS[level];
+                heatContext.fill(shape);
+            });
+        }
+        pen.save();
+        pen.beginPath();
+        pen.rect(0, top, heatWidth, bottom - top);
+        pen.clip();
+        pen.drawImage(heatCanvas, 0, 0, heatWidth, paneHeight);
+
+        // Best bid and best ask through time.
+        const stride = Math.max(1, Math.floor(span / heatWidth));
+        for (const [field, tone] of [['bid', config.buyColor], ['ask', config.sellColor]]) {
+            pen.beginPath();
+            let started = false;
+            let previous = -Infinity;
+            for (let index = columns.length - 1 - ((columns.length - 1) % stride); index >= 0 && columns[index].time >= from; index -= stride) {
+                const y = yOf(columns[index][field]);
+                if (y == null) continue;
+                const gap = Math.abs(previous - columns[index].time) > 3 * stride + 3;
+                if (!started || gap) pen.moveTo(xOf(columns[index].time), y);
+                else pen.lineTo(xOf(columns[index].time), y);
+                started = true;
+                previous = columns[index].time;
+            }
+            pen.strokeStyle = hexToRgba(tone, 0.8);
+            pen.lineWidth = 1;
+            pen.stroke();
+        }
+
+        // Aggressive trades grouped over a few seconds: traded price line, then one bubble per group.
+        const grouping = Math.max(1, Math.round(span / 300));
+        const groups = [];
+        let group = null;
+        const seconds = footprint.state.seconds;
+        for (let second = Math.floor(from); second <= Math.floor(now); second += 1) {
+            const pressure = seconds.get(second);
+            if (!pressure) continue;
+            const slot = Math.floor(second / grouping);
+            if (!group || group.slot !== slot) {
+                group = { slot, buy: 0, sell: 0, quantity: 0 };
+                groups.push(group);
+            }
+            group.buy += pressure[0];
+            group.sell += pressure[1];
+            group.quantity += pressure[2];
+        }
+        pen.beginPath();
+        groups.forEach((item, index) => {
+            item.x = xOf((item.slot + 0.5) * grouping);
+            item.y = yOf((item.buy + item.sell) / item.quantity);
+            if (item.y == null) return;
+            if (index === 0) pen.moveTo(item.x, item.y);
+            else pen.lineTo(item.x, item.y);
+        });
+        pen.strokeStyle = '#ffffff';
+        pen.lineWidth = 1.2;
+        pen.stroke();
+        const totals = groups.map((item) => item.buy + item.sell).sort((first, second) => second - first);
+        const threshold = config.bubbleMin > 0 ? config.bubbleMin : totals[Math.min(39, totals.length - 1)] ?? 0;
+        if (threshold > 0) {
+            for (const item of groups) {
+                const total = item.buy + item.sell;
+                if (total < threshold || item.y == null) continue;
+                const radius = Math.min(24, 3 + Math.sqrt(total / threshold) * 3);
+                const turn = -Math.PI / 2 + (item.buy / total) * Math.PI * 2;
+                // One disc per group, split between buyers (green) and sellers (red).
+                pen.beginPath();
+                pen.moveTo(item.x, item.y);
+                pen.arc(item.x, item.y, radius, -Math.PI / 2, turn);
+                pen.closePath();
+                pen.fillStyle = hexToRgba(config.buyColor, 0.8);
+                pen.fill();
+                pen.beginPath();
+                pen.moveTo(item.x, item.y);
+                pen.arc(item.x, item.y, radius, turn, Math.PI * 1.5);
+                pen.closePath();
+                pen.fillStyle = hexToRgba(config.sellColor, 0.8);
+                pen.fill();
+                pen.beginPath();
+                pen.arc(item.x, item.y, radius, 0, Math.PI * 2);
+                pen.strokeStyle = 'rgba(11, 14, 20, 0.7)';
+                pen.lineWidth = 1;
+                pen.stroke();
+                if (radius >= 16) write(flowMoney(total), item.x, item.y + 4, '#0b0e14', 'center');
+            }
+        }
+
+        // Liquidations actually received, at their time and price.
+        if (config.showLiquidations) {
+            for (const item of liquidations.state.events) {
+                if (item.time < from) continue;
+                const x = xOf(item.time);
+                const y = yOf(item.price);
+                if (y == null) continue;
+                const size = Math.min(14, 4 + Math.sqrt(item.notional / 10000) * 2);
+                const tone = item.side === 'long' ? config.longColor : config.shortColor;
+                pen.beginPath();
+                pen.moveTo(x, y - size);
+                pen.lineTo(x + size, y);
+                pen.lineTo(x, y + size);
+                pen.lineTo(x - size, y);
+                pen.closePath();
+                pen.fillStyle = hexToRgba(tone, 0.55);
+                pen.fill();
+                pen.strokeStyle = tone;
+                pen.lineWidth = 1.5;
+                pen.stroke();
+            }
+        }
+        pen.restore();
+
+        // Time axis of the pane.
+        for (let tick = 0; tick <= 4; tick += 1) {
+            const time = from + (tick / 4) * span;
+            const align = tick === 0 ? 'left' : tick === 4 ? 'right' : 'center';
+            write(tick === 4 ? 'maintenant' : clockOf(time), Math.min(heatWidth - 2, Math.max(2, xOf(time))), bottom + 13, '#aaa1b3', align);
+        }
+
+        // Estimated liquidation levels: a model, kept in its own column so it cannot be mistaken for data.
+        if (config.showEstimate) {
+            const left = heatWidth;
+            if (flowEstimate.base !== base) flowEstimate = { base, levels: null, loadedAt: 0 };
+            if (Date.now() - flowEstimate.loadedAt > 5 * 60 * 1000) {
+                const target = flowEstimate;
+                target.loadedAt = Date.now();
+                loadLiquidationEstimate(base).then((levels) => {
+                    target.levels = levels;
+                }).catch((error) => console.error('Unable to estimate the liquidation levels:', error));
+            }
+            pen.fillStyle = 'rgba(11, 14, 20, 0.6)';
+            pen.fillRect(left, top, estimateWidth, bottom - top);
+            write('Liq. estimées', left + estimateWidth / 2, 38, '#facc15', 'center');
+            const rows = new Map();
+            let largest = 0;
+            for (const level of flowEstimate.levels ?? []) {
+                const y = yOf(level.price);
+                if (y == null || y < top || y > bottom) continue;
+                const row = Math.floor(y / 3);
+                const entry = rows.get(row) ?? { long: 0, short: 0 };
+                entry[level.side] += level.notional;
+                rows.set(row, entry);
+                largest = Math.max(largest, entry.long + entry.short);
+            }
+            for (const [row, entry] of rows) {
+                const long = (entry.long / largest) * (estimateWidth - 6);
+                pen.fillStyle = hexToRgba(config.longColor, 0.85);
+                pen.fillRect(left + 3, row * 3, long, 3);
+                pen.fillStyle = hexToRgba(config.shortColor, 0.85);
+                pen.fillRect(left + 3 + long, row * 3, (entry.short / largest) * (estimateWidth - 6), 3);
+            }
+            if (!flowEstimate.levels) write('calcul…', left + estimateWidth / 2, top + 14, '#aaa1b3', 'center');
+        }
+
+        // Current book: resting bids and asks per price level.
+        if (config.showLadder && current.max > 0) {
+            const left = paneWidth - ladderWidth;
+            pen.fillStyle = 'rgba(11, 14, 20, 0.6)';
+            pen.fillRect(left, top, ladderWidth, bottom - top);
+            write('Carnet', left + ladderWidth / 2, 38, '#aaa1b3', 'center');
+            const half = current.step / 2;
+            for (let row = 0; row < current.prices.length; row += 1) {
+                const high = yOf(current.prices[row] + half);
+                const low = yOf(current.prices[row] - half);
+                if (high == null || low == null || low < top || high > bottom) continue;
+                pen.fillStyle = hexToRgba(current.sizes[row] > 0 ? config.buyColor : config.sellColor, 0.8);
+                pen.fillRect(left + 2, high, (Math.abs(current.sizes[row]) / current.max) * (ladderWidth - 4), Math.max(1, low - high - 0.5));
+            }
+        }
+
+        write(`Achat ${formatQuote(current.bid)} · Vente ${formatQuote(current.ask)}`, 8, 30);
+        write(status !== 'live' ? 'reconnexion…' : since > from + 5 ? `carnet depuis ${clockOf(since)}` : `bulles ≥ ${flowMoney(threshold)}`, heatWidth - 4, 30, '#aaa1b3', 'right');
+        return null;
+    };
+
     // ── Forced liquidations as diamonds: orange = longs closed by force, cyan = shorts ──
     const drawLiquidations = (width) => {
         const config = settings.indicators.liquidations;
@@ -3099,7 +3315,16 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (gexPane.hidden === settings.indicators.gex.enabled) gexPane.hidden = !settings.indicators.gex.enabled;
         if (settings.indicators.gex.enabled) drawGex(width);
         if (settings.indicators.liquidations.enabled) drawLiquidations(width);
-        if (settings.indicators.orderflow.enabled) drawOrderFlow(width);
+        if (flowPane.hidden === settings.indicators.orderflow.enabled) flowPane.hidden = !settings.indicators.orderflow.enabled;
+        if (settings.indicators.orderflow.enabled) {
+            // A failure here must not stop the rest of the chart from drawing.
+            try {
+                drawFlow(width);
+            } catch (error) {
+                if (!flowFailed) console.error('Unable to draw the liquidity map:', error);
+                flowFailed = true;
+            }
+        }
         if (settings.indicators.footprint.enabled) drawFootprint(width, height);
         drawBollingerFill();
         drawCustomBands();

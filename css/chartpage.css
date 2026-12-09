@@ -1668,3 +1668,6 @@ body {
 .gex-pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gex-pane__close { position: absolute; top: 2px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 .gex-pane__close:hover { background: var(--surface-3); color: var(--text); }
+
+/* Liquidity map pane: wider than the GEX pane, same behaviour */
+.flow-pane { width: 420px; max-width: 62%; }

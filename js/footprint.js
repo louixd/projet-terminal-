@@ -6,8 +6,7 @@ const STREAM = 'wss://data-stream.binance.vision/ws/';
 const KEEP_MINUTES = 24 * 60;
 const MAX_REQUESTS = 400;
 const REQUEST_PAUSE = 120;
-const BIG_START = 2000;
-const MAX_BIG = 20000;
+const KEEP_SECONDS = 2 * 3600;
 
 const niceStep = (raw) => {
     const power = 10 ** Math.floor(Math.log10(raw));
@@ -23,21 +22,8 @@ export const createFootprint = () => {
     let history = 0;
     let dirty = false;
     // minutes: minute number → Map(fine price index → [bought, sold]) in base-asset units.
-    // big: large aggressive orders, each one the fills of a single sweep merged together
-    // ({ time (s), price, notional (USD), side }), in no particular order.
-    const state = { status: 'off', minutes: new Map(), step: 0, from: null, loading: false, version: 0, big: [] };
-    let run = null;
-    let bigFloor = BIG_START;
-    const flushRun = () => {
-        if (run && run.notional >= bigFloor) {
-            state.big.push({ time: run.start / 1000, price: run.notional / run.quantity, notional: run.notional, side: run.side });
-            if (state.big.length > MAX_BIG) {
-                bigFloor *= 2;
-                state.big = state.big.filter((trade) => trade.notional >= bigFloor);
-            }
-        }
-        run = null;
-    };
+    // seconds: second → [bought (USD), sold (USD), quantity], the aggressive pressure of each second.
+    const state = { status: 'off', minutes: new Map(), step: 0, from: null, loading: false, version: 0, seconds: new Map() };
 
     const add = (trade) => {
         const price = Number(trade.p);
@@ -58,16 +44,14 @@ export const createFootprint = () => {
         }
         // m: the buyer was the passive side, so the trade is an aggressive sale.
         cell[trade.m ? 1 : 0] += quantity;
-        // One market order sweeping several prices arrives as several trades within the same instant.
-        const side = trade.m ? 'sell' : 'buy';
-        if (run && run.side === side && Math.abs(trade.T - run.last) <= 250) {
-            run.notional += price * quantity;
-            run.quantity += quantity;
-            run.last = trade.T;
-        } else {
-            flushRun();
-            run = { side, start: trade.T, last: trade.T, notional: price * quantity, quantity };
+        const second = Math.floor(trade.T / 1000);
+        let pressure = state.seconds.get(second);
+        if (!pressure) {
+            pressure = [0, 0, 0];
+            state.seconds.set(second, pressure);
         }
+        pressure[trade.m ? 1 : 0] += price * quantity;
+        pressure[2] += quantity;
         dirty = true;
     };
 
@@ -87,9 +71,7 @@ export const createFootprint = () => {
         state.step = 0;
         state.from = null;
         state.loading = false;
-        state.big = [];
-        run = null;
-        bigFloor = BIG_START;
+        state.seconds = new Map();
         state.version += 1;
     };
 
@@ -120,9 +102,7 @@ export const createFootprint = () => {
                         pending = null;
                         state.status = 'live';
                     }
-                    flushRun();
                     for (const trade of trades) if (trade.T >= target) add(trade);
-                    flushRun();
                     state.from = Math.max(target, trades[0].T) / 1000;
                     if (trades[0].T <= target || trades[0].a <= 0) break;
                     fromId = Math.max(0, trades[0].a - 1000);
@@ -164,7 +144,10 @@ export const createFootprint = () => {
         connect();
         backfill();
         ticker = window.setInterval(() => {
-            if (run && Date.now() - run.last > 600) flushRun();
+            if (state.seconds.size > KEEP_SECONDS + 600) {
+                const floor = Math.floor(Date.now() / 1000) - KEEP_SECONDS;
+                for (const second of state.seconds.keys()) if (second < floor) state.seconds.delete(second);
+            }
             if (!dirty) return;
             dirty = false;
             const oldest = Math.floor(Date.now() / 60000) - KEEP_MINUTES;
