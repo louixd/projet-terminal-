@@ -295,7 +295,7 @@ const ROWS = [
     ['Afficher delta et volume sous la bougie', 'Show delta and volume under the candle', 'Mostrar delta y volumen bajo la vela'],
     ['Opacité du fond des bougies', 'Candle background opacity', 'Opacidad del fondo de las velas'],
     ['Liquidations en direct (contrats perpétuels)', 'Live liquidations (perpetual contracts)', 'Liquidaciones en directo (contratos perpetuos)'],
-    ['Options · GEX (exposition gamma, BTC et ETH)', 'Options · GEX (gamma exposure, BTC and ETH)', 'Opciones · GEX (exposición gamma, BTC y ETH)'],
+    ['Options · GEX (panneau à côté du graphique, BTC et ETH)', 'Options · GEX (pane beside the chart, BTC and ETH)', 'Opciones · GEX (panel junto al gráfico, BTC y ETH)'],
     ['Volume profile par séance', 'Session volume profile', 'Perfil de volumen por sesión'],
     ['Sessions (Asie, Londres, New York)', 'Sessions (Asia, London, New York)', 'Sesiones (Asia, Londres, Nueva York)'],
     ['New York (sessions US)', 'New York (US sessions)', 'Nueva York (sesiones de EE. UU.)'],
@@ -553,7 +553,23 @@ const readLanguage = () => {
     } catch {}
     return null;
 };
-let language = readLanguage();
+const FRENCH_ZONES = new Set(['Europe/Paris', 'Europe/Monaco', 'Europe/Brussels', 'Europe/Luxembourg', 'Indian/Reunion', 'Indian/Mayotte', 'America/Martinique', 'America/Guadeloupe', 'America/Cayenne', 'Pacific/Noumea', 'Pacific/Tahiti']);
+const SPANISH_ZONES = new Set(['Europe/Madrid', 'Atlantic/Canary', 'Africa/Ceuta', 'America/Mexico_City', 'America/Bogota', 'America/Lima', 'America/Santiago', 'America/Caracas', 'America/Montevideo', 'America/Asuncion', 'America/La_Paz', 'America/Guayaquil']);
+const ENGLISH_ZONES = new Set(['Europe/London', 'Europe/Dublin', 'Europe/Jersey', 'Europe/Guernsey', 'Europe/Isle_of_Man']);
+const detectLanguage = () => {
+    try {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+        if (FRENCH_ZONES.has(zone)) return 'fr';
+        if (ENGLISH_ZONES.has(zone) || zone.startsWith('Australia/')) return 'en';
+        if (SPANISH_ZONES.has(zone) || zone.startsWith('America/Argentina/')) return 'es';
+        for (const tag of navigator.languages ?? [navigator.language]) {
+            const code = String(tag).slice(0, 2).toLowerCase();
+            if (LANGUAGES[code]) return code;
+        }
+    } catch {}
+    return 'en';
+};
+let language = readLanguage() ?? detectLanguage();
 
 export const getLanguage = () => language ?? 'fr';
 

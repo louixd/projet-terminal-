@@ -2812,12 +2812,48 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return null;
     };
 
-    // ── GEX: gamma exposure per strike from the Deribit option chain ──
+    // ── GEX: gamma exposure per strike, in its own pane beside the chart (same price axis) ──
+    const GEX_SCOPE_NAMES = { near: 'échéance la plus proche', week: '7 prochains jours', month: '31 prochains jours', all: 'toutes les échéances' };
+    const gexPane = document.createElement('aside');
+    gexPane.className = 'gex-pane';
+    gexPane.hidden = true;
+    gexPane.setAttribute('aria-label', 'Exposition gamma par prix d’exercice');
+    const gexCanvas = document.createElement('canvas');
+    const gexClose = document.createElement('button');
+    gexClose.type = 'button';
+    gexClose.className = 'gex-pane__close';
+    gexClose.textContent = '×';
+    gexClose.title = 'Masquer le GEX';
+    gexClose.setAttribute('aria-label', 'Masquer le GEX');
+    gexClose.addEventListener('click', () => setIndicatorEnabled('gex', false));
+    gexPane.append(gexCanvas, gexClose);
+    chartHost.parentElement.after(gexPane);
     let gexState = { currency: null, scope: null, data: null, loadedAt: 0, loading: false, failed: false };
     const drawGex = (width) => {
         const config = settings.indicators.gex;
+        const wanted = `${Math.max(160, Number(config.width) || 240)}px`;
+        if (gexPane.style.width !== wanted) gexPane.style.width = wanted;
+        const paneWidth = gexPane.clientWidth;
+        const paneHeight = gexPane.clientHeight;
+        if (!paneWidth || !paneHeight) return null;
+        const ratio = window.devicePixelRatio || 1;
+        if (gexCanvas.width !== Math.round(paneWidth * ratio) || gexCanvas.height !== Math.round(paneHeight * ratio)) {
+            gexCanvas.width = Math.round(paneWidth * ratio);
+            gexCanvas.height = Math.round(paneHeight * ratio);
+        }
+        const pen = gexCanvas.getContext('2d');
+        pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+        pen.clearRect(0, 0, paneWidth, paneHeight);
+        pen.font = '11px Inter, system-ui, sans-serif';
         const base = cryptoBase(symbol);
-        if (!OPTION_CURRENCIES.includes(base)) return overlayNote('GEX : disponible sur BTC et ETH (options Deribit)', width, 94);
+        const write = (text, x, y, tone = '#aaa1b3', align = 'left') => {
+            pen.fillStyle = tone;
+            pen.textAlign = align;
+            pen.fillText(text, x, y);
+            pen.textAlign = 'left';
+        };
+        write(`GEX · ${base ?? symbol}`, 8, 16, '#e9e4f0');
+        if (!OPTION_CURRENCIES.includes(base)) return write('BTC et ETH uniquement (options Deribit)', 8, 36);
         if (gexState.currency !== base || gexState.scope !== config.expiry) gexState = { currency: base, scope: config.expiry, data: null, loadedAt: 0, loading: false, failed: false };
         if (!gexState.loading && Date.now() - gexState.loadedAt > 60000) {
             const target = gexState;
@@ -2834,35 +2870,54 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             });
         }
         const gex = gexState.data;
-        if (!gex) return overlayNote(gexState.failed ? 'GEX : Deribit ne répond pas, nouvel essai dans une minute' : 'GEX : chargement des options…', width, 94);
+        write(GEX_SCOPE_NAMES[config.expiry] ?? '', 8, 30);
+        if (!gex) return write(gexState.failed ? 'Deribit ne répond pas, nouvel essai dans une minute' : 'Chargement des options…', 8, 50);
+        const largest = gex.rows.reduce((max, row) => Math.max(max, row.call, -row.put), 0);
+        if (!(largest > 0)) return write('Aucune position ouverte sur ces échéances', 8, 50);
         const { plotWidth, plotHeight } = plotArea(width);
-        if (!(gex.max > 0)) return overlayNote('GEX : aucune position ouverte sur ces échéances', width, 94);
-        const maxWidth = plotWidth * (config.width / 100);
-        clipPlot(plotWidth, plotHeight);
+        const centre = paneWidth / 2;
+        const reach = centre - 8;
+        write('Puts', 8, 46, config.putColor);
+        write('Calls', paneWidth - 8, 46, config.callColor, 'right');
+        pen.save();
+        pen.beginPath();
+        pen.rect(0, 52, paneWidth, Math.max(0, plotHeight - 52));
+        pen.clip();
         gex.rows.forEach((row, index) => {
             const y = candleSeries.priceToCoordinate(row.strike);
-            if (y == null || y < -10 || y > plotHeight + 10) return;
+            if (y == null || y < 40 || y > plotHeight + 10) return;
             const neighbour = gex.rows[index + 1] ?? gex.rows[index - 1];
             const gap = neighbour ? Math.abs((candleSeries.priceToCoordinate(neighbour.strike) ?? y) - y) : 8;
-            const barHeight = Math.max(2, Math.min(14, gap - 1));
-            const callWidth = (row.call / gex.max) * maxWidth;
-            const putWidth = (-row.put / gex.max) * maxWidth;
-            const start = config.side === 'right' ? plotWidth - 4 - callWidth - putWidth : 4;
-            context.fillStyle = hexToRgba(config.callColor, config.opacity);
-            context.fillRect(start, y - barHeight / 2, callWidth, barHeight);
-            context.fillStyle = hexToRgba(config.putColor, config.opacity);
-            context.fillRect(start + callWidth, y - barHeight / 2, putWidth, barHeight);
+            const barHeight = Math.max(2, Math.min(16, gap - 1));
+            pen.fillStyle = hexToRgba(config.callColor, 0.75);
+            pen.fillRect(centre, y - barHeight / 2, (row.call / largest) * reach, barHeight);
+            pen.fillStyle = hexToRgba(config.putColor, 0.75);
+            pen.fillRect(centre - (-row.put / largest) * reach, y - barHeight / 2, (-row.put / largest) * reach, barHeight);
         });
-        const total = `GEX net ${gex.total >= 0 ? '+' : '−'}${flowMoney(Math.abs(gex.total))} pour 1 %`;
-        if (config.showLevels) {
-            const levels = [
-                [gex.flip, config.flipColor, `Bascule du gamma ${gex.flip == null ? '' : formatQuote(gex.flip)} · ${total}`],
-                [gex.callWall, config.callColor, `Mur de calls ${gex.callWall == null ? '' : formatQuote(gex.callWall)}`],
-                [gex.putWall, config.putColor, `Mur de puts ${gex.putWall == null ? '' : formatQuote(gex.putWall)}`]
-            ];
-            for (const [level, tone, label] of levels) {
-                const y = level == null ? null : candleSeries.priceToCoordinate(level);
-                if (y == null) continue;
+        pen.strokeStyle = 'rgba(170, 161, 179, 0.35)';
+        pen.lineWidth = 1;
+        pen.beginPath();
+        pen.moveTo(centre, 52);
+        pen.lineTo(centre, plotHeight);
+        pen.stroke();
+        const levels = [
+            [candles.at(-1)?.close ?? null, '#e9e4f0', 'Cours', 'left'],
+            [gex.flip, config.flipColor, `Bascule ${gex.flip == null ? '' : formatQuote(gex.flip)}`, 'left'],
+            [gex.callWall, config.callColor, `Mur de calls ${gex.callWall == null ? '' : formatQuote(gex.callWall)}`, 'right'],
+            [gex.putWall, config.putColor, `Mur de puts ${gex.putWall == null ? '' : formatQuote(gex.putWall)}`, 'left']
+        ];
+        for (const [level, tone, label, align] of levels) {
+            const y = level == null ? null : candleSeries.priceToCoordinate(level);
+            if (y == null) continue;
+            pen.strokeStyle = tone;
+            pen.setLineDash([4, 3]);
+            pen.beginPath();
+            pen.moveTo(0, y);
+            pen.lineTo(paneWidth, y);
+            pen.stroke();
+            pen.setLineDash([]);
+            write(label, align === 'right' ? paneWidth - 6 : 6, y - 4, tone, align);
+            if (config.showLevels && label !== 'Cours') {
                 context.strokeStyle = tone;
                 context.lineWidth = 1;
                 strokeLine({ x: 0, y }, { x: plotWidth, y }, { style: 'dashed' });
@@ -2870,11 +2925,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 context.fillText(label, plotWidth * 0.3, y - 4);
             }
         }
-        context.restore();
-        if (!config.showLevels || gex.flip == null) {
-            context.fillStyle = '#aaa1b3';
-            context.fillText(total, 8, plotHeight - 24);
-        }
+        pen.restore();
+        write(`Net ${gex.total >= 0 ? '+' : '−'}${flowMoney(Math.abs(gex.total))} pour 1 %`, 8, paneHeight - 8, gex.total >= 0 ? config.callColor : config.putColor);
         return null;
     };
 
@@ -3044,6 +3096,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.font = '11px Inter, system-ui, sans-serif';
         if (settings.indicators.sessions.enabled) drawSessions(width);
         if (settings.indicators.sessionProfile.enabled) drawSessionProfile(width);
+        if (gexPane.hidden === settings.indicators.gex.enabled) gexPane.hidden = !settings.indicators.gex.enabled;
         if (settings.indicators.gex.enabled) drawGex(width);
         if (settings.indicators.liquidations.enabled) drawLiquidations(width);
         if (settings.indicators.orderflow.enabled) drawOrderFlow(width);

@@ -220,7 +220,7 @@ export const INDICATOR_DEFS = {
         ]
     },
     gex: {
-        label: 'Options · GEX (exposition gamma, BTC et ETH)',
+        label: 'Options · GEX (panneau à côté du graphique, BTC et ETH)',
         enabled: false,
         summary: (values) => GEX_SCOPE_LABELS[values.expiry] ?? '',
         params: [
@@ -230,10 +230,8 @@ export const INDICATOR_DEFS = {
                 { value: 'month', label: '31 prochains jours' },
                 { value: 'all', label: 'Toutes les échéances' }
             ]),
-            number('width', 'Largeur (% du graphique)', 18, 5, 50),
-            select('side', 'Position', 'left', [{ value: 'left', label: 'Gauche' }, { value: 'right', label: 'Droite' }]),
-            number('opacity', 'Opacité', 0.45, 0.05, 1, 0.05),
-            toggle('showLevels', 'Afficher bascule du gamma, mur de calls et mur de puts', true),
+            number('width', 'Largeur du panneau (px)', 240, 160, 480, 10),
+            toggle('showLevels', 'Tracer aussi bascule et murs sur le graphique', false),
             color('callColor', 'Gamma des calls', '#34d399'),
             color('putColor', 'Gamma des puts', '#f87171'),
             color('flipColor', 'Bascule du gamma', '#facc15')
