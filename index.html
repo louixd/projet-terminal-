@@ -20,6 +20,7 @@
             <a class="app-bar__link" href="pages/graphique.html">Graphiques</a>
             <a class="app-bar__link" href="pages/marches.html">Marchés</a>
             <a class="app-bar__link" href="pages/dashboard.html">Tableau de bord</a>
+            <a class="app-bar__link" href="pages/propfirm.html">Prop firms</a>
             <a class="app-bar__link" href="pages/about.html">À propos</a>
         </nav>
         <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
@@ -57,10 +58,10 @@
 
             <section class="leaderboard card" aria-labelledby="leaderboard-title">
                 <header class="leaderboard__head">
-                    <h2 id="leaderboard-title">Classement P&amp;L</h2>
-                    <div class="tabs" role="group" aria-label="Période du classement">
-                        <button type="button" class="tab card-10__filter-btn" data-period="week" aria-pressed="false">Semaine</button>
-                        <button type="button" class="tab card-10__filter-btn" data-period="month" aria-pressed="true">Mois</button>
+                    <h2 id="leaderboard-title">Classement de la semaine</h2>
+                    <div class="tabs" role="group" aria-label="Classement affiché">
+                        <button type="button" class="tab card-10__filter-btn" data-period="week" aria-pressed="true" title="P&amp;L du compte démo de 100 000 $ sur 7 jours">Compte démo</button>
+                        <button type="button" class="tab card-10__filter-btn" data-period="prop" aria-pressed="false" title="P&amp;L des comptes prop firm financés sur 7 jours">Prop firms</button>
                     </div>
                 </header>
                 <ol class="leaderboard__list" id="leaderboard-list" aria-label="Classement" aria-live="polite"></ol>

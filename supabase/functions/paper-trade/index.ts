@@ -72,7 +72,8 @@ Deno.serve(async (request) => {
         || (side !== 'long' && side !== 'short')
         || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000
         || !Number.isFinite(leverage) || leverage < 1 || leverage > 10
-        || limitPrice === undefined || takeProfit === undefined || stopLoss === undefined) {
+        || limitPrice === undefined || takeProfit === undefined || stopLoss === undefined
+        || (body.account_id != null && !isPositionId(body.account_id))) {
         return jsonResponse({ error: 'Saisis un symbole valide (ex. AAPL, SPY, BTC/USD), un sens (long ou short), une quantité, un levier (1x–10x) et des prix valides.' }, 400);
       }
 
@@ -90,7 +91,9 @@ Deno.serve(async (request) => {
         p_limit_price: limitPrice,
         p_take_profit: takeProfit,
         p_stop_loss: stopLoss,
-        p_current_price: price
+        p_current_price: price,
+        // Null targets the demo account; otherwise the order goes to one of the user's prop accounts.
+        p_account_id: body.account_id ?? null
       });
       if (error) {
         return jsonResponse({ error: error.message }, error.code === '23514' ? 409 : 400);

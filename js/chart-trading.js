@@ -638,9 +638,87 @@ async function refreshMarket() {
     else if (data?.filled_orders > 0) setMessage('Un ordre limite vient d’être exécuté.', 'success');
 }
 
+// ── Account the ticket trades on: the demo account, or one of the user's active prop firm accounts ──
+const ACCOUNT_KEY = 'tradio-account';
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const accountField = document.getElementById('paper-account-field');
+const accountSelect = document.getElementById('paper-account');
+const accountRules = document.getElementById('paper-account-rules');
+const accountLabel = document.getElementById('account-label');
+const resetAccountButton = document.getElementById('paper-reset-account');
+const PHASE_LABELS = { phase1: 'Phase 1', phase2: 'Phase 2', funded: 'Financé' };
+const accountSize = (size) => (size >= 1e6 ? `${size / 1e6} M$` : `${size / 1e3} k$`);
+const accountName = (account) => `Prop ${accountSize(Number(account.account_size))} · ${PHASE_LABELS[account.phase] ?? account.phase}`;
+let propAccounts = [];
+let accountOptions = '';
+let activeAccount = [new URLSearchParams(window.location.search).get('account'), localStorage.getItem(ACCOUNT_KEY)]
+    .find((value) => ACCOUNT_ID.test(value ?? '')) ?? null;
+
+function syncAccountUi() {
+    const account = replayAccount ? null : propAccounts.find((item) => item.id === activeAccount);
+    accountField.hidden = Boolean(replayAccount) || propAccounts.length === 0;
+    accountRules.hidden = !account;
+    resetAccountButton.hidden = Boolean(account);
+    accountLabel.textContent = account ? accountName(account) : 'Compte démo';
+    if (!account) return;
+    const parts = [];
+    if (account.target_equity != null) parts.push(`Objectif ${formatCurrency.format(Number(account.target_equity))}`);
+    parts.push(
+        `Échec sous ${formatCurrency.format(Math.max(Number(account.max_loss_equity), Number(account.daily_loss_equity)))}`,
+        `Jours tradés ${Math.min(Number(account.days_traded), Number(account.min_days))}/${account.min_days}`
+    );
+    accountRules.textContent = parts.join(' · ');
+}
+
+function selectAccount(id) {
+    activeAccount = id || null;
+    try {
+        if (activeAccount) localStorage.setItem(ACCOUNT_KEY, activeAccount);
+        else localStorage.removeItem(ACCOUNT_KEY);
+    } catch {}
+    knownPositions = null;
+    accountSelect.value = activeAccount ?? '';
+    syncAccountUi();
+}
+
+async function loadAccounts() {
+    const { data, error } = await supabase.rpc('get_prop_overview');
+    if (error) {
+        // Without the list the ticket falls back to the demo account rather than target an unknown one.
+        activeAccount = null;
+        return;
+    }
+    propAccounts = (data?.accounts ?? []).filter((account) => account.status === 'active');
+    if (activeAccount && !propAccounts.some((account) => account.id === activeAccount)) {
+        const lost = (data?.accounts ?? []).find((account) => account.id === activeAccount);
+        if (lost?.status === 'failed') {
+            showToast('Compte prop firm perdu', lost.fail_reason === 'daily_loss' ? 'Limite de perte du jour atteinte.' : 'Limite de perte totale atteinte.', 'down');
+        }
+        selectAccount(null);
+    }
+    const signature = propAccounts.map((account) => `${account.id}:${account.phase}`).join('|');
+    if (signature !== accountOptions) {
+        accountOptions = signature;
+        accountSelect.replaceChildren(
+            new Option('Compte démo · 100 k$', ''),
+            ...propAccounts.map((account) => new Option(accountName(account), account.id))
+        );
+    }
+    accountSelect.value = activeAccount ?? '';
+    syncAccountUi();
+}
+
+accountSelect.addEventListener('change', () => {
+    selectAccount(accountSelect.value);
+    setMessage('');
+    loadPortfolio().catch(() => {});
+});
+
 async function loadPortfolio() {
     if (replayAccount) return;
-    const { data, error } = await supabase.rpc('get_paper_portfolio');
+    const { data, error } = await (activeAccount
+        ? supabase.rpc('get_paper_portfolio', { p_account_id: activeAccount })
+        : supabase.rpc('get_paper_portfolio'));
     if (error) throw error;
     if (!replayAccount) renderPortfolio(data);
 }
@@ -689,6 +767,7 @@ function startReplaySession(candle) {
     setMessage('');
     renderPortfolio(replayAccount.snapshot());
     setOrderMode(orderSide, orderType);
+    syncAccountUi();
 }
 
 function endReplaySession() {
@@ -697,6 +776,7 @@ function endReplaySession() {
     replayNotice.hidden = true;
     content.hidden = false;
     authNotice.hidden = isAuthenticated;
+    syncAccountUi();
     setMessage('');
     renderPortfolio(EMPTY_PORTFOLIO);
     if (isAuthenticated) loadPortfolio().catch(() => {});
@@ -847,7 +927,8 @@ orderForm.addEventListener('submit', (event) => {
         leverage: leverageInput.value,
         limit_price: orderType === 'limit' ? limitPriceInput.value : null,
         take_profit: takeProfitInput.value || null,
-        stop_loss: stopLossInput.value || null
+        stop_loss: stopLossInput.value || null,
+        ...(activeAccount && !replayAccount ? { account_id: activeAccount } : {})
     }, buyButton);
 });
 
@@ -905,6 +986,7 @@ if (sessionError) {
     isAuthenticated = true;
     content.hidden = false;
     try {
+        await loadAccounts();
         await loadPortfolio();
     } catch (error) {
         console.error('Unable to load the paper portfolio:', error);
@@ -914,6 +996,7 @@ if (sessionError) {
     window.setInterval(async () => {
         try {
             await refreshMarket().catch(() => {});
+            if (propAccounts.length > 0) await loadAccounts();
             await loadPortfolio();
         } catch (error) {
             console.error('Unable to refresh the paper portfolio:', error);

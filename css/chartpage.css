@@ -1671,3 +1671,29 @@ body {
 
 /* Liquidity map pane: wider than the GEX pane, same behaviour */
 .flow-pane { width: 420px; max-width: 62%; }
+
+.paper-account {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.paper-account select {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.paper-account__rules {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

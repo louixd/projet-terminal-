@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#15111b">
+  <title>Prop firms — Tradio</title>
+  <script src="../js/theme-init.js"></script>
+  <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+  <header class="app-bar">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
+      <a class="app-bar__link" href="./propfirm.html" aria-current="page">Prop firms</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
+
+  <main class="page">
+    <div class="page__header">
+      <div>
+        <h1>Prop firms</h1>
+        <p>Un jeu fictif : aucun argent réel, ni à l’achat ni au retrait.</p>
+      </div>
+      <div class="toolbar">
+        <a class="button button--primary" href="./graphique.html">Ouvrir les graphiques</a>
+      </div>
+    </div>
+
+    <section id="prop-guest" class="card" hidden>
+      <h2>Connexion requise</h2>
+      <p class="card__empty">Connecte-toi pour gagner des points et acheter un challenge.</p>
+      <p class="toolbar" style="margin-top: 14px;">
+        <a class="button button--primary" href="./login.html?next=propfirm.html">Se connecter</a>
+        <a class="button" href="./register.html">Créer un compte</a>
+      </p>
+    </section>
+
+    <p id="prop-message" class="card card__empty prop-message" role="status" hidden></p>
+
+    <div id="prop-content" hidden>
+      <section class="grid grid--metrics" aria-label="Résumé">
+        <div class="card metric"><span>Points</span><strong id="prop-points">—</strong></div>
+        <div class="card metric"><span>Comptes actifs</span><strong id="prop-active">—</strong></div>
+        <div class="card metric"><span>Comptes financés</span><strong id="prop-funded">—</strong></div>
+        <div class="card metric"><span>Points retirés</span><strong id="prop-withdrawn">—</strong></div>
+      </section>
+
+      <section class="card prop-block">
+        <h2>Comment ça marche</h2>
+        <ol class="prop-steps">
+          <li>Chaque trade clôturé sur ton compte démo de 100 000 $ change tes points : 1 point par dollar gagné, 1 point en moins par dollar perdu.</li>
+          <li>Les points achètent un challenge sur un compte plus gros.</li>
+          <li>Le challenge a deux phases : un objectif de gain à atteindre sans dépasser la perte du jour ni la perte totale.</li>
+          <li>Une fois le compte financé, tu retires tes gains en points pour viser le palier suivant.</li>
+        </ol>
+        <p class="note">Le solde de points peut passer sous zéro : il faut alors le remonter avant d’acheter. Le mode replay ne rapporte aucun point.</p>
+      </section>
+
+      <section class="prop-block">
+        <h2 class="prop-title">Mes comptes</h2>
+        <div id="prop-accounts" class="grid prop-grid"></div>
+        <p id="prop-accounts-empty" class="card card__empty" hidden>Tu n’as pas encore de compte prop firm.</p>
+      </section>
+
+      <section class="prop-block">
+        <h2 class="prop-title">Challenges</h2>
+        <div id="prop-plans" class="grid prop-grid"></div>
+      </section>
+
+      <section class="grid grid--split prop-block">
+        <div class="card">
+          <h2>Comptes terminés</h2>
+          <div class="table-wrap" style="border: 0;">
+            <table class="table">
+              <thead><tr><th>Compte</th><th>Étape</th><th>Raison</th><th>Points retirés</th><th>Fin</th></tr></thead>
+              <tbody id="prop-ended"></tbody>
+            </table>
+          </div>
+          <p id="prop-ended-empty" class="card__empty" hidden>Aucun compte terminé.</p>
+        </div>
+        <div class="card">
+          <h2>Derniers mouvements de points</h2>
+          <div class="table-wrap" style="border: 0;">
+            <table class="table">
+              <thead><tr><th>Origine</th><th>Points</th><th>Date</th></tr></thead>
+              <tbody id="prop-events"></tbody>
+            </table>
+          </div>
+          <p id="prop-events-empty" class="card__empty" hidden>Aucun mouvement pour le moment.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="../js/theme.js"></script>
+  <script type="module" src="../js/propfirm.js"></script>
+</body>
+</html>

@@ -14,7 +14,7 @@ const leaderboardCurrency = new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 2
 });
 let leaderboardRequestId = 0;
-let selectedLeaderboardPeriod = 'month';
+let selectedLeaderboardPeriod = 'week';
 
 function createLeaderboardRow(entry, index) {
     const rank = Number(entry.rank_number);
@@ -41,7 +41,16 @@ function createLeaderboardRow(entry, index) {
     name.textContent = entry.username;
     const role = document.createElement('span');
     role.className = 'card-10__role';
-    role.textContent = 'Portefeuille simulé';
+    if (entry.account_size == null) {
+        role.textContent = 'Portefeuille simulé';
+    } else {
+        // Prop firm ranking: the size of the largest funded account traded this week.
+        const size = Number(entry.account_size);
+        const sizeLabel = document.createElement('span');
+        sizeLabel.dataset.noTranslate = '';
+        sizeLabel.textContent = size >= 1e6 ? `${size / 1e6} M$` : `${size / 1e3} k$`;
+        role.append('Compte financé', ' · ', sizeLabel);
+    }
     who.append(name, role);
 
     const pnl = Number(entry.pnl);
@@ -75,16 +84,19 @@ async function setLeaderboardPeriod(period) {
     leaderboardList.replaceChildren(loadingState);
 
     try {
-        const { data, error } = await supabase.rpc('get_paper_leaderboard', {
-            p_period: period
-        });
+        // Two separate weekly rankings: the 100 000 $ demo account, and funded prop firm accounts.
+        const { data, error } = await (period === 'prop'
+            ? supabase.rpc('get_prop_leaderboard')
+            : supabase.rpc('get_paper_leaderboard', { p_period: 'week' }));
         if (error) throw error;
         if (requestId !== leaderboardRequestId) return;
 
         if (!data?.length) {
             const emptyState = document.createElement('li');
             emptyState.className = 'card-10__empty';
-            emptyState.textContent = 'Aucun trader n’est encore classé.';
+            emptyState.textContent = period === 'prop'
+                ? 'Aucun compte financé n’a encore tradé cette semaine.'
+                : 'Aucun trader n’est encore classé.';
             leaderboardList.replaceChildren(emptyState);
             return;
         }
@@ -110,7 +122,7 @@ leaderboardPeriodButtons.forEach((button) => {
 
 setLeaderboardPeriod(
     [...leaderboardPeriodButtons].find((button) => button.getAttribute('aria-pressed') === 'true')?.dataset.period
-        ?? 'month'
+        ?? 'week'
 );
 window.setInterval(() => setLeaderboardPeriod(selectedLeaderboardPeriod), 60 * 1000);
 

@@ -86,3 +86,29 @@ a.heat-tile:hover, a.heat-tile:focus-visible { z-index: 1; outline: 2px solid va
 }
 
 [hidden] { display: none !important; }
+
+.prop-block { margin-bottom: 18px; }
+.prop-title { margin: 0 0 10px; font-size: 15px; }
+.prop-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.prop-steps { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+.prop-steps li + li { margin-top: 4px; }
+.prop-card { display: flex; flex-direction: column; gap: 12px; }
+.prop-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.prop-card__head h3 { margin: 0; font-size: 22px; font-variant-numeric: tabular-nums; }
+.prop-card__actions { margin: auto 0 0; }
+.prop-card .note { margin: 0; }
+.prop-price { display: flex; align-items: baseline; gap: 5px; color: var(--muted); font-size: 12px; }
+.prop-price strong { color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums; }
+.prop-facts { display: grid; gap: 6px; }
+.prop-fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; }
+.prop-fact span { color: var(--muted); }
+.prop-fact strong { font-variant-numeric: tabular-nums; }
+.prop-progress { height: 6px; overflow: hidden; border-radius: 999px; background: var(--surface-3); }
+.prop-progress i { display: block; height: 100%; border-radius: 999px; background: var(--up); }
+.prop-progress i.is-low { background: var(--down); }
+.prop-badge { background: var(--surface-3); color: var(--text); }
+.prop-badge--funded { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); }
+.prop-message { margin-bottom: 14px; }
+.prop-message[data-tone="error"] { border-color: var(--down); color: var(--down); }
+.prop-message[data-tone="success"] { border-color: var(--up); color: var(--text); }
+.button:disabled { opacity: 0.5; cursor: not-allowed; }

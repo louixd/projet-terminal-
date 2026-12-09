@@ -11,10 +11,19 @@
 - L’apparence du graphique, les indicateurs, les dessins et la disposition sont enregistrés dans le compte.
 - En mode replay, les ordres passent sur un compte d’entraînement local, séparé du compte démo.
 - Les ordres et soldes sont stockés dans Supabase et isolés par utilisateur. Le classement public ne montre que le pseudonyme et les résultats agrégés.
-- Les cours de position et le classement sont recalculés toutes les heures. Week et Month utilisent respectivement les 7 et 30 derniers jours.
+- Les cours de position et les classements sont recalculés en continu. Les deux classements portent sur les 7 derniers jours : le compte démo d’un côté, les comptes prop firm financés de l’autre.
 - Le symbole choisi sur le graphique est repris dans le ticket d’ordre.
 
-Il s’agit uniquement d’une simulation, pas d’un service de courtage ni d’un conseil financier.
+## Prop firms (jeu fictif)
+
+- Chaque trade clôturé sur le compte démo ajoute ou retire des points : 1 point par dollar de résultat net. Le solde peut passer sous zéro. Le mode replay ne compte pas.
+- Les points achètent un challenge de 150 000 $ à 10 000 000 $ (table `prop_plans`). Cinq comptes actifs au maximum.
+- Un challenge a deux phases (objectif de 8 % puis 5 %), une perte du jour limitée à 5 % et une perte totale limitée à 10 % de la taille du compte, avec 4 jours de trading minimum par phase. Le jour change à minuit, heure de New York.
+- Une limite dépassée ferme les positions et termine le compte. Un objectif est validé une fois les gains encaissés, sans position ni ordre en attente.
+- Sur un compte financé, les gains se retirent en points (80 %) après 4 jours de trading ; le compte revient alors à sa taille de départ.
+- Toutes les règles sont appliquées côté serveur (`evaluate_prop_account`) : le navigateur ne peut ni créditer des points ni modifier un compte.
+
+Il s’agit uniquement d’une simulation, pas d’un service de courtage ni d’un conseil financier. Aucun argent réel n’est en jeu.
 
 ## Déploiement Supabase
 

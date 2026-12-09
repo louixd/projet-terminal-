@@ -18,11 +18,12 @@
         <a class="topbar__link topbar__link--active" href="./graphique.html" aria-current="page">Graphiques</a>
         <a class="topbar__link" href="./marches.html">Marchés</a>
         <a class="topbar__link" href="./dashboard.html">Tableau de bord</a>
+        <a class="topbar__link" href="./propfirm.html">Prop firms</a>
         <a class="topbar__link" href="./profile.html">Mon profil</a>
         <a class="topbar__link" href="../index.html">Accueil</a>
       </nav>
       <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
-      <span class="topbar__label">Compte démo</span>
+      <span id="account-label" class="topbar__label">Compte démo</span>
     </header>
 
     <section class="chart-section" aria-label="Graphique de marché">
@@ -165,6 +166,11 @@
 
           <div id="paper-content" hidden>
             <h3 id="paper-mode-title" class="paper-mode-title">Acheter</h3>
+            <label id="paper-account-field" class="paper-account" hidden>
+              <span>Compte</span>
+              <select id="paper-account" data-no-translate></select>
+            </label>
+            <p id="paper-account-rules" class="paper-account__rules" data-no-translate hidden></p>
             <div class="paper-metrics">
               <div class="paper-metric">
                 <span>Valeur du portefeuille</span>
