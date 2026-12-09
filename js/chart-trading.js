@@ -91,6 +91,14 @@ const bracketsHandler = (position, levels) => {
     }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
 };
 
+const closeHandler = (position) => {
+    if (!isAuthenticated && !replayAccount) {
+        openLoginPrompt();
+        return;
+    }
+    submitTrade({ action: 'sell', position_id: position.id }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
+};
+
 const requestedSymbol = (new URLSearchParams(window.location.search).get('symbol') ?? '').trim().toUpperCase();
 const startSymbol = /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(requestedSymbol) ? requestedSymbol : 'BTC/USD';
 symbolInput.value = startSymbol;
@@ -108,6 +116,7 @@ const marketChart = createMarketChart({
         updateEstimatedTotal();
     },
     onBracketsChange: bracketsHandler,
+    onClosePosition: closeHandler,
     onRiskTool: (plan) => useRiskPlan(plan),
     onReplayStart: (candle) => startReplaySession(candle),
     onReplayStep: (candle) => {
@@ -127,7 +136,7 @@ const applyLayout = (count) => {
         element.className = 'market-chart';
         element.innerHTML = chartTemplate;
         chartPanel.append(element);
-        const chart = createMarketChart({ container: element, initialSymbol: EXTRA_SYMBOLS[extraCharts.length], onBracketsChange: bracketsHandler, onRiskTool: (plan) => useRiskPlan(plan) });
+        const chart = createMarketChart({ container: element, initialSymbol: EXTRA_SYMBOLS[extraCharts.length], onBracketsChange: bracketsHandler, onClosePosition: closeHandler, onRiskTool: (plan) => useRiskPlan(plan) });
         chart.setPositions(lastPositions);
         extraCharts.push({ element, chart });
     }

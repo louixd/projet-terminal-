@@ -1,7 +1,6 @@
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
-import { createOrderFlow } from './order-flow.js';
 import { createFootprint } from './footprint.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
@@ -216,21 +215,11 @@ const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text', 'hray', 'cross', '
 const POINT_HANDLE_TOOLS = new Set(['text', 'hray', 'cross', 'pricelabel']);
 const RISK_TOOLS = new Set(['longpos', 'shortpos']);
 const INTERVAL_SECONDS = { '1min': 60, '3min': 180, '1month': 2592000, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
-const HEAT_STOPS = [[0, [42, 26, 74]], [0.35, [109, 40, 217]], [0.6, [192, 38, 211]], [0.8, [249, 115, 22]], [1, [253, 224, 71]]];
-const HEAT_LEVELS = Array.from({ length: 24 }, (_, index) => {
-    const value = (index + 1) / 24;
-    const upper = HEAT_STOPS.findIndex(([stop]) => stop >= value);
-    const [fromStop, from] = HEAT_STOPS[Math.max(0, upper - 1)];
-    const [toStop, to] = HEAT_STOPS[upper];
-    const ratio = toStop === fromStop ? 0 : (value - fromStop) / (toStop - fromStop);
-    const channel = (position) => Math.round(from[position] + (to[position] - from[position]) * ratio);
-    return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
-});
 let activeChartContainer = null;
 const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
 const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
 
-export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onDraftChange, onRiskTool, onReplayStart, onReplayStep, onReplayEnd }) => {
+export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onClosePosition, onDraftChange, onRiskTool, onReplayStart, onReplayStep, onReplayEnd }) => {
     const settings = loadSettings();
     const drawingsBySymbol = readDrawings();
 
@@ -258,7 +247,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const emaSeries = chart.addSeries(LineSeries, lineOptions);
     const bollingerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
     const vwapSeries = chart.addSeries(LineSeries, lineOptions);
-    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr'];
+    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr', 'orderflow'];
     const paneOptions = { ...lineOptions, lastValueVisible: true };
     let paneSeries = {};
     let rsiGuides = [];
@@ -331,38 +320,25 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const hovered = param?.time != null ? candles[indexOfTime(param.time)] : null;
         renderOhlc(hovered ?? candles.at(-1));
     });
-    const flow = createOrderFlow();
-    const flowCanvas = document.createElement('canvas');
-    const flowContext = flowCanvas.getContext('2d');
-    let flowKey = '';
     const footprint = createFootprint();
     const footCanvas = document.createElement('canvas');
     const footContext = footCanvas.getContext('2d');
     const footprintButton = container.querySelector('[data-chart-footprint]');
     let footKey = '';
     let footShown = 0;
+    // One trade feed serves both the footprint and the large-trade bubbles.
     const syncFootprint = () => {
-        const config = settings.indicators.footprint;
-        footprintButton?.setAttribute('aria-pressed', String(config.enabled));
-        const base = config.enabled && !replay ? cryptoBase(symbol) : null;
+        const { footprint: cells, orderflow: bubbles } = settings.indicators;
+        footprintButton?.setAttribute('aria-pressed', String(cells.enabled));
+        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled && bubbles.showTrades ? bubbles.history : 0);
+        const base = wanted > 0 && !replay ? cryptoBase(symbol) : null;
         if (!base) {
             if (footprint.base) footprint.stop();
             return;
         }
-        if (footprint.base !== base || footprint.history !== config.history) footprint.start(base, config.history);
+        if (footprint.base !== base || footprint.history !== wanted) footprint.start(base, wanted);
     };
-    const syncOrderFlow = () => {
-        syncFootprint();
-        const config = settings.indicators.orderflow;
-        const base = config.enabled && !replay ? cryptoBase(symbol) : null;
-        if (!base) {
-            if (flow.base) flow.stop();
-            return;
-        }
-        if (flow.base !== base || flow.range !== config.range / 100) {
-            flow.start(base, config.range / 100);
-        }
-    };
+    const syncOrderFlow = () => syncFootprint();
 
     let symbol = initialSymbol;
     let interval = initialInterval;
@@ -518,9 +494,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
 
     const renderIndicators = () => {
-        const { volume, sma, ema, bollinger, vwap, rsi, macd, stochastic, atr } = settings.indicators;
+        const { volume, sma, ema, bollinger, vwap, rsi, macd, stochastic, atr, orderflow } = settings.indicators;
+        const hasTakerVolume = candles.some((candle) => candle.takerBuy != null);
         chart.priceScale('volume').applyOptions({ scaleMargins: { top: 1 - volume.height / 100, bottom: 0 } });
-        const panes = candles.length ? PANE_KEYS.filter((key) => settings.indicators[key].enabled) : [];
+        const panes = candles.length ? PANE_KEYS.filter((key) => settings.indicators[key].enabled && (key !== 'orderflow' || (orderflow.showCvd && hasTakerVolume))) : [];
         const samePanes = panes.join(',') === Object.keys(paneSeries).join(',');
         if (!samePanes) {
             clearCustomSeries();
@@ -567,6 +544,15 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (paneSeries.atr) {
             paneSeries.atr[0].applyOptions({ color: atr.color, lineWidth: atr.width });
             paneSeries.atr[0].setData(averageTrueRange(candles, atr.period));
+        }
+        if (paneSeries.orderflow) {
+            // Aggressive buys minus aggressive sells, added up candle after candle (in the asset's own unit).
+            let total = 0;
+            paneSeries.orderflow[0].applyOptions({ color: orderflow.cvdColor, lineWidth: orderflow.width ?? 2 });
+            paneSeries.orderflow[0].setData(candles.filter((candle) => candle.takerBuy != null).map((candle) => {
+                total += 2 * candle.takerBuy - candle.volume;
+                return { time: candle.time, value: total };
+            }));
         }
         volumeSeries.setData(volume.enabled ? candles.map((candle) => {
             const rising = candle.close >= candle.open;
@@ -1436,7 +1422,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const { up, down } = settings.chart;
         for (const position of positions.filter((item) => item.symbol === symbol)) {
             const side = position.side ?? 'long';
-            addTradeLine({ kind: 'entry', side, owner: position, price: Number(position.entry_price), color: side === 'short' ? down : up, title: `${side === 'short' ? 'Short' : 'Long'} ${position.leverage}× · glisser = TP/SL` });
+            addTradeLine({ kind: 'entry', side, owner: position, price: Number(position.entry_price), color: side === 'short' ? down : up, title: 'Entrée' });
             if (position.take_profit_price != null) addTradeLine({ kind: 'tp', owner: position, price: Number(position.take_profit_price), color: up, title: 'TP' });
             if (position.stop_loss_price != null) addTradeLine({ kind: 'sl', owner: position, price: Number(position.stop_loss_price), color: down, title: 'SL' });
         }
@@ -1445,6 +1431,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             if (draft.tp > 0) addTradeLine({ kind: 'tp', owner: 'draft', price: draft.tp, color: up, title: 'TP (ordre)' });
             if (draft.sl > 0) addTradeLine({ kind: 'sl', owner: 'draft', price: draft.sl, color: down, title: 'SL (ordre)' });
         }
+        renderTradeTags();
     };
 
     const localPoint = (event) => {
@@ -2353,43 +2340,6 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const spacing = chart.timeScale().options().barSpacing;
         return anchor + ((time - candles[low].time) / (INTERVAL_SECONDS[interval] ?? 60) - 0.5) * spacing;
     };
-    // History before the recorded book: volume actually traded at each price, taken from the candles.
-    const visibleCandleRange = () => {
-        const visible = chart.timeScale().getVisibleLogicalRange();
-        if (!visible) return [0, -1];
-        return [Math.max(0, Math.floor(visible.from) - 1), Math.min(candles.length - 1, Math.ceil(visible.to) + 1)];
-    };
-    // Buyers-versus-sellers balance of each candle, from the aggressive buy volume reported by the exchange.
-    const drawCandleDelta = (yOf, plotWidth, until, config) => {
-        const [from, to] = visibleCandleRange();
-        if (to < from) return;
-        const spacing = chart.timeScale().options().barSpacing;
-        const stride = Math.max(1, Math.floor(6 / spacing));
-        let scale = 0;
-        const points = [];
-        for (let index = from; index <= to; index += stride) {
-            const candle = candles[index];
-            if (candle.time >= until || candle.takerBuy == null || !(candle.volume > 0)) continue;
-            const delta = (2 * candle.takerBuy - candle.volume) * candle.close;
-            if (Math.abs(delta) > scale) scale = Math.abs(delta);
-            points.push([index, candle.close, delta]);
-        }
-        if (scale === 0) return;
-        const maxRadius = Math.max(3, Math.min(22, spacing * stride * 0.55));
-        for (const [index, price, delta] of points) {
-            const x = chart.timeScale().logicalToCoordinate(index);
-            if (x == null || x > plotWidth) continue;
-            const radius = Math.max(1.5, Math.sqrt(Math.abs(delta) / scale) * maxRadius);
-            const tone = delta >= 0 ? config.buyColor : config.sellColor;
-            context.beginPath();
-            context.arc(x, yOf(price), radius, 0, Math.PI * 2);
-            context.fillStyle = hexToRgba(tone, 0.35);
-            context.fill();
-            context.strokeStyle = tone;
-            context.lineWidth = 1;
-            context.stroke();
-        }
-    };
     const footVolume = (value) => {
         const text = value >= 1e6 ? `${(value / 1e6).toFixed(1)}M`
             : value >= 1e4 ? `${Math.round(value / 1e3)}k`
@@ -2556,126 +2506,170 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         else if (footShown === 0) notice('Footprint : aucune bougie visible n’est couverte, choisis une unité de temps plus courte ou reviens aux dernières bougies');
         return null;
     };
-    const drawOrderFlow = (width, height) => {
+    const flowMoney = (value) => (value >= 1e6 ? `${(value / 1e6).toFixed(value >= 1e7 ? 0 : 1)} M$` : `${Math.round(value / 1e3)} k$`).replace('.', ',');
+    let flowThreshold = { version: -1, value: 0 };
+    // Large aggressive orders as bubbles (size = amount, colour = side); the largest leave a price zone.
+    const drawOrderFlow = (width) => {
         const config = settings.indicators.orderflow;
         const notice = (text) => {
             context.fillStyle = '#aaa1b3';
             context.fillText(text, width / 2 - context.measureText(text).width / 2, 62);
         };
-        if (replay) return notice('Carnet d’ordres : indisponible pendant le replay');
-        if (!cryptoBase(symbol)) return notice('Carnet d’ordres : disponible uniquement sur les cryptos (données de carnet gratuites)');
-        const { columns, trades, book, status } = flow.state;
-        const lastClose = candles.at(-1)?.close;
-        const anchorPrice = book?.mid ?? lastClose;
-        if (!anchorPrice) return null;
-        const referenceY = candleSeries.priceToCoordinate(anchorPrice);
-        const offsetY = candleSeries.priceToCoordinate(anchorPrice * 1.01);
-        if (referenceY == null || offsetY == null) return null;
-        const slope = (offsetY - referenceY) / (anchorPrice * 0.01);
-        const yOf = (price) => referenceY + (price - anchorPrice) * slope;
-        const firstRecorded = columns[0]?.time ?? Infinity;
-        const plotWidth = width - chart.priceScale('right').width();
-        const plotHeight = chart.panes()[0]?.getHeight?.() ?? height;
-        const visible = chart.timeScale().getVisibleLogicalRange();
-        const key = [flow.state.version, candles.length, candles.at(-1)?.volume, config.showHistory, visible?.from.toFixed(2), visible?.to.toFixed(2), referenceY.toFixed(1), slope.toFixed(6), width, height, config.contrast].join('|');
-        if (key !== flowKey) {
-            flowKey = key;
-            const ratio = window.devicePixelRatio || 1;
-            flowCanvas.width = Math.round(width * ratio);
-            flowCanvas.height = Math.round(height * ratio);
-            flowContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-            flowContext.clearRect(0, 0, width, height);
-            const positions = columns.map((column) => timeToX(column.time));
-            let scale = 0;
-            positions.forEach((x, index) => {
-                if (x != null && x >= -20 && x <= plotWidth && columns[index].max > scale) scale = columns[index].max;
-            });
-            if (scale > 0) {
-                const paths = HEAT_LEVELS.map(() => new Path2D());
-                let lastPixel = -Infinity;
-                columns.forEach((column, index) => {
-                    const x = positions[index];
-                    if (x == null || x > plotWidth) return;
-                    // Zoomed out, several samples share one pixel column: draw only one of them.
-                    if (Math.floor(x) === lastPixel) return;
-                    lastPixel = Math.floor(x);
-                    const next = positions[index + 1] ?? x + Math.max(1, x - (positions[index - 1] ?? x - 1));
-                    if (next < 0) return;
-                    const columnWidth = Math.max(1, next - x + 0.5);
-                    const rowHeight = Math.max(1, Math.abs(slope) * column.step);
-                    for (let row = 0; row < column.prices.length; row += 1) {
-                        const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((Math.abs(column.sizes[row]) / scale) ** config.contrast * HEAT_LEVELS.length));
-                        if (level < 1) continue;
-                        paths[level].rect(x, yOf(column.prices[row]) - rowHeight / 2, columnWidth, rowHeight + 0.5);
-                    }
-                });
-                paths.forEach((path, level) => {
-                    flowContext.fillStyle = HEAT_LEVELS[level];
-                    flowContext.fill(path);
-                });
-            }
+        if (!cryptoBase(symbol)) return notice('Order flow : disponible uniquement sur les cryptos (transactions gratuites)');
+        if (!config.showTrades || replay) return null;
+        const { big, loading, version } = footprint.state;
+        if (flowThreshold.version !== version) {
+            const sizes = big.map((trade) => trade.notional).sort((first, second) => second - first);
+            flowThreshold = { version, value: sizes[Math.min(39, sizes.length - 1)] ?? 0 };
         }
+        const threshold = config.bubbleMin > 0 ? config.bubbleMin : flowThreshold.value;
+        const plotWidth = width - (chart.priceScale('right').width() || 0);
+        const plotHeight = chart.panes()[0]?.getHeight?.() ?? chartHost.clientHeight;
         context.save();
         context.beginPath();
         context.rect(0, 0, plotWidth, plotHeight);
         context.clip();
-        context.globalAlpha = config.opacity;
-        context.drawImage(flowCanvas, 0, 0, width, height);
-        // The book as it stands now, stretched from the last recorded second to the right edge:
-        // resting orders are visible at once, before any history has been recorded.
-        const lastRecordedX = columns.length > 0 ? timeToX(columns.at(-1).time) : null;
-        if (book && book.max > 0) {
-            const startX = Math.max(0, Math.min(plotWidth - 48, lastRecordedX ?? plotWidth - 48));
-            const bandHeight = Math.max(1, Math.abs(slope) * book.step);
-            for (let row = 0; row < book.prices.length; row += 1) {
-                const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((Math.abs(book.sizes[row]) / book.max) ** config.contrast * HEAT_LEVELS.length));
-                if (level < 1) continue;
-                context.fillStyle = HEAT_LEVELS[level];
-                context.fillRect(startX, yOf(book.prices[row]) - bandHeight / 2, plotWidth - startX, bandHeight + 0.5);
-            }
-        }
-        context.globalAlpha = 1;
-        if (config.showLadder && book && book.max > 0) {
-            const rowHeight = Math.max(1, Math.abs(slope) * book.step - 0.5);
-            for (let row = 0; row < book.prices.length; row += 1) {
-                const size = book.sizes[row];
-                const length = (Math.abs(size) / book.max) * config.ladderWidth;
-                context.fillStyle = hexToRgba(size > 0 ? config.buyColor : config.sellColor, 0.55);
-                context.fillRect(plotWidth - length, yOf(book.prices[row]) - rowHeight / 2, length, rowHeight);
-            }
-        }
-        if (config.showTrades && config.showHistory) drawCandleDelta(yOf, plotWidth, firstRecorded, config);
-        if (config.showTrades) {
-            const floor = Math.max(1, config.minTrade);
-            for (const trade of trades) {
-                if (trade.notional < config.minTrade) continue;
+        const shown = [];
+        if (threshold > 0) {
+            for (const trade of big) {
+                if (trade.notional < threshold) continue;
                 const x = timeToX(trade.time);
-                if (x == null || x < -30 || x > plotWidth + 30) continue;
-                const radius = Math.min(24, 2.5 + Math.sqrt(trade.notional / floor) * 1.6);
+                const y = candleSeries.priceToCoordinate(trade.price);
+                if (x == null || y == null || x < -30 || x > plotWidth + 30) continue;
+                shown.push({ trade, x, y });
+            }
+        }
+        if (config.showZones) {
+            for (const { trade, x, y } of shown) {
+                if (trade.notional < threshold * config.zoneMultiple) continue;
                 const tone = trade.side === 'buy' ? config.buyColor : config.sellColor;
-                context.beginPath();
-                context.arc(x, yOf(trade.price), radius, 0, Math.PI * 2);
-                context.fillStyle = hexToRgba(tone, 0.45);
-                context.fill();
-                context.strokeStyle = tone;
-                context.lineWidth = 1;
-                context.stroke();
+                context.fillStyle = hexToRgba(tone, 0.16);
+                context.fillRect(x, y - 3, plotWidth - x, 6);
+                context.fillStyle = tone;
+                const label = flowMoney(trade.notional);
+                context.fillText(label, plotWidth - context.measureText(label).width - 6, y - 5);
+            }
+        }
+        for (const { trade, x, y } of shown) {
+            const radius = Math.min(26, 3 + Math.sqrt(trade.notional / threshold) * 3);
+            const tone = trade.side === 'buy' ? config.buyColor : config.sellColor;
+            context.beginPath();
+            context.arc(x, y, radius, 0, Math.PI * 2);
+            context.fillStyle = hexToRgba(tone, 0.32);
+            context.fill();
+            context.strokeStyle = tone;
+            context.lineWidth = 1;
+            context.stroke();
+            if (radius >= 15) {
+                const label = flowMoney(trade.notional);
+                context.fillStyle = '#ffffff';
+                context.fillText(label, x - context.measureText(label).width / 2, y + 4);
             }
         }
         context.restore();
-        if (status !== 'live') {
-            notice(status === 'error' ? 'Carnet d’ordres : données indisponibles' : 'Carnet d’ordres : connexion…');
-        } else {
-            const recorded = columns.length > 0 ? columns.at(-1).time - columns[0].time : 0;
-            const secondsPerPixel = (INTERVAL_SECONDS[interval] ?? 60) / Math.max(0.01, chart.timeScale().options().barSpacing);
-            if (recorded / secondsPerPixel < 24) {
-                const span = recorded < 90 ? `${Math.round(recorded)} s` : `${Math.round(recorded / 60)} min`;
-                notice((INTERVAL_SECONDS[interval] ?? 60) > 900
-                    ? `Carnet d’ordres : ${span} enregistrées, invisibles à cette échelle. Passe en 1 min ou 5 min.`
-                    : `Carnet d’ordres : enregistrement en direct (${span}). La carte se remplit de gauche à droite tant que la page reste ouverte.`);
-            }
-        }
+        if (loading) notice('Order flow : chargement des transactions récentes…');
         return null;
+    };
+
+    // ── Named, clickable tags on the right of each position line ──
+    const tagLayer = document.createElement('div');
+    tagLayer.className = 'trade-tags';
+    chartHost.parentElement.append(tagLayer);
+    let tradeTags = [];
+    let closeArmed = { id: null, timer: null };
+    const signedMoney = (value) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+    const tagButton = (label, title, className, run) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `trade-tag__button ${className}`;
+        button.textContent = label;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.addEventListener('pointerdown', (event) => event.stopPropagation());
+        button.addEventListener('click', (event) => {
+            event.stopPropagation();
+            run(button);
+        });
+        return button;
+    };
+    const setLevel = (position, kind, price) => {
+        const levels = { take_profit: position.take_profit_price ?? null, stop_loss: position.stop_loss_price ?? null };
+        levels[kind === 'tp' ? 'take_profit' : 'stop_loss'] = price;
+        position.take_profit_price = levels.take_profit;
+        position.stop_loss_price = levels.stop_loss;
+        onBracketsChange?.(position, levels);
+        renderTradeLines();
+    };
+    const addLevel = (position, kind) => {
+        const last = candles.at(-1)?.close;
+        if (!(last > 0)) return;
+        // One percent away from the current price, on the winning side for a target and the losing side for a stop.
+        const direction = (position.side === 'short' ? -1 : 1) * (kind === 'tp' ? 1 : -1);
+        setLevel(position, kind, roundPrice(last * (1 + direction * 0.01)));
+    };
+    const renderTradeTags = () => {
+        tagLayer.replaceChildren();
+        tradeTags = [];
+        for (const line of tradeLines) {
+            if (line.owner === 'draft' || !line.owner?.id) continue;
+            const position = line.owner;
+            const tag = document.createElement('div');
+            tag.className = `trade-tag trade-tag--${line.kind}`;
+            const text = document.createElement('span');
+            text.className = 'trade-tag__text';
+            tag.append(text);
+            if (line.kind === 'entry') {
+                if (position.take_profit_price == null) tag.append(tagButton('+ TP', 'Ajouter un take profit : objectif de gain, à 1 % du cours, à glisser ensuite', 'trade-tag__button--tp', () => addLevel(position, 'tp')));
+                if (position.stop_loss_price == null) tag.append(tagButton('+ SL', 'Ajouter un stop loss : limite de perte, à 1 % du cours, à glisser ensuite', 'trade-tag__button--sl', () => addLevel(position, 'sl')));
+                const armed = closeArmed.id === position.id;
+                tag.append(tagButton(armed ? 'Confirmer la fermeture' : '✕ Fermer', 'Fermer cette position au prix du marché', `trade-tag__button--close${armed ? ' is-armed' : ''}`, () => {
+                    if (closeArmed.id === position.id) {
+                        window.clearTimeout(closeArmed.timer);
+                        closeArmed = { id: null, timer: null };
+                        onClosePosition?.(position);
+                        return;
+                    }
+                    window.clearTimeout(closeArmed.timer);
+                    closeArmed = { id: position.id, timer: window.setTimeout(() => { closeArmed = { id: null, timer: null }; renderTradeTags(); }, 4000) };
+                    renderTradeTags();
+                }));
+            } else if (line.kind === 'tp' || line.kind === 'sl') {
+                tag.append(tagButton('✕', line.kind === 'tp' ? 'Retirer le take profit' : 'Retirer le stop loss', 'trade-tag__button--remove', () => setLevel(position, line.kind, null)));
+            } else {
+                continue;
+            }
+            tagLayer.append(tag);
+            tradeTags.push({ tag, text, line });
+        }
+    };
+    const updateTradeTags = (width) => {
+        if (tradeTags.length === 0) return;
+        const right = (chart.priceScale('right').width() || 0) + 6;
+        const plotHeight = chart.panes()[0]?.getHeight?.() ?? chartHost.clientHeight;
+        const last = candles.at(-1)?.close;
+        for (const { tag, text, line } of tradeTags) {
+            const price = line.priceLine.options().price;
+            const y = candleSeries.priceToCoordinate(price);
+            const visible = y != null && y > 10 && y < plotHeight - 10;
+            if (tag.hidden === visible) tag.hidden = !visible;
+            if (!visible) continue;
+            tag.style.top = `${y}px`;
+            tag.style.right = `${right}px`;
+            const position = line.owner;
+            const direction = position.side === 'short' ? -1 : 1;
+            const quantity = Number(position.quantity);
+            const entry = Number(position.entry_price);
+            let label;
+            if (line.kind === 'entry') {
+                const result = direction * quantity * ((last ?? entry) - entry);
+                label = `${direction < 0 ? 'Short' : 'Long'} ${Number(position.leverage)}× · ${quantity.toLocaleString('fr-FR', { maximumFractionDigits: 6 })} · ${signedMoney(result)}`;
+                tag.dataset.tone = result >= 0 ? 'up' : 'down';
+            } else {
+                const result = direction * quantity * (price - entry);
+                label = `⇕ ${line.kind === 'tp' ? 'Take profit' : 'Stop loss'} · ${formatQuote(price)} · ${signedMoney(result)}`;
+            }
+            if (text.textContent !== label) text.textContent = label;
+        }
     };
 
     const drawOverlay = () => {
@@ -2689,7 +2683,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
         context.clearRect(0, 0, width, height);
         context.font = '11px Inter, system-ui, sans-serif';
-        if (settings.indicators.orderflow.enabled) drawOrderFlow(width, height);
+        if (settings.indicators.orderflow.enabled) drawOrderFlow(width);
         if (settings.indicators.footprint.enabled) drawFootprint(width, height);
         drawBollingerFill();
         drawCustomBands();
@@ -2698,6 +2692,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             for (const shape of drawings()) drawShape(shape, width, shape === selected);
         }
         if (pendingPoint && hoverPoint) drawShape({ type: activeTool, a: pendingPoint, b: hoverPoint, style: settings.tools[activeTool] }, width, false);
+        updateTradeTags(width);
         requestAnimationFrame(drawOverlay);
     };
 

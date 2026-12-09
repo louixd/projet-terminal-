@@ -190,20 +190,21 @@ export const INDICATOR_DEFS = {
         ]
     },
     orderflow: {
-        label: 'Order flow · Carnet d’ordres (carte de liquidité)',
+        label: 'Order flow · Delta cumulé et grosses transactions',
         enabled: false,
-        summary: (values) => `±${values.range} % · cryptos`,
+        pane: true,
+        summary: (values) => `${values.bubbleMin > 0 ? `≥ ${Math.round(values.bubbleMin / 1000)} k$` : 'seuil auto'} · cryptos`,
         params: [
-            number('range', 'Profondeur affichée (± % du prix)', 1.5, 0.2, 5, 0.1),
-            number('contrast', 'Contraste (plus bas = plus lumineux)', 0.5, 0.2, 2, 0.05),
-            number('opacity', 'Opacité de la carte de chaleur', 0.75, 0.1, 1, 0.05),
-            toggle('showHistory', 'Solde acheteurs / vendeurs des bougies passées', true),
-            toggle('showTrades', 'Afficher les transactions (bulles)', true),
-            number('minTrade', 'Transaction minimale affichée (USD par seconde)', 50000, 0, 10000000, 5000),
+            toggle('showCvd', 'Afficher le delta cumulé (panneau sous le graphique)', true),
+            color('cvdColor', 'Couleur du delta cumulé', '#38bdf8'),
+            lineWidth(2),
+            toggle('showTrades', 'Afficher les grosses transactions (bulles)', true),
+            number('bubbleMin', 'Taille minimale d’une bulle en USD (0 = automatique)', 0, 0, 100000000, 1000),
+            toggle('showZones', 'Prolonger les plus grosses en zones de prix', true),
+            number('zoneMultiple', 'Zone à partir de (× la taille minimale)', 4, 1.5, 50, 0.5),
+            number('history', 'Transactions chargées à l’ouverture (minutes)', 60, 5, 480, 5),
             color('buyColor', 'Achats agressifs', '#34d399'),
-            color('sellColor', 'Ventes agressives', '#f87171'),
-            toggle('showLadder', 'Afficher le carnet actuel à droite', true),
-            number('ladderWidth', 'Largeur du carnet (px)', 90, 30, 300, 10)
+            color('sellColor', 'Ventes agressives', '#f87171')
         ]
     },
     atr: {
