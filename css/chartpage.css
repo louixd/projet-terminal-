@@ -1606,3 +1606,43 @@ body {
 .trade-tag__button--close { border-color: #bd3545; background: #bd3545; color: #fff; font-weight: 750; }
 .trade-tag__button--close.is-armed { background: #f23645; border-color: #fff; }
 .trade-tag__button--remove { padding: 2px 5px; border-color: transparent; background: none; color: inherit; }
+
+/* Notifications at the bottom left (take profit, stop loss, liquidation) */
+.trade-toasts { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; max-width: min(360px, calc(100vw - 32px)); pointer-events: none; }
+.trade-toast { position: relative; display: grid; gap: 2px; padding: 10px 34px 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); pointer-events: auto; }
+.trade-toast strong { font-size: 13px; }
+.trade-toast--up { border-left-color: var(--up); }
+.trade-toast--up strong { color: var(--up); }
+.trade-toast--down { border-left-color: var(--down); }
+.trade-toast--down strong { color: var(--down); }
+.trade-toast__close { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+
+/* Options panel: stats, three small charts and the live flow */
+.options-panel { width: min(1100px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; }
+.options-panel[open] { display: flex; flex-direction: column; }
+.options-panel__switch { display: flex; gap: 4px; margin-left: auto; margin-right: 8px; }
+.options-panel__switch [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.options-panel__scroll { overflow: auto; padding-bottom: 8px; }
+.options-panel__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 12px 16px 4px; }
+.options-panel__stat { padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
+.options-panel__stat dt { color: var(--muted); font-size: 11px; }
+.options-panel__stat dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.options-panel .is-up { color: var(--up); }
+.options-panel .is-down { color: var(--down); }
+.options-panel__note { margin: 4px 16px; color: var(--muted); font-size: 12px; }
+.options-panel__charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; padding: 8px 16px; }
+.options-panel__charts figure { margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
+.options-panel__charts figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.options-panel__charts canvas { display: block; width: 100%; height: 170px; color: var(--muted); }
+.options-panel select { padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-3); color: var(--text); font: inherit; font-size: 12px; }
+.options-panel__flow-header { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 8px 16px 0; font-size: 12px; color: var(--muted); }
+.options-panel__flow-header h3 { margin: 0 auto 0 0; color: var(--text); font-size: 14px; }
+.options-panel__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 16px; font-size: 12px; font-weight: 650; }
+.options-panel__balance { flex: 1 1 120px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--up) var(--share, 50%), var(--down) var(--share, 50%)); }
+.options-panel__count { flex-basis: 100%; color: var(--muted); font-weight: 400; }
+.options-panel__table { width: calc(100% - 32px); margin: 0 16px; font-variant-numeric: tabular-nums; }
+.options-panel__table tr.is-up .options-panel__contract { color: var(--up); }
+.options-panel__table tr.is-down .options-panel__contract { color: var(--down); }
+.options-panel__table td { color: var(--text); }
+.options-panel__big { font-weight: 800; }
+.options-panel__status { padding: 8px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }

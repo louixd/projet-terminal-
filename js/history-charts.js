@@ -55,6 +55,34 @@ export const buildEquityCurve = (history, initialBalance, totalRealized) => {
     return { equity: uniqueTimes(equity), pnl: uniqueTimes(pnl), drawdown, start };
 };
 
+// Figures a trader checks beyond the win rate, from the closed trades in chronological order.
+export const tradeStatistics = (history) => {
+    const results = history
+        .filter((trade) => trade.closed_at && trade.realized_pnl != null)
+        .sort((first, second) => new Date(first.closed_at) - new Date(second.closed_at))
+        .map((trade) => Number(trade.realized_pnl));
+    const wins = results.filter((value) => value > 0);
+    const losses = results.filter((value) => value < 0);
+    const sum = (list) => list.reduce((total, value) => total + value, 0);
+    let winStreak = 0;
+    let lossStreak = 0;
+    let run = 0;
+    for (const value of results) {
+        run = value > 0 ? Math.max(1, run + 1) : value < 0 ? Math.min(-1, run - 1) : 0;
+        winStreak = Math.max(winStreak, run);
+        lossStreak = Math.max(lossStreak, -run);
+    }
+    return {
+        count: results.length,
+        profitFactor: losses.length ? sum(wins) / -sum(losses) : null,
+        averageWin: wins.length ? sum(wins) / wins.length : null,
+        averageLoss: losses.length ? sum(losses) / losses.length : null,
+        expectancy: results.length ? sum(results) / results.length : null,
+        winStreak,
+        lossStreak
+    };
+};
+
 export const renderHistoryCharts = ({ equityHost, pnlHost, history, initialBalance, totalRealized }) => {
     const curve = buildEquityCurve(history, initialBalance, totalRealized);
     if (curve.equity.length === 0) {

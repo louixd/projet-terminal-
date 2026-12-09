@@ -2,6 +2,8 @@ import { supabase } from './supabase.js';
 import { createMarketChart } from './market-chart.js';
 import { renderHistoryCharts } from './history-charts.js';
 import { pullWorkspace, scheduleWorkspacePush } from './workspace-sync.js';
+import { tradeStatistics } from './history-charts.js';
+import { openOptionsPanel } from './options-panel.js';
 import { createReplayAccount, FEE_RATE } from './replay-trading.js';
 
 const authNotice = document.getElementById('paper-auth-notice');
@@ -78,6 +80,72 @@ const LAYOUT_KEY = 'tradio-chart-layout';
 // Extra charts open on cryptos: they load without any data key.
 const EXTRA_SYMBOLS = ['ETH/USD', 'SOL/USD', 'XRP/USD'];
 const extraCharts = [];
+
+// ── Where each chart was left (symbol and interval), restored on the next visit ──
+const VIEW_KEY = 'tradio-chart-view';
+const VIEW_INTERVALS = ['1min', '3min', '5min', '15min', '30min', '1h', '4h', '1day', '1week', '1month'];
+let savedView = [];
+try {
+    const stored = JSON.parse(localStorage.getItem(VIEW_KEY));
+    if (Array.isArray(stored)) {
+        savedView = stored.slice(0, 4).map((view) => ({
+            symbol: /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(view?.symbol ?? '') ? view.symbol : null,
+            interval: VIEW_INTERVALS.includes(view?.interval) ? view.interval : null
+        }));
+    }
+} catch {}
+function saveView() {
+    try {
+        localStorage.setItem(VIEW_KEY, JSON.stringify([marketChart, ...extraCharts.map((item) => item.chart)].map((chart) => ({ symbol: chart.symbol, interval: chart.interval }))));
+        scheduleWorkspacePush();
+    } catch {}
+}
+
+// ── Notifications at the bottom left: a position closed without the user asking ──
+const toastHost = document.createElement('div');
+toastHost.className = 'trade-toasts';
+toastHost.setAttribute('role', 'status');
+toastHost.setAttribute('aria-live', 'polite');
+document.body.append(toastHost);
+function showToast(title, text, tone) {
+    const toast = document.createElement('div');
+    toast.className = `trade-toast trade-toast--${tone}`;
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+    const body = document.createElement('span');
+    body.textContent = text;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'trade-toast__close';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Fermer la notification');
+    close.addEventListener('click', () => toast.remove());
+    toast.append(heading, body, close);
+    toastHost.append(toast);
+    window.setTimeout(() => toast.remove(), 12000);
+}
+let knownPositions = null;
+const closedByUser = new Set();
+function notifyClosedPositions(portfolio) {
+    const open = new Map((portfolio.positions ?? []).map((position) => [position.id, position]));
+    for (const [id, previous] of knownPositions ?? []) {
+        if (open.has(id) || closedByUser.delete(id)) continue;
+        const trade = (portfolio.history ?? []).find((item) => item.id === id);
+        const exit = Number(trade?.exit_price);
+        const near = (level) => level != null && exit > 0 && Math.abs(exit - Number(level)) / exit < 0.002;
+        let title = 'Position fermée';
+        let tone = 'neutral';
+        if (trade?.status === 'liquidated') [title, tone] = ['Position liquidée', 'down'];
+        else if (near(previous.take_profit_price)) [title, tone] = ['Take profit touché', 'up'];
+        else if (near(previous.stop_loss_price)) [title, tone] = ['Stop loss touché', 'down'];
+        else if (near(previous.limit_exit_price)) title = 'Sortie limite exécutée';
+        const parts = [`${previous.side === 'short' ? 'Short' : 'Long'} ${previous.symbol}`];
+        if (exit > 0) parts.push(`sortie à ${formatCurrency.format(exit)}`);
+        if (trade?.realized_pnl != null) parts.push(`P&L ${formatPnl(trade.realized_pnl)}`);
+        showToast(title, parts.join(' · '), tone);
+    }
+    knownPositions = open;
+}
 const bracketsHandler = (position, levels) => {
     if (!isAuthenticated && !replayAccount) {
         openLoginPrompt();
@@ -100,12 +168,14 @@ const closeHandler = (position) => {
 };
 
 const requestedSymbol = (new URLSearchParams(window.location.search).get('symbol') ?? '').trim().toUpperCase();
-const startSymbol = /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(requestedSymbol) ? requestedSymbol : 'BTC/USD';
+const startSymbol = /^[A-Z0-9][A-Z0-9.:/-]{0,19}$/.test(requestedSymbol) ? requestedSymbol : savedView[0]?.symbol ?? 'BTC/USD';
 symbolInput.value = startSymbol;
 
 const marketChart = createMarketChart({
     container: primaryChartElement,
     initialSymbol: startSymbol,
+    initialInterval: savedView[0]?.interval ?? '1day',
+    onViewChange: saveView,
     onSymbolChange: (symbol) => {
         symbolInput.value = symbol;
         syncDraft();
@@ -136,7 +206,7 @@ const applyLayout = (count) => {
         element.className = 'market-chart';
         element.innerHTML = chartTemplate;
         chartPanel.append(element);
-        const chart = createMarketChart({ container: element, initialSymbol: EXTRA_SYMBOLS[extraCharts.length], onBracketsChange: bracketsHandler, onClosePosition: closeHandler, onRiskTool: (plan) => useRiskPlan(plan) });
+        const chart = createMarketChart({ container: element, initialSymbol: savedView[extraCharts.length + 1]?.symbol ?? EXTRA_SYMBOLS[extraCharts.length], initialInterval: savedView[extraCharts.length + 1]?.interval ?? '1day', onViewChange: saveView, onBracketsChange: bracketsHandler, onClosePosition: closeHandler, onRiskTool: (plan) => useRiskPlan(plan) });
         chart.setPositions(lastPositions);
         extraCharts.push({ element, chart });
     }
@@ -446,6 +516,7 @@ function renderPortfolio(portfolio) {
         : 'Cours et ordres vérifiés en continu tant que cette page est ouverte.';
 
     renderPositions(portfolio.positions ?? []);
+    notifyClosedPositions(portfolio);
     lastPositions = portfolio.positions ?? [];
     marketChart.setPositions(lastPositions);
     extraCharts.forEach((item) => item.chart.setPositions(lastPositions));
@@ -487,13 +558,20 @@ function renderHistory(history, stats) {
     historyEmpty.hidden = history.length > 0;
     historyEmpty.textContent = 'Aucun trade clôturé pour le moment.';
     const closedCount = Number(stats.closed_count ?? 0);
+    const extra = tradeStatistics(history);
     const statItems = [
         ['Trades clôturés', String(closedCount)],
         ['Taux de réussite', closedCount ? `${Math.round((Number(stats.win_count ?? 0) / closedCount) * 100)} %` : '—'],
         ['P&L réalisé', closedCount ? formatPnl(stats.total_realized) : '—', stats.total_realized],
         ['Meilleur trade', stats.best_trade == null ? '—' : formatPnl(stats.best_trade), stats.best_trade],
         ['Pire trade', stats.worst_trade == null ? '—' : formatPnl(stats.worst_trade), stats.worst_trade],
-        ['Frais payés', closedCount ? formatCurrency.format(Number(stats.total_fees ?? 0)) : '—']
+        ['Frais payés', closedCount ? formatCurrency.format(Number(stats.total_fees ?? 0)) : '—'],
+        ['Ratio gain / perte', extra.profitFactor == null ? '—' : extra.profitFactor.toFixed(2).replace('.', ',')],
+        ['Gain moyen', extra.averageWin == null ? '—' : formatPnl(extra.averageWin), extra.averageWin],
+        ['Perte moyenne', extra.averageLoss == null ? '—' : formatPnl(extra.averageLoss), extra.averageLoss],
+        ['Espérance par trade', extra.expectancy == null ? '—' : formatPnl(extra.expectancy), extra.expectancy],
+        ['Série gagnante max', extra.count ? String(extra.winStreak) : '—'],
+        ['Série perdante max', extra.count ? String(extra.lossStreak) : '—']
     ];
     for (const [label, value, pnl] of statItems) {
         const item = makeElement('div', 'trade-history__stat');
@@ -539,6 +617,7 @@ document.getElementById('open-history').addEventListener('click', () => {
     historyDialog.showModal();
     renderHistoryGraphs();
 });
+document.getElementById('open-options')?.addEventListener('click', () => openOptionsPanel(marketChart.symbol));
 document.getElementById('close-history').addEventListener('click', () => historyDialog.close());
 historyDialog.addEventListener('click', (event) => {
     if (event.target === historyDialog) historyDialog.close();
@@ -601,6 +680,7 @@ const EMPTY_PORTFOLIO = { initial_balance: 100000, cash_balance: 100000, equity:
 const replayNotice = document.getElementById('paper-replay-notice');
 
 function startReplaySession(candle) {
+    knownPositions = null;
     replayAccount = createReplayAccount();
     replayAccount.setClock(candle.time);
     replayNotice.hidden = false;
@@ -612,6 +692,7 @@ function startReplaySession(candle) {
 }
 
 function endReplaySession() {
+    knownPositions = null;
     replayAccount = null;
     replayNotice.hidden = true;
     content.hidden = false;
@@ -699,6 +780,7 @@ async function getFunctionError(error, data) {
 }
 
 async function submitTrade(order, button) {
+    if (order.action === 'sell' && order.position_id) closedByUser.add(order.position_id);
     if (replayAccount) {
         submitReplayTrade(order, button);
         return;

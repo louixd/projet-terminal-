@@ -479,6 +479,7 @@ export const createChart = (host, initialOptions = {}) => {
         return base ? `${value >= base ? '+' : ''}${((value / base - 1) * 100).toFixed(2).replace('.', ',')} %` : null;
     };
     const tickKind = (time, previous) => {
+        if (options.timeScale.tickKindOf) return options.timeScale.tickKindOf(time, previous);
         if (previous == null) return 2;
         const a = new Date(time * 1000);
         const b = new Date(previous * 1000);

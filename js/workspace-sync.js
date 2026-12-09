@@ -2,7 +2,8 @@ import { supabase } from './supabase.js';
 
 // Keeps the chart workspace (appearance, indicators, drawings, layout) in the user's account
 // so it follows them across devices. localStorage stays the working copy.
-const KEYS = { settings: 'tradio-chart-settings-v2', drawings: 'tradio-chart-drawings', layout: 'tradio-chart-layout' };
+// The symbol and interval of each chart travel inside the settings document, under "view".
+const KEYS = { settings: 'tradio-chart-settings-v2', drawings: 'tradio-chart-drawings', layout: 'tradio-chart-layout', view: 'tradio-chart-view' };
 let userId = null;
 let timer = null;
 let lastPushed = '';
@@ -19,7 +20,9 @@ const readLocal = () => {
     try {
         layout = localStorage.getItem(KEYS.layout);
     } catch {}
-    return { settings: parse(KEYS.settings), drawings: parse(KEYS.drawings), layout: ['1', '2', '3', '4'].includes(layout) ? layout : null };
+    const settings = parse(KEYS.settings);
+    const view = parse(KEYS.view);
+    return { settings: settings && Array.isArray(view) ? { ...settings, view } : settings, drawings: parse(KEYS.drawings), layout: ['1', '2', '3', '4'].includes(layout) ? layout : null };
 };
 
 const push = async () => {
@@ -51,6 +54,7 @@ export const pullWorkspace = async () => {
             return false;
         }
         if (data.settings) localStorage.setItem(KEYS.settings, JSON.stringify(data.settings));
+        if (Array.isArray(data.settings?.view)) localStorage.setItem(KEYS.view, JSON.stringify(data.settings.view));
         if (data.drawings) localStorage.setItem(KEYS.drawings, JSON.stringify(data.drawings));
         if (data.layout) localStorage.setItem(KEYS.layout, data.layout);
         lastPushed = JSON.stringify(readLocal());

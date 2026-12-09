@@ -1,6 +1,8 @@
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
+import { createLiquidations } from './liquidations.js';
+import { OPTION_CURRENCIES, loadOptionChain, computeGex } from './options-data.js';
 import { createFootprint } from './footprint.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
@@ -214,12 +216,39 @@ const closeToClose = (list) => list.map((candle, index) => {
 const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text', 'hray', 'cross', 'pricelabel']);
 const POINT_HANDLE_TOOLS = new Set(['text', 'hray', 'cross', 'pricelabel']);
 const RISK_TOOLS = new Set(['longpos', 'shortpos']);
+// Seconds to add to a UTC timestamp to read it as New York wall-clock time (daylight saving included).
+const nyParts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+const nyOffsets = new Map();
+const nyOffset = (time) => {
+    const hour = Math.floor(time / 3600);
+    let offset = nyOffsets.get(hour);
+    if (offset === undefined) {
+        const parts = Object.fromEntries(nyParts.formatToParts(new Date(hour * 3600000)).map((part) => [part.type, Number(part.value)]));
+        offset = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) / 1000 - hour * 3600;
+        if (nyOffsets.size > 20000) nyOffsets.clear();
+        nyOffsets.set(hour, offset);
+    }
+    return offset;
+};
+// Trading sessions in New York time, without overlap: Asia 19:00–03:00, London 03:00–09:30, New York 09:30–16:00.
+const sessionOf = (time) => {
+    const offset = nyOffset(time);
+    const local = time + offset;
+    const day = Math.floor(local / 86400);
+    const hour = (local - day * 86400) / 3600;
+    const until = (dayIndex, hours) => dayIndex * 86400 + hours * 3600 - offset;
+    if (hour >= 19) return { key: 'asia', name: 'Asie', id: `asia${day + 1}`, ends: until(day + 1, 3) };
+    if (hour < 3) return { key: 'asia', name: 'Asie', id: `asia${day}`, ends: until(day, 3) };
+    if (hour < 9.5) return { key: 'london', name: 'Londres', id: `london${day}`, ends: until(day, 9.5) };
+    if (hour < 16) return { key: 'ny', name: 'New York', id: `ny${day}`, ends: until(day, 16) };
+    return { key: 'off', name: 'Hors session', id: `off${day}`, ends: until(day, 19) };
+};
 const INTERVAL_SECONDS = { '1min': 60, '3min': 180, '1month': 2592000, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
 let activeChartContainer = null;
 const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
 const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
 
-export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onClosePosition, onDraftChange, onRiskTool, onReplayStart, onReplayStep, onReplayEnd }) => {
+export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onClosePosition, onViewChange, onDraftChange, onRiskTool, onReplayStart, onReplayStep, onReplayEnd }) => {
     const settings = loadSettings();
     const drawingsBySymbol = readDrawings();
 
@@ -338,7 +367,14 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         if (footprint.base !== base || footprint.history !== wanted) footprint.start(base, wanted);
     };
-    const syncOrderFlow = () => syncFootprint();
+    const liquidations = createLiquidations();
+    const syncOrderFlow = () => {
+        syncFootprint();
+        const base = settings.indicators.liquidations.enabled && !replay ? cryptoBase(symbol) : null;
+        if (!base) {
+            if (liquidations.base) liquidations.stop();
+        } else if (liquidations.base !== base) liquidations.start(base);
+    };
 
     let symbol = initialSymbol;
     let interval = initialInterval;
@@ -444,10 +480,23 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const { type, background, gradient, backgroundBottom, up, down, borderUp, borderDown, wickUp, wickDown, grid, priceLine, scale, crosshair, timezone } = settings.chart;
         const light = isLightColor(background);
         const gridColor = grid ? (light ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.12)') : 'transparent';
-        const zone = timezone === 'local' ? undefined : 'UTC';
-        const formatter = (options) => new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: zone });
-        const tickFormats = [formatter({ year: 'numeric' }), formatter({ month: 'short' }), formatter({ day: 'numeric', month: 'short' }), formatter({ hour: '2-digit', minute: '2-digit' })];
-        const fullFormat = formatter({ dateStyle: 'medium', timeStyle: 'short' });
+        const zoneOf = () => ((INTERVAL_SECONDS[interval] ?? 0) >= 86400 || timezone === 'utc' ? 'UTC' : timezone === 'local' ? undefined : 'America/New_York');
+        const formats = new Map();
+        const formatsOf = (zone) => {
+            if (!formats.has(zone)) {
+                const formatter = (options) => new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: zone });
+                formats.set(zone, {
+                    ticks: [formatter({ year: 'numeric' }), formatter({ month: 'short' }), formatter({ day: 'numeric', month: 'short' }), formatter({ hour: '2-digit', minute: '2-digit' })],
+                    full: formatter({ dateStyle: 'medium', timeStyle: 'short' })
+                });
+            }
+            return formats.get(zone);
+        };
+        // The same instant read on the wall clock of the displayed zone, so a new day starts at its midnight.
+        const wallClock = (time) => {
+            const zone = zoneOf();
+            return new Date((time + (zone === 'UTC' ? 0 : zone ? nyOffset(time) : -new Date(time * 1000).getTimezoneOffset() * 60)) * 1000);
+        };
         chart.applyOptions({
             layout: {
                 background: gradient ? { type: 'gradient', topColor: background, bottomColor: backgroundBottom } : { type: 'solid', color: background },
@@ -455,8 +504,18 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             },
             grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
             crosshair: { mode: crosshair === 'magnet' ? CrosshairMode.Magnet : CrosshairMode.Normal },
-            localization: { timeFormatter: (time) => fullFormat.format(new Date(time * 1000)) },
-            timeScale: { tickMarkFormatter: (time, kind) => tickFormats[Math.min(kind, 3)].format(new Date(time * 1000)) }
+            localization: { timeFormatter: (time) => formatsOf(zoneOf()).full.format(new Date(time * 1000)) },
+            timeScale: {
+                tickMarkFormatter: (time, kind) => formatsOf(zoneOf()).ticks[Math.min(kind, 3)].format(new Date(time * 1000)),
+                tickKindOf: (time, previous) => {
+                    if (previous == null) return 2;
+                    const current = wallClock(time);
+                    const before = wallClock(previous);
+                    if (current.getUTCFullYear() !== before.getUTCFullYear()) return 0;
+                    if (current.getUTCMonth() !== before.getUTCMonth()) return 1;
+                    return current.getUTCDate() !== before.getUTCDate() ? 2 : 3;
+                }
+            }
         });
         chart.priceScale('right').applyOptions({ mode: { normal: 0, log: 1, percent: 2 }[scale] ?? 0 });
         container.style.setProperty('--chart-background', background);
@@ -2571,6 +2630,298 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return null;
     };
 
+    // ── Shared helpers of the overlays below ──
+    const plotArea = (width) => ({ plotWidth: width - (chart.priceScale('right').width() || 0), plotHeight: chart.panes()[0]?.getHeight?.() ?? chartHost.clientHeight });
+    const overlayNote = (text, width, y) => {
+        context.fillStyle = '#aaa1b3';
+        context.fillText(text, width / 2 - context.measureText(text).width / 2, y);
+    };
+    const visibleIndexes = () => {
+        const range = chart.timeScale().getVisibleLogicalRange();
+        if (!range || candles.length === 0) return null;
+        const from = Math.max(0, Math.floor(range.from));
+        const to = Math.min(candles.length - 1, Math.ceil(range.to));
+        return from <= to ? [from, to] : null;
+    };
+    const candleX = (index) => chart.timeScale().logicalToCoordinate(index);
+    const clipPlot = (plotWidth, plotHeight) => {
+        context.save();
+        context.beginPath();
+        context.rect(0, 0, plotWidth, plotHeight);
+        context.clip();
+    };
+
+    // ── Sessions: tinted background, high / low box and the session running now ──
+    let sessionCache = { key: '', groups: [] };
+    const drawSessions = (width) => {
+        const config = settings.indicators.sessions;
+        const { plotWidth, plotHeight } = plotArea(width);
+        const colors = { asia: config.asiaColor, london: config.londonColor, ny: config.nyColor };
+        if (config.showBadge) {
+            const now = Date.now() / 1000;
+            const current = sessionOf(now);
+            const left = Math.max(0, current.ends - now);
+            const text = `Session : ${current.name} · ${current.key === 'off' ? 'Asie dans' : 'fin dans'} ${Math.floor(left / 3600)} h ${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}`;
+            const textWidth = context.measureText(text).width;
+            const x = plotWidth - textWidth - 12;
+            context.fillStyle = 'rgba(21, 17, 27, 0.78)';
+            context.fillRect(x - 20, 6, textWidth + 28, 19);
+            context.fillStyle = colors[current.key] ?? '#aaa1b3';
+            context.beginPath();
+            context.arc(x - 9, 15.5, 4, 0, Math.PI * 2);
+            context.fill();
+            context.fillStyle = '#e9e4f0';
+            context.fillText(text, x, 19.5);
+        }
+        if (!config.showBands && !config.showRange) return;
+        if ((INTERVAL_SECONDS[interval] ?? 86400) > 3600) return overlayNote('Sessions : visibles jusqu’à l’unité de temps 1 h', width, 126);
+        const visible = visibleIndexes();
+        if (!visible) return;
+        const [from, to] = visible;
+        const key = [symbol, interval, from, to, candles.length, candles[to].high, candles[to].low].join('|');
+        if (key !== sessionCache.key) {
+            const groups = [];
+            let current = null;
+            for (let index = from; index <= to; index += 1) {
+                const session = sessionOf(candles[index].time);
+                if (!current || current.id !== session.id) {
+                    current = { id: session.id, key: session.key, name: session.name, first: index, last: index, high: candles[index].high, low: candles[index].low };
+                    groups.push(current);
+                } else {
+                    current.last = index;
+                    current.high = Math.max(current.high, candles[index].high);
+                    current.low = Math.min(current.low, candles[index].low);
+                }
+            }
+            sessionCache = { key, groups: groups.filter((group) => group.key !== 'off') };
+        }
+        const half = chart.timeScale().options().barSpacing / 2;
+        clipPlot(plotWidth, plotHeight);
+        for (const group of sessionCache.groups) {
+            const left = candleX(group.first);
+            const right = candleX(group.last);
+            if (left == null || right == null) continue;
+            const x = left - half;
+            const span = right - left + half * 2;
+            const tone = colors[group.key];
+            if (config.showBands) {
+                context.fillStyle = hexToRgba(tone, config.opacity);
+                context.fillRect(x, 0, span, plotHeight);
+            }
+            const top = candleSeries.priceToCoordinate(group.high);
+            const bottom = candleSeries.priceToCoordinate(group.low);
+            if (config.showRange && top != null && bottom != null) {
+                context.strokeStyle = hexToRgba(tone, 0.75);
+                context.lineWidth = 1;
+                context.strokeRect(x + 0.5, top, span - 1, bottom - top);
+            }
+            if (span > 44) {
+                context.fillStyle = tone;
+                context.fillText(group.name, x + 4, config.showRange && top != null ? Math.max(40, top - 4) : 40);
+            }
+        }
+        context.restore();
+        return null;
+    };
+
+    // ── Volume profile of each session, with the previous session's levels carried forward ──
+    let profileCache = { key: '', days: [] };
+    const drawSessionProfile = (width) => {
+        const config = settings.indicators.sessionProfile;
+        if ((INTERVAL_SECONDS[interval] ?? 86400) >= 86400) return overlayNote('Volume profile par séance : choisis une unité de temps inférieure à 1 jour', width, 78);
+        const visible = visibleIndexes();
+        if (!visible) return null;
+        const shift = Number(config.start) * 3600;
+        const dayOf = (time) => Math.floor((time + nyOffset(time) - shift) / 86400);
+        let [from, to] = visible;
+        const firstDay = dayOf(candles[from].time);
+        const lastDay = dayOf(candles[to].time);
+        if (lastDay - firstDay > 60) return overlayNote('Volume profile par séance : zoome pour afficher moins de 60 séances', width, 78);
+        while (from > 0 && dayOf(candles[from - 1].time) === firstDay) from -= 1;
+        while (to < candles.length - 1 && dayOf(candles[to + 1].time) === lastDay) to += 1;
+        const key = [symbol, interval, from, to, candles.length, candles.at(-1).volume, config.rows, config.valueArea, config.start].join('|');
+        if (key !== profileCache.key) {
+            const days = [];
+            let current = null;
+            for (let index = from; index <= to; index += 1) {
+                const day = dayOf(candles[index].time);
+                if (!current || current.day !== day) {
+                    current = { day, first: index, last: index };
+                    days.push(current);
+                } else current.last = index;
+            }
+            for (const day of days) day.profile = computeProfile(candles.slice(day.first, day.last + 1), config.rows, config.valueArea);
+            profileCache = { key, days };
+        }
+        const { plotWidth, plotHeight } = plotArea(width);
+        const half = chart.timeScale().options().barSpacing / 2;
+        clipPlot(plotWidth, plotHeight);
+        profileCache.days.forEach((day, position) => {
+            const profile = day.profile;
+            const left = candleX(day.first);
+            const right = candleX(day.last);
+            if (!profile || left == null || right == null) return;
+            const x = left - half;
+            const span = right - left + half * 2;
+            const maxWidth = span * (config.width / 100);
+            if (x < plotWidth && x + span > 0) {
+                profile.buckets.forEach((bucket, row) => {
+                    const top = candleSeries.priceToCoordinate(profile.low + (row + 1) * profile.step);
+                    const bottom = candleSeries.priceToCoordinate(profile.low + row * profile.step);
+                    if (top == null || bottom == null) return;
+                    const barHeight = Math.max(1, bottom - top - 1);
+                    const upWidth = (bucket.up / profile.maxVolume) * maxWidth;
+                    const downWidth = (bucket.down / profile.maxVolume) * maxWidth;
+                    const alpha = Math.min(1, config.opacity * (profile.inValueArea.has(row) ? 1.6 : 0.8));
+                    context.fillStyle = hexToRgba(config.upColor, alpha);
+                    context.fillRect(x, top, upWidth, barHeight);
+                    context.fillStyle = hexToRgba(config.downColor, alpha);
+                    context.fillRect(x + upWidth, top, downWidth, barHeight);
+                });
+                context.strokeStyle = hexToRgba('#aaa1b3', 0.35);
+                context.lineWidth = 1;
+                strokeLine({ x, y: 0 }, { x, y: plotHeight }, { style: 'dotted' });
+                const pocY = candleSeries.priceToCoordinate(profile.poc);
+                if (config.showPoc && pocY != null) {
+                    context.strokeStyle = config.pocColor;
+                    strokeLine({ x, y: pocY }, { x: x + span, y: pocY }, { style: 'solid' });
+                }
+            }
+            if (!config.extend) return;
+            const next = profileCache.days[position + 1];
+            const start = x + span;
+            const nextRight = next ? candleX(next.last) : null;
+            const end = next && nextRight != null ? nextRight + half : plotWidth;
+            if (end <= start || start > plotWidth || end < 0) return;
+            for (const [name, level, tone] of [['POC', profile.poc, config.pocColor], ['VAH', profile.vah, '#aaa1b3'], ['VAL', profile.val, '#aaa1b3']]) {
+                const y = candleSeries.priceToCoordinate(level);
+                if (y == null) continue;
+                context.strokeStyle = hexToRgba(tone, 0.85);
+                context.lineWidth = 1;
+                strokeLine({ x: start, y }, { x: end, y }, { style: 'dashed' });
+                const label = `${name} veille`;
+                context.fillStyle = tone;
+                context.fillText(label, Math.min(end, plotWidth) - context.measureText(label).width - 4, y - 3);
+            }
+        });
+        context.restore();
+        return null;
+    };
+
+    // ── GEX: gamma exposure per strike from the Deribit option chain ──
+    let gexState = { currency: null, scope: null, data: null, loadedAt: 0, loading: false, failed: false };
+    const drawGex = (width) => {
+        const config = settings.indicators.gex;
+        const base = cryptoBase(symbol);
+        if (!OPTION_CURRENCIES.includes(base)) return overlayNote('GEX : disponible sur BTC et ETH (options Deribit)', width, 94);
+        if (gexState.currency !== base || gexState.scope !== config.expiry) gexState = { currency: base, scope: config.expiry, data: null, loadedAt: 0, loading: false, failed: false };
+        if (!gexState.loading && Date.now() - gexState.loadedAt > 60000) {
+            const target = gexState;
+            target.loading = true;
+            target.loadedAt = Date.now();
+            loadOptionChain(base).then((chain) => {
+                target.data = computeGex(chain, target.scope);
+                target.failed = false;
+            }).catch((error) => {
+                console.error('Unable to load the option chain:', error);
+                target.failed = true;
+            }).finally(() => {
+                target.loading = false;
+            });
+        }
+        const gex = gexState.data;
+        if (!gex) return overlayNote(gexState.failed ? 'GEX : Deribit ne répond pas, nouvel essai dans une minute' : 'GEX : chargement des options…', width, 94);
+        const { plotWidth, plotHeight } = plotArea(width);
+        if (!(gex.max > 0)) return overlayNote('GEX : aucune position ouverte sur ces échéances', width, 94);
+        const maxWidth = plotWidth * (config.width / 100);
+        clipPlot(plotWidth, plotHeight);
+        gex.rows.forEach((row, index) => {
+            const y = candleSeries.priceToCoordinate(row.strike);
+            if (y == null || y < -10 || y > plotHeight + 10) return;
+            const neighbour = gex.rows[index + 1] ?? gex.rows[index - 1];
+            const gap = neighbour ? Math.abs((candleSeries.priceToCoordinate(neighbour.strike) ?? y) - y) : 8;
+            const barHeight = Math.max(2, Math.min(14, gap - 1));
+            const callWidth = (row.call / gex.max) * maxWidth;
+            const putWidth = (-row.put / gex.max) * maxWidth;
+            const start = config.side === 'right' ? plotWidth - 4 - callWidth - putWidth : 4;
+            context.fillStyle = hexToRgba(config.callColor, config.opacity);
+            context.fillRect(start, y - barHeight / 2, callWidth, barHeight);
+            context.fillStyle = hexToRgba(config.putColor, config.opacity);
+            context.fillRect(start + callWidth, y - barHeight / 2, putWidth, barHeight);
+        });
+        const total = `GEX net ${gex.total >= 0 ? '+' : '−'}${flowMoney(Math.abs(gex.total))} pour 1 %`;
+        if (config.showLevels) {
+            const levels = [
+                [gex.flip, config.flipColor, `Bascule du gamma ${gex.flip == null ? '' : formatQuote(gex.flip)} · ${total}`],
+                [gex.callWall, config.callColor, `Mur de calls ${gex.callWall == null ? '' : formatQuote(gex.callWall)}`],
+                [gex.putWall, config.putColor, `Mur de puts ${gex.putWall == null ? '' : formatQuote(gex.putWall)}`]
+            ];
+            for (const [level, tone, label] of levels) {
+                const y = level == null ? null : candleSeries.priceToCoordinate(level);
+                if (y == null) continue;
+                context.strokeStyle = tone;
+                context.lineWidth = 1;
+                strokeLine({ x: 0, y }, { x: plotWidth, y }, { style: 'dashed' });
+                context.fillStyle = tone;
+                context.fillText(label, plotWidth * 0.3, y - 4);
+            }
+        }
+        context.restore();
+        if (!config.showLevels || gex.flip == null) {
+            context.fillStyle = '#aaa1b3';
+            context.fillText(total, 8, plotHeight - 24);
+        }
+        return null;
+    };
+
+    // ── Forced liquidations as diamonds: orange = longs closed by force, cyan = shorts ──
+    const drawLiquidations = (width) => {
+        const config = settings.indicators.liquidations;
+        if (!cryptoBase(symbol)) return overlayNote('Liquidations : disponibles uniquement sur les cryptos', width, 110);
+        if (replay) return null;
+        const { plotWidth, plotHeight } = plotArea(width);
+        const { events, status } = liquidations.state;
+        const hourAgo = Date.now() / 1000 - 3600;
+        let longs = 0;
+        let shorts = 0;
+        clipPlot(plotWidth, plotHeight);
+        for (const item of events) {
+            if (item.time >= hourAgo) {
+                if (item.side === 'long') longs += item.notional;
+                else shorts += item.notional;
+            }
+            if (item.notional < config.minSize) continue;
+            const x = timeToX(item.time);
+            const y = candleSeries.priceToCoordinate(item.price);
+            if (x == null || y == null || x < -20 || x > plotWidth + 20) continue;
+            const size = Math.min(18, 4 + Math.sqrt(item.notional / Math.max(1000, config.minSize)) * 2);
+            const tone = item.side === 'long' ? config.longColor : config.shortColor;
+            context.beginPath();
+            context.moveTo(x, y - size);
+            context.lineTo(x + size, y);
+            context.lineTo(x, y + size);
+            context.lineTo(x - size, y);
+            context.closePath();
+            context.fillStyle = hexToRgba(tone, 0.35);
+            context.fill();
+            context.strokeStyle = tone;
+            context.lineWidth = 1;
+            context.stroke();
+            if (size >= 12) {
+                const label = flowMoney(item.notional);
+                context.fillStyle = tone;
+                context.fillText(label, x + size + 3, y + 4);
+            }
+        }
+        context.restore();
+        if (config.showTotals) {
+            const text = `Liquidations sur 1 h · longs ${flowMoney(longs)} · shorts ${flowMoney(shorts)}${status === 'live' ? '' : ' · connexion…'}${events.length ? '' : ' · en écoute depuis l’ouverture de la page'}`;
+            context.fillStyle = '#aaa1b3';
+            context.fillText(text, 8, plotHeight - 8);
+        }
+        return null;
+    };
+
     // ── Named, clickable tags on the right of each position line ──
     const tagLayer = document.createElement('div');
     tagLayer.className = 'trade-tags';
@@ -2666,7 +3017,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 tag.dataset.tone = result >= 0 ? 'up' : 'down';
             } else {
                 const result = direction * quantity * (price - entry);
-                label = `⇕ ${line.kind === 'tp' ? 'Take profit' : 'Stop loss'} · ${formatQuote(price)} · ${signedMoney(result)}`;
+                const other = line.kind === 'tp' ? position.stop_loss_price : position.take_profit_price;
+                const reward = direction * ((line.kind === 'tp' ? price : Number(other)) - entry);
+                const risk = direction * (entry - (line.kind === 'tp' ? Number(other) : price));
+                const ratio = other != null && reward > 0 && risk > 0 ? ` · R/R ${(reward / risk).toFixed(2).replace('.', ',')}` : '';
+                label = `⇕ ${line.kind === 'tp' ? 'Take profit' : 'Stop loss'} · ${formatQuote(price)} · ${signedMoney(result)}${ratio}`;
             }
             if (text.textContent !== label) text.textContent = label;
         }
@@ -2683,6 +3038,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
         context.clearRect(0, 0, width, height);
         context.font = '11px Inter, system-ui, sans-serif';
+        if (settings.indicators.sessions.enabled) drawSessions(width);
+        if (settings.indicators.sessionProfile.enabled) drawSessionProfile(width);
+        if (settings.indicators.gex.enabled) drawGex(width);
+        if (settings.indicators.liquidations.enabled) drawLiquidations(width);
         if (settings.indicators.orderflow.enabled) drawOrderFlow(width);
         if (settings.indicators.footprint.enabled) drawFootprint(width, height);
         drawBollingerFill();
@@ -2719,6 +3078,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         symbolLabel.textContent = next;
         select(null);
         onSymbolChange?.(symbol);
+        onViewChange?.();
         loadCandles();
     };
     container.querySelector('[data-chart-symbol-form]').addEventListener('submit', (event) => event.preventDefault());
@@ -2727,6 +3087,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     container.querySelector('[data-chart-compare]')?.addEventListener('click', () => openSymbolSearch({ current: settings.compareSymbol || symbol, onPick: setCompare }));
     container.querySelector('[data-chart-interval]').addEventListener('change', (event) => {
         interval = event.target.value;
+        onViewChange?.();
         loadCandles();
     });
     // One button per family in the side bar; the other tools of the family open in a menu beside it.
@@ -2936,6 +3297,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     return {
         get symbol() {
             return symbol;
+        },
+        get interval() {
+            return interval;
         },
         get replayPrice() {
             return replay ? candles.at(-1)?.close ?? null : null;

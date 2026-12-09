@@ -53,9 +53,10 @@ export const CHART_DEF = {
             { value: 'normal', label: 'Libre' },
             { value: 'magnet', label: 'Aimanté sur les bougies' }
         ]),
-        select('timezone', 'Fuseau horaire', 'utc', [
-            { value: 'utc', label: 'UTC' },
-            { value: 'local', label: 'Heure locale' }
+        select('timezone', 'Fuseau horaire', 'ny', [
+            { value: 'ny', label: 'New York (sessions US)' },
+            { value: 'local', label: 'Heure locale' },
+            { value: 'utc', label: 'UTC' }
         ])
     ]
 };
@@ -207,6 +208,72 @@ export const INDICATOR_DEFS = {
             color('sellColor', 'Ventes agressives', '#f87171')
         ]
     },
+    liquidations: {
+        label: 'Liquidations en direct (contrats perpétuels)',
+        enabled: false,
+        summary: (values) => `≥ ${Math.round(values.minSize / 1000)} k$ · cryptos`,
+        params: [
+            number('minSize', 'Liquidation minimale affichée (USD)', 10000, 0, 10000000, 1000),
+            color('longColor', 'Longs liquidés', '#fb923c'),
+            color('shortColor', 'Shorts liquidés', '#22d3ee'),
+            toggle('showTotals', 'Afficher le total de la dernière heure', true)
+        ]
+    },
+    gex: {
+        label: 'Options · GEX (exposition gamma, BTC et ETH)',
+        enabled: false,
+        summary: (values) => GEX_SCOPE_LABELS[values.expiry] ?? '',
+        params: [
+            select('expiry', 'Échéances prises en compte', 'near', [
+                { value: 'near', label: 'Échéance la plus proche' },
+                { value: 'week', label: '7 prochains jours' },
+                { value: 'month', label: '31 prochains jours' },
+                { value: 'all', label: 'Toutes les échéances' }
+            ]),
+            number('width', 'Largeur (% du graphique)', 18, 5, 50),
+            select('side', 'Position', 'left', [{ value: 'left', label: 'Gauche' }, { value: 'right', label: 'Droite' }]),
+            number('opacity', 'Opacité', 0.45, 0.05, 1, 0.05),
+            toggle('showLevels', 'Afficher bascule du gamma, mur de calls et mur de puts', true),
+            color('callColor', 'Gamma des calls', '#34d399'),
+            color('putColor', 'Gamma des puts', '#f87171'),
+            color('flipColor', 'Bascule du gamma', '#facc15')
+        ]
+    },
+    sessionProfile: {
+        label: 'Volume profile par séance',
+        enabled: false,
+        summary: (values) => `${values.rows} niveaux · VA ${values.valueArea} %`,
+        params: [
+            select('start', 'Début de la séance (heure de New York)', '0', [
+                { value: '0', label: 'Minuit' },
+                { value: '9.5', label: '9 h 30 (ouverture de Wall Street)' },
+                { value: '18', label: '18 h (ouverture des futures)' }
+            ]),
+            number('rows', 'Nombre de niveaux', 24, 8, 80),
+            number('width', 'Largeur (% de la séance)', 45, 10, 100),
+            number('valueArea', 'Value area (%)', 70, 10, 100),
+            number('opacity', 'Opacité', 0.3, 0.05, 1, 0.05),
+            color('upColor', 'Volume acheteur', '#34d399'),
+            color('downColor', 'Volume vendeur', '#f87171'),
+            toggle('showPoc', 'Afficher le POC de chaque séance', true),
+            color('pocColor', 'Couleur du POC', '#facc15'),
+            toggle('extend', 'Reporter POC, VAH et VAL sur la séance suivante', true)
+        ]
+    },
+    sessions: {
+        label: 'Sessions (Asie, Londres, New York)',
+        enabled: false,
+        summary: () => 'heure de New York',
+        params: [
+            toggle('showBadge', 'Afficher la session en cours', true),
+            toggle('showBands', 'Colorer le fond de chaque session', true),
+            toggle('showRange', 'Encadrer le plus haut et le plus bas', true),
+            number('opacity', 'Opacité du fond', 0.06, 0.02, 0.4, 0.01),
+            color('asiaColor', 'Asie (19 h – 3 h)', '#38bdf8'),
+            color('londonColor', 'Londres (3 h – 9 h 30)', '#facc15'),
+            color('nyColor', 'New York (9 h 30 – 16 h)', '#a78bfa')
+        ]
+    },
     atr: {
         label: 'ATR',
         enabled: false,
@@ -339,6 +406,8 @@ export const TOOL_DEFS = {
 
 export const defaultsOf = (definition) => Object.fromEntries(definition.params.map((param) => [param.key, param.default]));
 
+const GEX_SCOPE_LABELS = { near: 'échéance proche', week: '7 jours', month: '31 jours', all: 'toutes échéances' };
+
 export const loadSettings = () => {
     let stored = {};
     try {
@@ -351,7 +420,8 @@ export const loadSettings = () => {
         { ...(withEnabled ? { enabled: definition.enabled } : {}), ...defaultsOf(definition), ...saved[key] }
     ]));
     return {
-        chart: { ...defaultsOf(CHART_DEF), ...stored.chart },
+        chart: { ...defaultsOf(CHART_DEF), ...stored.chart, ...(stored.zoneVersion === 2 ? {} : { timezone: 'ny' }) },
+        zoneVersion: 2,
         indicators: merge(INDICATOR_DEFS, stored.indicators, true),
         tools: merge(TOOL_DEFS, stored.tools, false),
         drawingsVisible: stored.drawingsVisible ?? true,
