@@ -25,7 +25,7 @@
     <div class="page__header">
       <div>
         <h1>Prop firms</h1>
-        <p>Un jeu fictif : aucun argent réel, ni à l’achat ni au retrait.</p>
+        <p>Une simulation des règles d’une prop firm, sans argent réel.</p>
       </div>
       <div class="toolbar">
         <a class="button button--primary" href="./graphique.html">Ouvrir les graphiques</a>
@@ -34,7 +34,7 @@
 
     <section id="prop-guest" class="card" hidden>
       <h2>Connexion requise</h2>
-      <p class="card__empty">Connecte-toi pour gagner des points et acheter un challenge.</p>
+      <p class="card__empty">Connecte-toi pour démarrer une évaluation.</p>
       <p class="toolbar" style="margin-top: 14px;">
         <a class="button button--primary" href="./login.html?next=propfirm.html">Se connecter</a>
         <a class="button" href="./register.html">Créer un compte</a>
@@ -44,22 +44,13 @@
     <p id="prop-message" class="card card__empty prop-message" role="status" hidden></p>
 
     <div id="prop-content" hidden>
+      <p id="prop-closed" class="card card__empty prop-message" hidden>Les comptes prop firm sont fermés : de 16 h 45 à 18 h, heure de New York, et le week-end.</p>
+
       <section class="grid grid--metrics" aria-label="Résumé">
-        <div class="card metric"><span>Points</span><strong id="prop-points">—</strong></div>
         <div class="card metric"><span>Comptes actifs</span><strong id="prop-active">—</strong></div>
         <div class="card metric"><span>Comptes financés</span><strong id="prop-funded">—</strong></div>
-        <div class="card metric"><span>Points retirés</span><strong id="prop-withdrawn">—</strong></div>
-      </section>
-
-      <section class="card prop-block">
-        <h2>Comment ça marche</h2>
-        <ol class="prop-steps">
-          <li>Chaque trade clôturé sur ton compte démo de 100 000 $ change tes points : 1 point par dollar gagné, 1 point en moins par dollar perdu.</li>
-          <li>Les points achètent un challenge sur un compte plus gros.</li>
-          <li>Le challenge a deux phases : un objectif de gain à atteindre sans dépasser la perte du jour ni la perte totale.</li>
-          <li>Une fois le compte financé, tu retires tes gains en points pour viser le palier suivant.</li>
-        </ol>
-        <p class="note">Le solde de points peut passer sous zéro : il faut alors le remonter avant d’acheter. Le mode replay ne rapporte aucun point.</p>
+        <div class="card metric"><span>Comptes échoués</span><strong id="prop-failed">—</strong></div>
+        <div class="card metric"><span>Total reçu en retraits</span><strong id="prop-withdrawn">—</strong></div>
       </section>
 
       <section class="prop-block">
@@ -69,8 +60,21 @@
       </section>
 
       <section class="prop-block">
-        <h2 class="prop-title">Challenges</h2>
+        <h2 class="prop-title">Démarrer une évaluation</h2>
         <div id="prop-plans" class="grid prop-grid"></div>
+      </section>
+
+      <section class="card prop-block">
+        <h2>Les règles</h2>
+        <ol class="prop-steps">
+          <li>Évaluation en une étape : atteindre l’objectif de gain sans toucher la limite de perte. Aucun nombre de jours minimum, aucune limite de temps.</li>
+          <li>Régularité : ta meilleure journée ne doit pas dépasser 40 % du gain total. Sinon, il faut continuer à trader.</li>
+          <li>La limite de perte suit le plus haut solde de fin de journée, puis se bloque juste au-dessus du solde de départ. La toucher, même en cours de journée, termine le compte.</li>
+          <li>Compte financé : même limite de perte, plus de règle de régularité.</li>
+          <li>Retrait : après 5 journées à gain suffisant, tu retires la moitié des gains dans la limite du plafond, et tu en gardes 90 %. Après 5 retraits, le compte est terminé.</li>
+          <li>Les positions sont fermées à 16 h 45, heure de New York. Le trading reprend à 18 h, du dimanche soir au vendredi.</li>
+        </ol>
+        <p class="note">Règles reprises du plan LucidFlex de Lucid Trading et adaptées à la taille du compte. Simulation indépendante, sans lien avec Lucid Trading. Les limites de contrats et le plan de montée en taille ne sont pas simulés.</p>
       </section>
 
       <section class="grid grid--split prop-block">
@@ -78,21 +82,21 @@
           <h2>Comptes terminés</h2>
           <div class="table-wrap" style="border: 0;">
             <table class="table">
-              <thead><tr><th>Compte</th><th>Étape</th><th>Raison</th><th>Points retirés</th><th>Fin</th></tr></thead>
+              <thead><tr><th>Compte</th><th>Étape</th><th>Résultat</th><th>Total reçu</th><th>Fin</th></tr></thead>
               <tbody id="prop-ended"></tbody>
             </table>
           </div>
           <p id="prop-ended-empty" class="card__empty" hidden>Aucun compte terminé.</p>
         </div>
         <div class="card">
-          <h2>Derniers mouvements de points</h2>
+          <h2>Derniers retraits</h2>
           <div class="table-wrap" style="border: 0;">
             <table class="table">
-              <thead><tr><th>Origine</th><th>Points</th><th>Date</th></tr></thead>
-              <tbody id="prop-events"></tbody>
+              <thead><tr><th>Compte</th><th>Retrait</th><th>Part reçue</th><th>Date</th></tr></thead>
+              <tbody id="prop-payouts"></tbody>
             </table>
           </div>
-          <p id="prop-events-empty" class="card__empty" hidden>Aucun mouvement pour le moment.</p>
+          <p id="prop-payouts-empty" class="card__empty" hidden>Aucun retrait pour le moment.</p>
         </div>
       </section>
     </div>

@@ -14,14 +14,17 @@
 - Les cours de position et les classements sont recalculés en continu. Les deux classements portent sur les 7 derniers jours : le compte démo d’un côté, les comptes prop firm financés de l’autre.
 - Le symbole choisi sur le graphique est repris dans le ticket d’ordre.
 
-## Prop firms (jeu fictif)
+## Prop firms (simulation)
 
-- Chaque trade clôturé sur le compte démo ajoute ou retire des points : 1 point par dollar de résultat net. Le solde peut passer sous zéro. Le mode replay ne compte pas.
-- Les points achètent un challenge de 150 000 $ à 10 000 000 $ (table `prop_plans`). Cinq comptes actifs au maximum.
-- Un challenge a deux phases (objectif de 8 % puis 5 %), une perte du jour limitée à 5 % et une perte totale limitée à 10 % de la taille du compte, avec 4 jours de trading minimum par phase. Le jour change à minuit, heure de New York.
-- Une limite dépassée ferme les positions et termine le compte. Un objectif est validé une fois les gains encaissés, sans position ni ordre en attente.
-- Sur un compte financé, les gains se retirent en points (80 %) après 4 jours de trading ; le compte revient alors à sa taille de départ.
-- Toutes les règles sont appliquées côté serveur (`evaluate_prop_account`) : le navigateur ne peut ni créditer des points ni modifier un compte.
+Les règles suivent le plan LucidFlex de Lucid Trading (centre d’aide lu le 9 décembre 2026), adaptées à la taille du compte à partir du plan 150 000 $. La simulation est indépendante de Lucid Trading.
+
+- Une évaluation se démarre librement, de 150 000 $ à 10 000 000 $ (table `prop_plans`). Cinq comptes actifs au maximum.
+- Évaluation en une étape : objectif de gain de 6 %, sans nombre de jours minimum. La meilleure journée ne doit pas dépasser 40 % du gain total.
+- Limite de perte de 3 %, suiveuse en fin de journée : elle suit le plus haut solde de clôture puis se bloque juste au-dessus du solde de départ. La toucher en cours de journée termine le compte.
+- Compte financé : même limite de perte, sans règle de régularité. Retrait après 5 journées d’au moins taille / 600 de gain : la moitié des gains, plafonnée à 2 % de la taille, dont 90 % pour le trader. Un retrait bloque la limite de perte à son niveau final. Après 5 retraits le compte est terminé.
+- Les positions des comptes prop sont fermées à 16 h 45, heure de New York ; les ordres sont refusés jusqu’à 18 h et le week-end. La journée change à 17 h.
+- Non simulé : limites de contrats, plan de montée en taille, limite de perte journalière optionnelle, prix d’achat.
+- Toutes les règles sont appliquées côté serveur (`prop_evaluate`) : le navigateur ne peut pas modifier un compte.
 
 Il s’agit uniquement d’une simulation, pas d’un service de courtage ni d’un conseil financier. Aucun argent réel n’est en jeu.
 
