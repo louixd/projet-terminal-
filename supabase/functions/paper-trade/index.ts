@@ -201,11 +201,23 @@ Deno.serve(async (request) => {
       if (!position) return jsonResponse({ error: 'Cette position ouverte est introuvable.' }, 404);
 
       const [price] = Object.values(await getPrices([position.symbol], marketDataApiKey));
-      const { data, error } = await admin.rpc('close_paper_position', {
-        p_user_id: user.id,
-        p_position_id: positionId,
-        p_price: price
-      });
+      // A fraction below 1 closes only that share of the position.
+      const fraction = body.fraction == null ? 1 : Number(body.fraction);
+      if (!Number.isFinite(fraction) || fraction <= 0 || fraction > 1) {
+        return jsonResponse({ error: 'Choisis une part à clôturer entre 1 et 100 %.' }, 400);
+      }
+      const { data, error } = fraction < 1
+        ? await admin.rpc('close_paper_position_part', {
+          p_user_id: user.id,
+          p_position_id: positionId,
+          p_fraction: fraction,
+          p_price: price
+        })
+        : await admin.rpc('close_paper_position', {
+          p_user_id: user.id,
+          p_position_id: positionId,
+          p_price: price
+        });
       if (error) return jsonResponse({ error: error.message }, 400);
       return jsonResponse({ order: data });
     }
