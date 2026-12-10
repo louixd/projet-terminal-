@@ -1669,8 +1669,20 @@ body {
 .gex-pane__close { position: absolute; top: 2px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 .gex-pane__close:hover { background: var(--surface-3); color: var(--text); }
 
-/* Liquidity map pane: wider than the GEX pane, same behaviour */
-.flow-pane { width: 420px; max-width: 62%; }
+/* Liquidity map: a floating window that can be moved and resized */
+.flow-window { position: fixed; z-index: 60; display: flex; flex-direction: column; min-width: 320px; min-height: 240px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: hidden; resize: both; border: 1px solid var(--border); border-radius: 8px; background: var(--chart-background, var(--bg)); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+.flow-window[hidden] { display: none; }
+.flow-window__bar { display: flex; flex: none; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 12px; cursor: move; user-select: none; touch-action: none; }
+.flow-window__title { color: var(--muted); }
+.flow-window__symbol { font-weight: 700; }
+.flow-window__price { margin-right: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.flow-window__button { height: 22px; padding: 0 8px; border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--text); font-size: 11px; cursor: pointer; }
+.flow-window__button[hidden] { display: none; }
+.flow-window__button:hover { background: var(--surface-3); }
+.flow-window__button--close { width: 22px; padding: 0; border: 0; color: var(--muted); font-size: 16px; }
+.flow-window__body { position: relative; flex: 1; min-height: 0; }
+.flow-window__body canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.flow-window__body canvas.is-dragging { cursor: grabbing; }
 
 .paper-account {
   display: grid;

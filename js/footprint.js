@@ -6,7 +6,7 @@ const STREAM = 'wss://data-stream.binance.vision/ws/';
 const KEEP_MINUTES = 24 * 60;
 const MAX_REQUESTS = 400;
 const REQUEST_PAUSE = 120;
-const KEEP_SECONDS = 2 * 3600;
+const KEEP_SECONDS = 12 * 3600;
 
 const niceStep = (raw) => {
     const power = 10 ** Math.floor(Math.log10(raw));

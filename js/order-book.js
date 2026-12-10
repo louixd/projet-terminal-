@@ -1,9 +1,10 @@
 // Order book of a crypto pair from Binance's free public data: a locally maintained book
-// (REST snapshot + diff stream) sampled once per second into price buckets for the liquidity map.
+// (REST snapshot + diff stream) sampled into price buckets for the liquidity map.
 const REST = 'https://api.binance.com/api/v3/depth';
 const STREAM = 'wss://data-stream.binance.vision/ws/';
-const KEEP_SECONDS = 2 * 3600;
-const MAX_COLUMNS = KEEP_SECONDS;
+const KEEP_SECONDS = 12 * 3600;
+// The current book is refreshed every second; one sample out of three is kept for the history.
+const KEEP_EVERY = 3;
 
 // The exchange gives no history of the book: what was recorded is kept in this browser (IndexedDB),
 // one record per symbol and minute, so a reload does not restart the map from zero.
@@ -72,7 +73,8 @@ export const createOrderBook = () => {
     let minuteColumns = [];
     let minuteKey = null;
     let unsaved = 0;
-    // columns: one per second — { time (s), step, prices, sizes (USD, bids positive, asks negative), max, bid, ask }
+    let lastKept = 0;
+    // columns: one every few seconds — { time (s), step, prices, sizes (USD, bids positive, asks negative), max, bid, ask }
     const state = { status: 'off', columns: [], book: null, version: 0, since: null };
 
     const flushMinute = () => {
@@ -127,6 +129,10 @@ export const createOrderBook = () => {
             index += 1;
         }
         const column = { time: Date.now() / 1000, step, prices, sizes, max, bid, ask };
+        state.book = column;
+        state.version += 1;
+        if (column.time - lastKept < KEEP_EVERY - 0.5) return;
+        lastKept = column.time;
         const key = Math.floor(column.time / 60);
         if (key !== minuteKey) {
             flushMinute();
@@ -135,18 +141,17 @@ export const createOrderBook = () => {
         }
         minuteColumns.push(column);
         unsaved += 1;
-        if (unsaved >= 15) flushMinute();
+        if (unsaved >= 5) flushMinute();
         state.columns.push(column);
-        if (state.columns.length > MAX_COLUMNS) state.columns.shift();
-        state.book = column;
-        state.since = state.since ?? column.time;
-        state.version += 1;
+        while (state.columns.length > 0 && state.columns[0].time < column.time - KEEP_SECONDS) state.columns.shift();
+        state.since = state.columns[0].time;
     };
 
     const stop = () => {
         flushMinute();
         minuteColumns = [];
         minuteKey = null;
+        lastKept = 0;
         session += 1;
         if (socket) {
             socket.onclose = null;
@@ -175,7 +180,7 @@ export const createOrderBook = () => {
             if (current !== session || records.length === 0) return;
             const stored = records.sort((first, second) => first.minute - second.minute).flatMap((record) => record.columns);
             const firstLive = state.columns[0]?.time ?? Infinity;
-            state.columns = [...stored.filter((column) => column.time < firstLive), ...state.columns].slice(-MAX_COLUMNS);
+            state.columns = [...stored.filter((column) => column.time < firstLive), ...state.columns];
             state.since = state.columns[0]?.time ?? state.since;
             state.version += 1;
         });

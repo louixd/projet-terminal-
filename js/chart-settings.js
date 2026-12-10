@@ -178,7 +178,7 @@ export const INDICATOR_DEFS = {
         enabled: false,
         summary: (values) => `${values.history} min · cryptos`,
         params: [
-            number('history', 'Historique chargé à l’ouverture (minutes)', 60, 5, 480, 5),
+            number('history', 'Historique chargé à l’ouverture (minutes)', 180, 5, 480, 5),
             number('tick', 'Palier de prix (0 = automatique)', 0, 0, 100000, 0.0001),
             toggle('showImbalance', 'Surligner les déséquilibres', true),
             number('imbalance', 'Seuil de déséquilibre (×)', 3, 1.5, 10, 0.5),
@@ -191,12 +191,12 @@ export const INDICATOR_DEFS = {
         ]
     },
     orderflow: {
-        label: 'Order flow · Carte de liquidité (panneau à côté du graphique)',
+        label: 'Order flow · Carte de liquidité (fenêtre séparée)',
         enabled: false,
         summary: (values) => `${values.duration} min · cryptos`,
         params: [
-            number('paneWidth', 'Largeur du panneau (px)', 420, 260, 900, 10),
-            number('duration', 'Durée affichée (minutes)', 10, 2, 60),
+            number('duration', 'Durée affichée à l’ouverture (minutes)', 10, 1, 720),
+            number('history', 'Historique des transactions chargé pour les bulles (minutes)', 120, 10, 480, 10),
             number('range', 'Profondeur enregistrée (± % du cours)', 1.5, 0.2, 5, 0.1),
             number('contrast', 'Contraste de la carte (plus bas = plus lumineux)', 0.5, 0.2, 2, 0.05),
             number('bubbleMin', 'Taille minimale d’une bulle en USD (0 = automatique)', 0, 0, 100000000, 1000),

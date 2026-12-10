@@ -364,7 +364,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const syncFootprint = () => {
         const { footprint: cells, orderflow: bubbles } = settings.indicators;
         footprintButton?.setAttribute('aria-pressed', String(cells.enabled));
-        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled ? Math.max(5, Number(bubbles.duration) || 10) : 0);
+        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled || flowRecording ? Math.max(10, Number(bubbles.history) || 120) : 0);
         const base = wanted > 0 && !replay ? cryptoBase(symbol) : null;
         if (!base) {
             if (footprint.base) footprint.stop();
@@ -374,15 +374,18 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
     const liquidations = createLiquidations();
     const book = createOrderBook();
+    // Once the map has been opened, the book keeps being recorded for this symbol even with the window closed.
+    let flowRecording = false;
     const syncOrderFlow = () => {
-        syncFootprint();
         const map = settings.indicators.orderflow;
+        if (map.enabled) flowRecording = true;
+        syncFootprint();
         const crypto = replay ? null : cryptoBase(symbol);
         const base = settings.indicators.liquidations.enabled || (map.enabled && map.showLiquidations) ? crypto : null;
         if (!base) {
             if (liquidations.base) liquidations.stop();
         } else if (liquidations.base !== base) liquidations.start(base);
-        const bookBase = map.enabled ? crypto : null;
+        const bookBase = map.enabled || flowRecording ? crypto : null;
         if (!bookBase) {
             if (book.base) book.stop();
         } else if (book.base !== bookBase || book.range !== map.range / 100) book.start(bookBase, map.range / 100);
@@ -2428,17 +2431,19 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const plotWidth = width - (chart.priceScale('right').width() || 0);
         const plotHeight = chart.panes()[0]?.getHeight?.() ?? height;
         const spacing = plotWidth / Math.max(1, range.to - range.from);
-        if (spacing < 9) return notice('Footprint : zoome sur le graphique pour afficher le détail des bougies');
+        if (spacing < 2) return notice('Footprint : trop de bougies à l’écran pour afficher le détail');
         const referenceY = candleSeries.priceToCoordinate(last.close);
         const stepY = candleSeries.priceToCoordinate(last.close + step);
         if (referenceY == null || stepY == null) return null;
         const pixelsPerStep = Math.abs(referenceY - stepY);
-        const detailed = spacing >= 54;
+        const detailed = spacing >= 44;
+        // Between the two: coloured rows with the delta of each row.
+        const numbered = !detailed && spacing >= 24;
         let multiple = config.tick > 0 ? Math.max(1, Math.round(config.tick / step)) : 1;
         if (!(config.tick > 0)) {
             for (const candidate of FOOT_MULTIPLES) {
                 multiple = candidate;
-                if (pixelsPerStep * candidate >= (detailed ? 13 : 4)) break;
+                if (pixelsPerStep * candidate >= (detailed ? 13 : numbered ? 10 : 4)) break;
             }
         }
         const key = [version, candles.length, range.from.toFixed(2), range.to.toFixed(2), referenceY.toFixed(1), pixelsPerStep.toFixed(5), width, height, multiple, JSON.stringify(config), settings.chart.background, settings.chart.up, settings.chart.down].join('|');
@@ -2492,8 +2497,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             }
             const yOf = (row) => candleSeries.priceToCoordinate(row * rowSize);
             for (const { candle, x, rows, buy, sell, pocRow, lowRow, highRow } of items) {
-                const left = x - spacing / 2 + 1;
-                const cellWidth = Math.max(2, spacing - 2);
+                const cellWidth = spacing >= 6 ? spacing - 2 : Math.max(1, spacing - 0.5);
+                const left = x - cellWidth / 2;
                 const half = cellWidth / 2;
                 const columnTop = yOf(highRow + 1);
                 const columnBottom = yOf(lowRow);
@@ -2508,6 +2513,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     if (!detailed) {
                         g.fillStyle = hexToRgba(bought >= sold ? config.buyColor : config.sellColor, 0.15 + 0.75 * ((bought + sold) / peakTotal));
                         g.fillRect(left, top, cellWidth, rowHeight);
+                        if (numbered && rowHeight >= 8) {
+                            const delta = bought - sold;
+                            g.font = `${Math.max(8, Math.min(10, rowHeight - 1))}px Inter, system-ui, sans-serif`;
+                            g.fillStyle = textColor;
+                            g.textAlign = 'center';
+                            g.fillText(`${delta < 0 ? '−' : ''}${footVolume(Math.abs(delta))}`, x, top + rowHeight / 2 + 3.5);
+                        }
                     } else {
                         g.fillStyle = hexToRgba(config.sellColor, 0.06 + 0.5 * (sold / peakSide));
                         g.fillRect(left, top, half - 2, rowHeight);
@@ -2518,7 +2530,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                             const above = rows.get(row + 1)?.[0];
                             const buyImbalance = config.showImbalance && bought > 0 && below !== undefined && bought >= config.imbalance * below;
                             const sellImbalance = config.showImbalance && sold > 0 && above !== undefined && sold >= config.imbalance * above;
-                            const size = Math.max(8, Math.min(11, rowHeight - 1));
+                            const size = Math.max(8, Math.min(11, rowHeight - 1, Math.floor(half / 2.3)));
                             const baseline = top + rowHeight / 2 + size * 0.36;
                             g.font = `${sellImbalance ? '700 ' : ''}${size}px Inter, system-ui, sans-serif`;
                             g.fillStyle = sellImbalance ? config.sellColor : textColor;
@@ -2536,7 +2548,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                         g.strokeRect(left + 0.5, top + 0.5, cellWidth - 1, Math.max(1, rowHeight - 1));
                     }
                 }
-                if (spacing >= 14) {
+                if (spacing >= 6) {
                     const candleColor = candle.close >= candle.open ? settings.chart.up : settings.chart.down;
                     const openY = candleSeries.priceToCoordinate(candle.open);
                     const closeY = candleSeries.priceToCoordinate(candle.close);
@@ -2864,7 +2876,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return null;
     };
 
-    // ── Liquidity map: order book heat, price, trade pressure and liquidations, in a pane beside the chart ──
+    // ── Liquidity map: order book heat, price, trade pressure and liquidations, in a floating window ──
     const HEAT_STOPS = [[0, [20, 16, 40]], [0.3, [76, 29, 149]], [0.55, [192, 38, 211]], [0.78, [249, 115, 22]], [1, [254, 240, 138]]];
     const HEAT_LEVELS = Array.from({ length: 24 }, (_, index) => {
         const value = index / 23;
@@ -2874,37 +2886,185 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const mix = toStop === fromStop ? 0 : (value - fromStop) / (toStop - fromStop);
         return `rgb(${fromTone.map((channel, position) => Math.round(channel + (toTone[position] - channel) * mix)).join(',')})`;
     });
-    const flowPane = document.createElement('aside');
-    flowPane.className = 'gex-pane flow-pane';
+    // The map lives in its own floating window: it can be moved, resized, and zoomed on its own.
+    const FLOW_BOX_KEY = 'tradio-flow-window';
+    const FLOW_MAX_SPAN = 12 * 3600;
+    const flowClamp = (value, low, high) => Math.min(high, Math.max(low, value));
+    const flowPane = document.createElement('section');
+    flowPane.className = 'flow-window';
     flowPane.hidden = true;
     flowPane.setAttribute('aria-label', 'Carte de liquidité du carnet d’ordres');
-    const flowCanvas = document.createElement('canvas');
+    const flowBar = document.createElement('header');
+    flowBar.className = 'flow-window__bar';
+    const flowTitle = document.createElement('span');
+    flowTitle.className = 'flow-window__title';
+    flowTitle.textContent = 'Carte de liquidité';
+    const flowName = document.createElement('span');
+    flowName.className = 'flow-window__symbol';
+    flowName.dataset.noTranslate = '';
+    const flowPrice = document.createElement('strong');
+    flowPrice.className = 'flow-window__price';
+    flowPrice.dataset.noTranslate = '';
+    const flowLive = document.createElement('button');
+    flowLive.type = 'button';
+    flowLive.className = 'flow-window__button';
+    flowLive.textContent = 'Direct';
+    flowLive.title = 'Revenir au direct et recentrer sur le prix';
+    flowLive.hidden = true;
     const flowClose = document.createElement('button');
     flowClose.type = 'button';
-    flowClose.className = 'gex-pane__close';
+    flowClose.className = 'flow-window__button flow-window__button--close';
     flowClose.textContent = '×';
-    flowClose.title = 'Masquer la carte de liquidité';
-    flowClose.setAttribute('aria-label', 'Masquer la carte de liquidité');
+    flowClose.title = 'Fermer la carte de liquidité';
+    flowClose.setAttribute('aria-label', 'Fermer la carte de liquidité');
     flowClose.addEventListener('click', () => setIndicatorEnabled('orderflow', false));
-    flowPane.append(flowCanvas, flowClose);
+    flowBar.append(flowTitle, flowName, flowPrice, flowLive, flowClose);
+    const flowBody = document.createElement('div');
+    flowBody.className = 'flow-window__body';
+    const flowCanvas = document.createElement('canvas');
+    flowCanvas.title = 'Molette : zoom du temps · Maj + molette ou molette sur l’échelle de prix : zoom du prix · Glisser : déplacer · Double-clic : direct';
+    flowBody.append(flowCanvas);
+    flowPane.append(flowBar, flowBody);
     chartHost.parentElement.after(flowPane);
+
+    const placeFlow = () => {
+        let box = null;
+        try {
+            box = JSON.parse(localStorage.getItem(FLOW_BOX_KEY));
+        } catch {
+            box = null;
+        }
+        const width = flowClamp(Number(box?.width) || 660, 320, Math.max(320, window.innerWidth - 16));
+        const height = flowClamp(Number(box?.height) || 460, 240, Math.max(240, window.innerHeight - 16));
+        const left = flowClamp(Number.isFinite(box?.left) ? box.left : window.innerWidth - width - 24, 0, Math.max(0, window.innerWidth - 80));
+        const top = flowClamp(Number.isFinite(box?.top) ? box.top : 96, 0, Math.max(0, window.innerHeight - 40));
+        Object.assign(flowPane.style, { width: `${width}px`, height: `${height}px`, left: `${left}px`, top: `${top}px` });
+    };
+    let flowBoxTimer = null;
+    const saveFlowBox = () => {
+        window.clearTimeout(flowBoxTimer);
+        flowBoxTimer = window.setTimeout(() => {
+            if (flowPane.hidden) return;
+            const rect = flowPane.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            try {
+                localStorage.setItem(FLOW_BOX_KEY, JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }));
+            } catch {
+                // The position is a comfort only.
+            }
+        }, 250);
+    };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(saveFlowBox).observe(flowPane);
+    flowBar.addEventListener('pointerdown', (event) => {
+        if (event.target.closest('button')) return;
+        const rect = flowPane.getBoundingClientRect();
+        const offsetX = event.clientX - rect.left;
+        const offsetY = event.clientY - rect.top;
+        flowBar.setPointerCapture(event.pointerId);
+        const move = (moved) => {
+            flowPane.style.left = `${flowClamp(moved.clientX - offsetX, 80 - rect.width, window.innerWidth - 80)}px`;
+            flowPane.style.top = `${flowClamp(moved.clientY - offsetY, 0, window.innerHeight - 40)}px`;
+        };
+        const end = () => {
+            flowBar.removeEventListener('pointermove', move);
+            flowBar.removeEventListener('pointerup', end);
+            flowBar.removeEventListener('pointercancel', end);
+            saveFlowBox();
+        };
+        flowBar.addEventListener('pointermove', move);
+        flowBar.addEventListener('pointerup', end);
+        flowBar.addEventListener('pointercancel', end);
+    });
+
+    // View of the window: span and end of the time axis (end null = live), centre and half height of the price axis (mid null = follows the price).
+    const flowView = { span: null, end: null, mid: null, half: null };
+    let flowAutoMid = null;
+    let flowLayout = null;
+    const resetFlowView = () => {
+        flowView.end = null;
+        flowView.mid = null;
+        flowAutoMid = null;
+    };
+    flowLive.addEventListener('click', resetFlowView);
+    flowCanvas.addEventListener('dblclick', resetFlowView);
+    flowCanvas.addEventListener('wheel', (event) => {
+        if (!flowLayout) return;
+        event.preventDefault();
+        const rect = flowCanvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const factor = Math.exp(Math.sign(event.deltaY) * 0.18);
+        const { heatWidth, top, bottom, low, high, maxHalf, now } = flowLayout;
+        // Several wheel events can arrive between two frames: start from the view, not from the last drawing.
+        const span = flowView.span ?? flowLayout.span;
+        const half = flowView.half ?? flowLayout.half;
+        const to = flowView.end ?? flowLayout.to;
+        const from = to - span;
+        if (event.ctrlKey || event.shiftKey || x > heatWidth) {
+            const nextHalf = flowClamp(half * factor, 0.0002, maxHalf);
+            if (flowView.mid != null) {
+                const price = high - ((y - top) / (bottom - top)) * (high - low);
+                flowView.mid = price + (flowView.mid - price) * (nextHalf / half);
+            }
+            flowView.half = nextHalf;
+            return;
+        }
+        const nextSpan = flowClamp(span * factor, 30, FLOW_MAX_SPAN);
+        if (flowView.end != null) {
+            const time = from + flowClamp(x / heatWidth, 0, 1) * span;
+            const nextEnd = time + (to - time) * (nextSpan / span);
+            flowView.end = nextEnd >= now - 1 ? null : nextEnd;
+        }
+        flowView.span = nextSpan;
+    }, { passive: false });
+    flowCanvas.addEventListener('pointerdown', (event) => {
+        if (!flowLayout || event.button !== 0) return;
+        const start = { x: event.clientX, y: event.clientY, end: flowLayout.to, center: (flowLayout.low + flowLayout.high) / 2, vertical: false };
+        const { heatWidth, top, bottom, low, high, span } = flowLayout;
+        flowCanvas.setPointerCapture(event.pointerId);
+        flowCanvas.classList.add('is-dragging');
+        const move = (moved) => {
+            const dx = moved.clientX - start.x;
+            const dy = moved.clientY - start.y;
+            const now = Date.now() / 1000;
+            const end = flowClamp(start.end - (dx / heatWidth) * span, now - FLOW_MAX_SPAN + span * 0.2, now);
+            flowView.end = end >= now - 1 ? null : end;
+            // A small vertical slip while panning in time must not stop the map from following the price.
+            if (Math.abs(dy) > 6) start.vertical = true;
+            if (start.vertical) flowView.mid = start.center + (dy / (bottom - top)) * (high - low);
+        };
+        const end = () => {
+            flowCanvas.classList.remove('is-dragging');
+            flowCanvas.removeEventListener('pointermove', move);
+            flowCanvas.removeEventListener('pointerup', end);
+            flowCanvas.removeEventListener('pointercancel', end);
+        };
+        flowCanvas.addEventListener('pointermove', move);
+        flowCanvas.addEventListener('pointerup', end);
+        flowCanvas.addEventListener('pointercancel', end);
+    });
+
     const heatCanvas = document.createElement('canvas');
     const heatContext = heatCanvas.getContext('2d');
     let heatKey = '';
     let flowEstimate = { base: null, levels: null, loadedAt: 0 };
     let flowFailed = false;
     const clockFormats = new Map();
-    const clockOf = (time) => {
+    const clockOf = (time, withSeconds = false) => {
         const zone = settings.chart.timezone === 'utc' ? 'UTC' : settings.chart.timezone === 'local' ? undefined : 'America/New_York';
-        if (!clockFormats.has(zone)) clockFormats.set(zone, new Intl.DateTimeFormat('fr-FR', { timeZone: zone, hour: '2-digit', minute: '2-digit' }));
-        return clockFormats.get(zone).format(new Date(time * 1000));
+        const key = `${zone}|${withSeconds}`;
+        if (!clockFormats.has(key)) clockFormats.set(key, new Intl.DateTimeFormat('fr-FR', { timeZone: zone, hour: '2-digit', minute: '2-digit', ...(withSeconds ? { second: '2-digit' } : {}) }));
+        return clockFormats.get(key).format(new Date(time * 1000));
     };
-    const drawFlow = (width) => {
+    const flowTick = (raw) => {
+        const power = 10 ** Math.floor(Math.log10(raw));
+        const ratio = raw / power;
+        return (ratio < 1.5 ? 1 : ratio < 3.5 ? 2 : ratio < 7.5 ? 5 : 10) * power;
+    };
+    const drawFlow = () => {
         const config = settings.indicators.orderflow;
-        const wanted = `${Math.max(260, Number(config.paneWidth) || 420)}px`;
-        if (flowPane.style.width !== wanted) flowPane.style.width = wanted;
-        const paneWidth = flowPane.clientWidth;
-        const paneHeight = flowPane.clientHeight;
+        const paneWidth = flowBody.clientWidth;
+        const paneHeight = flowBody.clientHeight;
         if (!paneWidth || !paneHeight) return null;
         const ratio = window.devicePixelRatio || 1;
         if (flowCanvas.width !== Math.round(paneWidth * ratio) || flowCanvas.height !== Math.round(paneHeight * ratio)) {
@@ -2922,52 +3082,82 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             pen.textAlign = 'left';
         };
         const base = cryptoBase(symbol);
-        write(`Carte de liquidité · ${base ?? symbol}`, 8, 16, '#e9e4f0');
-        if (!base) return write('Disponible uniquement sur les cryptos', 8, 34);
-        if (replay) return write('Indisponible en mode replay', 8, 34);
+        if (flowName.textContent !== (base ?? symbol)) flowName.textContent = base ?? symbol;
+        const idle = (text) => {
+            flowLayout = null;
+            if (flowPrice.textContent) flowPrice.textContent = '';
+            flowLive.hidden = true;
+            return write(text, 10, 22);
+        };
+        if (!base) return idle('Disponible uniquement sur les cryptos');
+        if (replay) return idle('Indisponible en mode replay');
         const { columns, book: current, status, since } = book.state;
-        const { plotHeight } = plotArea(width);
-        const top = 42;
-        const bottom = Math.min(plotHeight, paneHeight - 18);
-        const ladderWidth = config.showLadder ? 64 : 0;
-        const estimateWidth = config.showEstimate ? 56 : 0;
-        const heatWidth = paneWidth - ladderWidth - estimateWidth;
-        const now = Date.now() / 1000;
-        const span = Math.max(2, Number(config.duration) || 10) * 60;
-        const from = now - span;
-        const xOf = (time) => ((time - from) / span) * heatWidth;
-        const yOf = (price) => candleSeries.priceToCoordinate(price);
-        if (!current) return write(status === 'error' ? 'Carnet indisponible, nouvel essai en cours…' : 'Connexion au carnet d’ordres…', 8, 34);
+        if (!current) return idle(status === 'error' ? 'Carnet indisponible, nouvel essai en cours…' : 'Connexion au carnet d’ordres…');
         flowPane.dataset.bid = String(current.bid);
         flowPane.dataset.ask = String(current.ask);
 
-        // Heat of the resting orders: redrawn only when the book or the price scale changes.
-        const key = [book.state.version, heatWidth, bottom, span, config.contrast, yOf(current.bid), yOf(current.bid * 1.01), ratio].join('|');
+        // Own scales: nothing here depends on the zoom of the chart.
+        const mid = (current.bid + current.ask) / 2;
+        const maxHalf = Math.max(0.002, (Number(config.range) || 1.5) / 100) * 1.1;
+        const half = flowClamp(flowView.half ?? Math.min(maxHalf, 0.004), 0.0002, maxHalf);
+        if (flowAutoMid == null || Math.abs(mid - flowAutoMid) > flowAutoMid * half * 0.55) flowAutoMid = mid;
+        const center = flowView.mid ?? flowAutoMid;
+        const low = center * (1 - half);
+        const high = center * (1 + half);
+        const axisWidth = 64;
+        const ladderWidth = config.showLadder ? 54 : 0;
+        const estimateWidth = config.showEstimate ? 52 : 0;
+        const heatWidth = Math.max(80, paneWidth - axisWidth - ladderWidth - estimateWidth);
+        const top = 4;
+        const bottom = paneHeight - 20;
+        const now = Date.now() / 1000;
+        const span = flowClamp(flowView.span ?? (Number(config.duration) || 10) * 60, 30, FLOW_MAX_SPAN);
+        // Live, the map advances with the samples of the book so that heat, lines and bubbles stay aligned.
+        const to = flowView.end ?? Math.max(current.time, now - 3);
+        const from = to - span;
+        const xOf = (time) => ((time - from) / span) * heatWidth;
+        const yOf = (price) => top + ((high - price) / (high - low)) * (bottom - top);
+        flowLayout = { heatWidth, top, bottom, from, to, low, high, span, half, maxHalf, now };
+        flowLive.hidden = flowView.end == null && flowView.mid == null;
+        const firstAt = (time) => {
+            let start = 0;
+            let end = columns.length;
+            while (start < end) {
+                const middle = (start + end) >> 1;
+                if (columns[middle].time < time) start = middle + 1;
+                else end = middle;
+            }
+            return start;
+        };
+        const firstVisible = Math.max(0, firstAt(from) - 1);
+
+        // Heat of the resting orders: redrawn only when the book or the view changes.
+        const key = [book.state.version, heatWidth, paneHeight, span, flowView.end ?? 'live', low, high, config.contrast, ratio].join('|');
         if (key !== heatKey) {
             heatKey = key;
             heatCanvas.width = Math.round(heatWidth * ratio);
             heatCanvas.height = Math.round(paneHeight * ratio);
             heatContext.setTransform(ratio, 0, 0, ratio, 0, 0);
             heatContext.clearRect(0, 0, heatWidth, paneHeight);
-            let pointer = columns.length - 1;
-            while (pointer > 0 && columns[pointer - 1].time >= from - 3) pointer -= 1;
             let scale = 0;
-            for (let index = pointer; index < columns.length; index += 1) scale = Math.max(scale, columns[index].max);
+            for (let index = firstVisible; index < columns.length && columns[index].time <= to + 1; index += 1) scale = Math.max(scale, columns[index].max);
+            // A sample is kept on screen until the next one; a longer hole means the book was not being recorded.
+            const hold = Math.max(8, (span / heatWidth) * 4);
             const paths = HEAT_LEVELS.map(() => new Path2D());
+            let pointer = firstVisible;
             for (let x = 0; x < heatWidth && scale > 0; x += 2) {
                 const time = from + ((x + 1) / heatWidth) * span;
                 while (pointer < columns.length - 1 && columns[pointer + 1].time <= time) pointer += 1;
                 const column = columns[pointer];
-                // No sample within three seconds: the book was not being recorded then, leave it empty.
-                if (!column || column.time > time + 1 || time - column.time > 3) continue;
-                const half = column.step / 2;
+                if (!column || column.time > time + 1 || time - column.time > hold) continue;
+                const halfStep = column.step / 2;
                 for (let row = 0; row < column.prices.length; row += 1) {
+                    const price = column.prices[row];
+                    if (price + halfStep < low || price - halfStep > high) continue;
                     const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((Math.abs(column.sizes[row]) / scale) ** config.contrast * HEAT_LEVELS.length));
                     if (level <= 0) continue;
-                    const high = yOf(column.prices[row] + half);
-                    const low = yOf(column.prices[row] - half);
-                    if (high == null || low == null || low < top || high > bottom) continue;
-                    paths[level].rect(x, high, 2, Math.max(1, low - high));
+                    const upper = yOf(price + halfStep);
+                    paths[level].rect(x, upper, 2, Math.max(1, yOf(price - halfStep) - upper));
                 }
             }
             paths.forEach((shape, level) => {
@@ -2975,6 +3165,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 heatContext.fill(shape);
             });
         }
+        pen.fillStyle = 'rgb(20, 16, 40)';
+        pen.fillRect(0, top, heatWidth, bottom - top);
         pen.save();
         pen.beginPath();
         pen.rect(0, top, heatWidth, bottom - top);
@@ -2982,19 +3174,19 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         pen.drawImage(heatCanvas, 0, 0, heatWidth, paneHeight);
 
         // Best bid and best ask through time.
-        const stride = Math.max(1, Math.floor(span / heatWidth));
+        let lastVisible = firstVisible;
+        while (lastVisible < columns.length - 1 && columns[lastVisible + 1].time <= to + 1) lastVisible += 1;
+        const stride = Math.max(1, Math.floor((lastVisible - firstVisible + 1) / heatWidth));
+        const gap = Math.max(10, (span / heatWidth) * 6);
         for (const [field, tone] of [['bid', config.buyColor], ['ask', config.sellColor]]) {
             pen.beginPath();
-            let started = false;
             let previous = -Infinity;
-            for (let index = columns.length - 1 - ((columns.length - 1) % stride); index >= 0 && columns[index].time >= from; index -= stride) {
-                const y = yOf(columns[index][field]);
-                if (y == null) continue;
-                const gap = Math.abs(previous - columns[index].time) > 3 * stride + 3;
-                if (!started || gap) pen.moveTo(xOf(columns[index].time), y);
-                else pen.lineTo(xOf(columns[index].time), y);
-                started = true;
-                previous = columns[index].time;
+            for (let index = firstVisible; index <= lastVisible; index += stride) {
+                const column = columns[index];
+                if (!column) continue;
+                if (column.time - previous > gap * stride) pen.moveTo(xOf(column.time), yOf(column[field]));
+                else pen.lineTo(xOf(column.time), yOf(column[field]));
+                previous = column.time;
             }
             pen.strokeStyle = hexToRgba(tone, 0.8);
             pen.lineWidth = 1;
@@ -3006,7 +3198,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const groups = [];
         let group = null;
         const seconds = footprint.state.seconds;
-        for (let second = Math.floor(from); second <= Math.floor(now); second += 1) {
+        for (let second = Math.floor(from); second <= Math.floor(to); second += 1) {
             const pressure = seconds.get(second);
             if (!pressure) continue;
             const slot = Math.floor(second / grouping);
@@ -3019,14 +3211,15 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             group.quantity += pressure[2];
         }
         pen.beginPath();
-        groups.forEach((item, index) => {
+        let previousSlot = null;
+        for (const item of groups) {
             item.x = xOf((item.slot + 0.5) * grouping);
             item.y = yOf((item.buy + item.sell) / item.quantity);
-            if (item.y == null) return;
-            if (index === 0) pen.moveTo(item.x, item.y);
+            if (previousSlot == null || item.slot - previousSlot > 30) pen.moveTo(item.x, item.y);
             else pen.lineTo(item.x, item.y);
-        });
-        pen.strokeStyle = '#ffffff';
+            previousSlot = item.slot;
+        }
+        pen.strokeStyle = 'rgba(255, 255, 255, 0.9)';
         pen.lineWidth = 1.2;
         pen.stroke();
         const totals = groups.map((item) => item.buy + item.sell).sort((first, second) => second - first);
@@ -3034,10 +3227,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (threshold > 0) {
             for (const item of groups) {
                 const total = item.buy + item.sell;
-                if (total < threshold || item.y == null) continue;
-                const radius = Math.min(24, 3 + Math.sqrt(total / threshold) * 3);
+                if (total < threshold) continue;
+                const radius = Math.min(26, 3 + Math.sqrt(total / threshold) * 3);
                 const turn = -Math.PI / 2 + (item.buy / total) * Math.PI * 2;
-                // One disc per group, split between buyers (green) and sellers (red).
+                // One disc per group, split between buyers and sellers.
                 pen.beginPath();
                 pen.moveTo(item.x, item.y);
                 pen.arc(item.x, item.y, radius, -Math.PI / 2, turn);
@@ -3062,10 +3255,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         // Liquidations actually received, at their time and price.
         if (config.showLiquidations) {
             for (const item of liquidations.state.events) {
-                if (item.time < from) continue;
+                if (item.time < from || item.time > to) continue;
                 const x = xOf(item.time);
                 const y = yOf(item.price);
-                if (y == null) continue;
                 const size = Math.min(14, 4 + Math.sqrt(item.notional / 10000) * 2);
                 const tone = item.side === 'long' ? config.longColor : config.shortColor;
                 pen.beginPath();
@@ -3081,13 +3273,27 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 pen.stroke();
             }
         }
+
+        // Current price across the map.
+        const lastClose = candles.at(-1)?.close;
+        const lastPrice = lastClose >= current.bid * 0.999 && lastClose <= current.ask * 1.001 ? lastClose : mid;
+        const priceY = yOf(lastPrice);
+        pen.setLineDash([4, 3]);
+        pen.beginPath();
+        pen.moveTo(0, priceY);
+        pen.lineTo(heatWidth, priceY);
+        pen.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        pen.lineWidth = 1;
+        pen.stroke();
+        pen.setLineDash([]);
         pen.restore();
 
-        // Time axis of the pane.
-        for (let tick = 0; tick <= 4; tick += 1) {
-            const time = from + (tick / 4) * span;
-            const align = tick === 0 ? 'left' : tick === 4 ? 'right' : 'center';
-            write(tick === 4 ? 'maintenant' : clockOf(time), Math.min(heatWidth - 2, Math.max(2, xOf(time))), bottom + 13, '#aaa1b3', align);
+        // Time axis of the window.
+        const ticks = Math.max(2, Math.floor(heatWidth / 110));
+        for (let tick = 0; tick <= ticks; tick += 1) {
+            const time = from + (tick / ticks) * span;
+            const align = tick === 0 ? 'left' : tick === ticks ? 'right' : 'center';
+            write(tick === ticks && flowView.end == null ? 'maintenant' : clockOf(time, span < 900), flowClamp(xOf(time), 2, heatWidth - 2), bottom + 14, '#aaa1b3', align);
         }
 
         // Estimated liquidation levels: a model, kept in its own column so it cannot be mistaken for data.
@@ -3103,12 +3309,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             }
             pen.fillStyle = 'rgba(11, 14, 20, 0.6)';
             pen.fillRect(left, top, estimateWidth, bottom - top);
-            write('Liq. estimées', left + estimateWidth / 2, 38, '#facc15', 'center');
             const rows = new Map();
             let largest = 0;
             for (const level of flowEstimate.levels ?? []) {
                 const y = yOf(level.price);
-                if (y == null || y < top || y > bottom) continue;
+                if (y < top || y > bottom) continue;
                 const row = Math.floor(y / 3);
                 const entry = rows.get(row) ?? { long: 0, short: 0 };
                 entry[level.side] += level.notional;
@@ -3122,27 +3327,58 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 pen.fillStyle = hexToRgba(config.shortColor, 0.85);
                 pen.fillRect(left + 3 + long, row * 3, (entry.short / largest) * (estimateWidth - 6), 3);
             }
-            if (!flowEstimate.levels) write('calcul…', left + estimateWidth / 2, top + 14, '#aaa1b3', 'center');
+            write(flowEstimate.levels ? 'Liq. est.' : 'calcul…', left + estimateWidth / 2, bottom + 14, '#facc15', 'center');
         }
 
         // Current book: resting bids and asks per price level.
         if (config.showLadder && current.max > 0) {
-            const left = paneWidth - ladderWidth;
+            const left = heatWidth + estimateWidth;
             pen.fillStyle = 'rgba(11, 14, 20, 0.6)';
             pen.fillRect(left, top, ladderWidth, bottom - top);
-            write('Carnet', left + ladderWidth / 2, 38, '#aaa1b3', 'center');
-            const half = current.step / 2;
+            const halfStep = current.step / 2;
             for (let row = 0; row < current.prices.length; row += 1) {
-                const high = yOf(current.prices[row] + half);
-                const low = yOf(current.prices[row] - half);
-                if (high == null || low == null || low < top || high > bottom) continue;
+                const price = current.prices[row];
+                if (price + halfStep < low || price - halfStep > high) continue;
+                const upper = Math.max(top, yOf(price + halfStep));
+                const lower = Math.min(bottom, yOf(price - halfStep));
                 pen.fillStyle = hexToRgba(current.sizes[row] > 0 ? config.buyColor : config.sellColor, 0.8);
-                pen.fillRect(left + 2, high, (Math.abs(current.sizes[row]) / current.max) * (ladderWidth - 4), Math.max(1, low - high - 0.5));
+                pen.fillRect(left + 2, upper, (Math.abs(current.sizes[row]) / current.max) * (ladderWidth - 4), Math.max(1, lower - upper - 0.5));
             }
+            write('Carnet', left + ladderWidth / 2, bottom + 14, '#aaa1b3', 'center');
         }
 
-        write(`Achat ${formatQuote(current.bid)} · Vente ${formatQuote(current.ask)}`, 8, 30);
-        write(status !== 'live' ? 'reconnexion…' : since > from + 5 ? `carnet depuis ${clockOf(since)}` : `bulles ≥ ${flowMoney(threshold)}`, heatWidth - 4, 30, '#aaa1b3', 'right');
+        // Price axis, with the current price in a tag.
+        const axisLeft = paneWidth - axisWidth;
+        const tickStep = flowTick((high - low) / Math.max(2, (bottom - top) / 38));
+        for (let price = Math.ceil(low / tickStep) * tickStep; price <= high; price += tickStep) {
+            const y = yOf(price);
+            if (y < top + 8 || y > bottom - 4) continue;
+            pen.fillStyle = 'rgba(255, 255, 255, 0.07)';
+            pen.fillRect(0, Math.round(y), heatWidth, 1);
+            write(formatQuote(price), paneWidth - 4, y + 4, '#aaa1b3', 'right');
+        }
+        if (priceY >= top && priceY <= bottom) {
+            pen.fillStyle = '#e9e4f0';
+            pen.fillRect(axisLeft, priceY - 9, axisWidth, 18);
+            pen.font = '700 11px Inter, system-ui, sans-serif';
+            write(formatQuote(lastPrice), paneWidth - 4, priceY + 4, '#0b0e14', 'right');
+            pen.font = '11px Inter, system-ui, sans-serif';
+        }
+        const priceText = formatQuote(lastPrice);
+        if (flowPrice.textContent !== priceText) flowPrice.textContent = priceText;
+
+        // What the map covers: the exchange gives no history of the book, only what this browser recorded.
+        const notes = [];
+        if (status !== 'live') notes.push('reconnexion…');
+        if (since > from + span * 0.02) notes.push(`carnet enregistré depuis ${clockOf(since)}`);
+        if (threshold > 0) notes.push(`bulles ≥ ${flowMoney(threshold)}`);
+        const note = notes.join(' · ');
+        if (note) {
+            const noteWidth = pen.measureText(note).width + 10;
+            pen.fillStyle = 'rgba(11, 14, 20, 0.65)';
+            pen.fillRect(4, top + 4, noteWidth, 18);
+            write(note, 9, top + 17);
+        }
         return null;
     };
 
@@ -3315,11 +3551,14 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (gexPane.hidden === settings.indicators.gex.enabled) gexPane.hidden = !settings.indicators.gex.enabled;
         if (settings.indicators.gex.enabled) drawGex(width);
         if (settings.indicators.liquidations.enabled) drawLiquidations(width);
-        if (flowPane.hidden === settings.indicators.orderflow.enabled) flowPane.hidden = !settings.indicators.orderflow.enabled;
+        if (flowPane.hidden === settings.indicators.orderflow.enabled) {
+            flowPane.hidden = !settings.indicators.orderflow.enabled;
+            if (!flowPane.hidden) placeFlow();
+        }
         if (settings.indicators.orderflow.enabled) {
             // A failure here must not stop the rest of the chart from drawing.
             try {
-                drawFlow(width);
+                drawFlow();
             } catch (error) {
                 if (!flowFailed) console.error('Unable to draw the liquidity map:', error);
                 flowFailed = true;
