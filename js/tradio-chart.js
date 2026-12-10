@@ -798,12 +798,36 @@ export const createChart = (host, initialOptions = {}) => {
         };
         glide = requestAnimationFrame(step);
     };
+    // Zoom eases towards its target over a few frames instead of jumping one wheel notch at a time.
+    let zoomTarget = null;
+    let zoomFrame = 0;
+    const stopZoom = () => {
+        cancelAnimationFrame(zoomFrame);
+        zoomFrame = 0;
+        zoomTarget = null;
+    };
     const zoomAt = (x, factor) => {
-        const logical = logicalAt(x);
-        barSpacing = clampSpacing(barSpacing * factor);
-        rightEdge = logical + (plotWidth() - x) / barSpacing;
-        invalidate();
-        notifyRange();
+        zoomTarget = { spacing: clampSpacing((zoomTarget?.spacing ?? barSpacing) * factor), x };
+        if (zoomFrame) return;
+        let last = performance.now();
+        const step = (now) => {
+            const elapsed = Math.min(40, Math.max(1, now - last));
+            last = now;
+            const ratio = zoomTarget.spacing / barSpacing;
+            const done = Math.abs(Math.log(ratio)) < 0.004;
+            const logical = logicalAt(zoomTarget.x);
+            barSpacing = done ? zoomTarget.spacing : barSpacing * ratio ** (1 - Math.exp(-elapsed / 50));
+            rightEdge = logical + (plotWidth() - zoomTarget.x) / barSpacing;
+            invalidate();
+            notifyRange();
+            if (done) {
+                zoomFrame = 0;
+                zoomTarget = null;
+            } else {
+                zoomFrame = requestAnimationFrame(step);
+            }
+        };
+        zoomFrame = requestAnimationFrame(step);
     };
     const emitCrosshair = (event) => {
         if (!event) {
@@ -836,6 +860,7 @@ export const createChart = (host, initialOptions = {}) => {
     canvas.addEventListener('pointerdown', (event) => {
         const spot = zoneAt(event);
         stopGlide();
+        stopZoom();
         drag = { zone: spot.zone, pane: spot.pane, above: spot.above };
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pointers.size === 2) {
@@ -932,17 +957,26 @@ export const createChart = (host, initialOptions = {}) => {
         stopGlide();
         const bounds = canvas.getBoundingClientRect();
         const spot = zoneAt(event);
+        // Mice report lines or pages, trackpads pixels: bring them to one unit, and cap a single event.
+        const unit = event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 400 : 1;
+        const deltaX = event.deltaX * unit;
+        const deltaY = Math.max(-240, Math.min(240, event.deltaY * unit));
         if (spot.zone === 'price' && options.handleScale) {
-            stretchScale(spot.pane, Math.exp(event.deltaY * 0.0015));
+            stretchScale(spot.pane, Math.exp(deltaY * 0.0015));
             return;
         }
-        if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+        if (Math.abs(deltaX) > Math.abs(deltaY)) {
             if (!options.handleScroll) return;
-            rightEdge += event.deltaX / barSpacing;
+            stopZoom();
+            rightEdge += deltaX / barSpacing;
             invalidate();
             notifyRange();
         } else if (options.handleScale) {
-            zoomAt(Math.min(plotWidth(), event.clientX - bounds.left), Math.exp(-event.deltaY * 0.0015));
+            // A trackpad pinch arrives as small wheel events with Ctrl held: it needs a stronger factor.
+            const pinched = event.ctrlKey && Math.abs(event.deltaY) < 50 && event.deltaMode === 0;
+            // The wheel zooms around the right edge of the chart; with Ctrl (or a pinch) around the pointer.
+            const anchor = event.ctrlKey || event.metaKey ? Math.min(plotWidth(), event.clientX - bounds.left) : plotWidth();
+            zoomAt(anchor, Math.exp(-deltaY * (pinched ? 0.01 : 0.002)));
         }
     }, { passive: false });
 

@@ -431,6 +431,7 @@ const writeCustomColors = (colors) => {
     try {
         localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(colors));
     } catch {}
+    scheduleWorkspacePush();
 };
 const colorField = (param, initial, onPick) => {
     let current = normaliseColor(initial) ?? param.default;
