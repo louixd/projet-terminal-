@@ -1,6 +1,6 @@
 
 import { createClient } from
-'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 
 // Informations de ton projet Supabase
 export const SUPABASE_URL = 'https://bxayvygrogqaomlfhktq.supabase.co';
