@@ -671,9 +671,11 @@ body {
   min-height: 0;
   flex: 1;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  padding: 12px 16px 16px;
+  padding: 10px 16px 16px;
+  /* Lighter text than the rest of the site: the chart page is dense and read all day. */
+  font-weight: 400;
 }
 
 .chart-actions {
@@ -938,41 +940,59 @@ body {
 .chart-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 5px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
 
 .chart-toolbar__group {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   align-items: center;
 }
 
+/* Quiet controls: no box at rest, a soft fill on hover, a tint when active. */
 .chart-input,
 .chart-tool {
   min-height: 30px;
   padding: 4px 9px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--surface);
-  color: inherit;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.chart-input:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.chart-input option {
+  background: var(--surface);
+  color: var(--text);
 }
 
 .chart-input--symbol {
   width: 90px;
+  color: var(--text);
+  font-weight: 650;
   text-transform: uppercase;
   cursor: text;
 }
 
-.chart-tool[aria-pressed="true"],
 .chart-tool:hover {
-  border-color: var(--accent);
-  background: rgba(139, 92, 246, 0.2);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.chart-tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-text);
 }
 
 .chart-menu {
@@ -1051,8 +1071,9 @@ body {
 
 .chart-toolbar__divider {
   width: 1px;
-  height: 22px;
-  background: var(--border);
+  height: 18px;
+  margin: 0 2px;
+  background: color-mix(in srgb, var(--border) 70%, transparent);
 }
 
 .chart-toolbar__spacer {
@@ -1071,15 +1092,18 @@ body {
 }
 
 .chart-tool--primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-text);
+}
+
+.chart-tool--primary:hover {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--accent-text);
 }
 
 .chart-tool--danger:hover {
-  border-color: #f87171;
-  background: rgba(248, 113, 113, 0.15);
-  color: #f87171;
+  background: rgba(248, 113, 113, 0.14);
+  color: var(--down);
 }
 
 .chart-tool:focus-visible,
@@ -1361,7 +1385,7 @@ body {
 .chart-sidebar { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-right: 1px solid var(--border); background: var(--surface); overflow-y: auto; scrollbar-width: none; }
 .chart-sidebar .chart-tool { flex: none; border-color: transparent; background: none; }
 .chart-sidebar .chart-tool:hover { background: var(--surface-3); border-color: transparent; }
-.chart-sidebar .chart-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+.chart-sidebar .chart-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .chart-sidebar__separator { flex: none; width: 22px; height: 1px; margin: 3px 0; background: var(--border); }
 .chart-ohlc { position: absolute; z-index: 5; top: 6px; left: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: calc(100% - 90px); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .chart-ohlc__toggle { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; pointer-events: auto; }
@@ -1572,13 +1596,13 @@ body {
 
 /* Quick buy / sell on the chart */
 .chart-quick { position: absolute; z-index: 6; top: 30px; left: 8px; display: flex; align-items: stretch; }
-.chart-quick__button { display: grid; justify-items: start; gap: 1px; min-width: 92px; padding: 5px 12px; border: 1px solid; background: color-mix(in srgb, var(--chart-background, var(--bg)) 86%, transparent); font: inherit; line-height: 1.15; cursor: pointer; transition: background 140ms ease, color 140ms ease; }
-.chart-quick__button strong { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.chart-quick__button span { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.chart-quick__button--sell { border-color: #f23645; border-radius: 6px 0 0 6px; color: #f23645; }
-.chart-quick__button--buy { justify-items: end; border-color: #2962ff; border-radius: 0 6px 6px 0; color: #5b8cff; }
-.chart-quick__button--sell:hover { background: #f23645; color: #fff; }
-.chart-quick__button--buy:hover { background: #2962ff; color: #fff; }
+.chart-quick__button { display: grid; justify-items: start; gap: 1px; min-width: 92px; padding: 5px 12px; border: 1px solid; background: color-mix(in srgb, var(--chart-background, var(--bg)) 88%, currentColor); font: inherit; line-height: 1.15; cursor: pointer; transition: background 140ms ease, color 140ms ease; }
+.chart-quick__button strong { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.chart-quick__button span { font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
+.chart-quick__button--sell { border-color: color-mix(in srgb, #f23645 35%, transparent); border-radius: 6px 0 0 6px; color: #f4606c; }
+.chart-quick__button--buy { justify-items: end; border-color: color-mix(in srgb, #2962ff 40%, transparent); border-radius: 0 6px 6px 0; color: #6f9bff; }
+.chart-quick__button--sell:hover { background: color-mix(in srgb, var(--chart-background, var(--bg)) 72%, #f23645); }
+.chart-quick__button--buy:hover { background: color-mix(in srgb, var(--chart-background, var(--bg)) 72%, #2962ff); }
 .chart-quick__button:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
 .chart-quick__spread { position: relative; z-index: 1; align-self: center; min-width: 34px; margin: 0 -9px; padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; text-align: center; }
 .chart-quick__spread:empty { display: none; }
@@ -1621,7 +1645,7 @@ body {
 .options-panel { width: min(1100px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; }
 .options-panel[open] { display: flex; flex-direction: column; }
 .options-panel__switch { display: flex; gap: 4px; margin-left: auto; margin-right: 8px; }
-.options-panel__switch [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.options-panel__switch [aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
 .options-panel__scroll { overflow: auto; padding-bottom: 8px; }
 .options-panel__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 12px 16px 4px; }
 .options-panel__stat { padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
