@@ -559,6 +559,31 @@ const ROWS = [
     ['Outils de dessin (double-clic sur un outil pour le régler)', 'Drawing tools (double-click a tool to configure it)', 'Herramientas de dibujo (doble clic en una herramienta para configurarla)'],
     ['Tu explores en visiteur : graphiques, indicateurs et replay sont libres.', 'You are browsing as a guest: charts, indicators and replay are free to use.', 'Estás explorando como invitado: gráficos, indicadores y replay son libres.'],
     ['pour passer des ordres sur ton compte démo.', 'to place orders on your demo account.', 'para enviar órdenes en tu cuenta demo.'],
+    // Dialogs and server messages
+    ['Sortie limite annulée.', 'Limit exit cancelled.', 'Salida límite cancelada.'],
+    ['Ordre limite annulé; la marge réservée est libérée.', 'Limit order cancelled; the reserved margin is released.', 'Orden límite cancelada; el margen reservado queda liberado.'],
+    ['La transaction simulée a échoué.', 'The simulated trade failed.', 'La operación simulada ha fallado.'],
+    ['Aucun gain à retirer', 'No profit to withdraw', 'No hay ganancias que retirar'],
+    ['Ce compte prop firm n’est plus actif', 'This prop firm account is no longer active', 'Esta cuenta prop firm ya no está activa'],
+    ['Cinq comptes prop firm actifs au maximum', 'Five active prop firm accounts at most', 'Cinco cuentas prop firm activas como máximo'],
+    ['Compte prop firm introuvable', 'Prop firm account not found', 'Cuenta prop firm no encontrada'],
+    ['Offre prop firm introuvable', 'Prop firm plan not found', 'Oferta prop firm no encontrada'],
+    ['Ferme tes positions et annule tes ordres avant un retrait', 'Close your positions and cancel your orders before a payout', 'Cierra tus posiciones y cancela tus órdenes antes de un retiro'],
+    ['Les comptes prop firm sont fermés de 16 h 45 à 18 h (heure de New York) et le week-end', 'Prop firm accounts are closed from 4:45 PM to 6:00 PM (New York time) and on weekends', 'Las cuentas prop firm están cerradas de 16:45 a 18:00 (hora de Nueva York) y el fin de semana'],
+    ['Seul un compte financé actif permet un retrait', 'Only an active funded account can request a payout', 'Solo una cuenta financiada activa permite un retiro'],
+    ['Liquidités virtuelles insuffisantes', 'Not enough virtual cash', 'Liquidez virtual insuficiente'],
+    ['Liquidités virtuelles insuffisantes (marge + frais)', 'Not enough virtual cash (margin + fees)', 'Liquidez virtual insuficiente (margen + comisiones)'],
+    ['La marge doit être d’au moins un centime', 'The margin must be at least one cent', 'El margen debe ser de al menos un céntimo'],
+    ['Ordre simulé invalide', 'Invalid simulated order', 'Orden simulada no válida'],
+    ['Position ouverte introuvable', 'Open position not found', 'Posición abierta no encontrada'],
+    ['Clôture invalide', 'Invalid close', 'Cierre no válido'],
+    ['Niveaux de sortie invalides : en long, TP au-dessus et SL en dessous de l’entrée ; en short, l’inverse', 'Invalid exit levels: for a long, TP above and SL below the entry; for a short, the opposite', 'Niveles de salida no válidos: en largo, TP por encima y SL por debajo de la entrada; en corto, al revés'],
+    ['Remettre le compte d’entraînement du replay à 100 000 $ ?', 'Reset the replay practice account to $100,000?', '¿Restablecer la cuenta de práctica del replay a 100 000 $?'],
+    ['Réinitialiser le compte démo ? Toutes les positions, tous les ordres et tout l’historique seront supprimés définitivement, et le solde reviendra à 100 000 $.', 'Reset the demo account? All positions, orders and history will be permanently deleted, and the balance will return to $100,000.', '¿Restablecer la cuenta demo? Todas las posiciones, las órdenes y el historial se eliminarán definitivamente, y el saldo volverá a 100 000 $.'],
+    ['Supprimer définitivement cet indicateur ?', 'Permanently delete this indicator?', '¿Eliminar definitivamente este indicador?'],
+    ['Supprimer définitivement votre compte ? Cette action est irréversible.', 'Permanently delete your account? This cannot be undone.', '¿Eliminar definitivamente tu cuenta? Esta acción es irreversible.'],
+    ['Supprimer votre photo de profil ?', 'Delete your profile picture?', '¿Eliminar tu foto de perfil?'],
+    ['Nom du modèle :', 'Template name:', 'Nombre de la plantilla:'],
     ['Chargement de l’historique…', 'Loading history…', 'Cargando el historial…']
 ];
 
@@ -607,6 +632,70 @@ const PATTERNS = [
     {
         match: [/^(.+) UTC · (\d+) bougie\(s\) restante\(s\)$/, /^(.+) UTC · (\d+) candle\(s\) left$/, /^(.+) UTC · (\d+) vela\(s\) restante\(s\)$/],
         build: [(d, n) => `${d} UTC · ${n} bougie(s) restante(s)`, (d, n) => `${d} UTC · ${n} candle(s) left`, (d, n) => `${d} UTC · ${n} vela(s) restante(s)`]
+    },
+    {
+        match: [/^(Long|Short) (\S+) ouvert à (.+)\.$/, /^(Long|Short) (\S+) opened at (.+)\.$/, /^(Long|Short) (\S+) abierto a (.+)\.$/],
+        build: [(s, a, p) => `${s} ${a} ouvert à ${p}.`, (s, a, p) => `${s} ${a} opened at ${p}.`, (s, a, p) => `${s} ${a} abierto a ${p}.`]
+    },
+    {
+        match: [/^(Buy|Sell) limit (\S+) en attente à (.+)\.$/, /^(Buy|Sell) limit (\S+) pending at (.+)\.$/, /^(Buy|Sell) limit (\S+) pendiente a (.+)\.$/],
+        build: [(s, a, p) => `${s} limit ${a} en attente à ${p}.`, (s, a, p) => `${s} limit ${a} pending at ${p}.`, (s, a, p) => `${s} limit ${a} pendiente a ${p}.`]
+    },
+    {
+        match: [/^Position fermée à (.+) · P&L (.+)\.$/, /^Position closed at (.+) · P&L (.+)\.$/, /^Posición cerrada a (.+) · P&L (.+)\.$/],
+        build: [(p, g) => `Position fermée à ${p} · P&L ${g}.`, (p, g) => `Position closed at ${p} · P&L ${g}.`, (p, g) => `Posición cerrada a ${p} · P&L ${g}.`]
+    },
+    {
+        match: [/^Sortie limite enregistrée à (.+)\.$/, /^Limit exit saved at (.+)\.$/, /^Salida límite registrada a (.+)\.$/],
+        build: [(p) => `Sortie limite enregistrée à ${p}.`, (p) => `Limit exit saved at ${p}.`, (p) => `Salida límite registrada a ${p}.`]
+    },
+    {
+        match: [/^Un seuil était déjà atteint\. Position fermée à (.+)\.$/, /^A level was already reached\. Position closed at (.+)\.$/, /^Ya se había alcanzado un nivel\. Posición cerrada a (.+)\.$/],
+        build: [(p) => `Un seuil était déjà atteint. Position fermée à ${p}.`, (p) => `A level was already reached. Position closed at ${p}.`, (p) => `Ya se había alcanzado un nivel. Posición cerrada a ${p}.`]
+    },
+    {
+        match: [/^Ordre envoyé au cours de (.+)…$/, /^Order sent at (.+)…$/, /^Orden enviada al precio de (.+)…$/],
+        build: [(v) => `Ordre envoyé au cours de ${v}…`, (v) => `Order sent at ${v}…`, (v) => `Orden enviada al precio de ${v}…`]
+    },
+    {
+        match: [/^Retrait accepté : (.+) pour toi\.$/, /^Payout accepted: (.+) for you\.$/, /^Retiro aceptado: (.+) para ti\.$/],
+        build: [(v) => `Retrait accepté : ${v} pour toi.`, (v) => `Payout accepted: ${v} for you.`, (v) => `Retiro aceptado: ${v} para ti.`]
+    },
+    {
+        match: [/^Évaluation (.+) démarrée\.$/, /^(.+) evaluation started\.$/, /^Evaluación (.+) iniciada\.$/],
+        build: [(v) => `Évaluation ${v} démarrée.`, (v) => `${v} evaluation started.`, (v) => `Evaluación ${v} iniciada.`]
+    },
+    {
+        match: [/^Demander un retrait de (.+) \? La limite de perte passe alors à son niveau bloqué\.$/, /^Request a payout of (.+)\? The loss limit then moves to its locked level\.$/, /^¿Solicitar un retiro de (.+)\? El límite de pérdida pasa entonces a su nivel bloqueado\.$/],
+        build: [(v) => `Demander un retrait de ${v} ? La limite de perte passe alors à son niveau bloqué.`, (v) => `Request a payout of ${v}? The loss limit then moves to its locked level.`, (v) => `¿Solicitar un retiro de ${v}? El límite de pérdida pasa entonces a su nivel bloqueado.`]
+    },
+    {
+        match: [/^Démarrer une évaluation (.+) \?$/, /^Start a (.+) evaluation\?$/, /^¿Empezar una evaluación (.+)\?$/],
+        build: [(v) => `Démarrer une évaluation ${v} ?`, (v) => `Start a ${v} evaluation?`, (v) => `¿Empezar una evaluación ${v}?`]
+    },
+    {
+        match: [/^Il faut (\d+) jours de trading depuis le dernier retrait$/, /^(\d+) trading days are required since the last payout$/, /^Se necesitan (\d+) días de trading desde el último retiro$/],
+        build: [(n) => `Il faut ${n} jours de trading depuis le dernier retrait`, (n) => `${n} trading days are required since the last payout`, (n) => `Se necesitan ${n} días de trading desde el último retiro`]
+    },
+    {
+        match: [/^Prop (.+) · Évaluation$/, /^Prop (.+) · Evaluation$/, /^Prop (.+) · Evaluación$/],
+        build: [(v) => `Prop ${v} · Évaluation`, (v) => `Prop ${v} · Evaluation`, (v) => `Prop ${v} · Evaluación`]
+    },
+    {
+        match: [/^Prop (.+) · Financé$/, /^Prop (.+) · Funded$/, /^Prop (.+) · Financiada$/],
+        build: [(v) => `Prop ${v} · Financé`, (v) => `Prop ${v} · Funded`, (v) => `Prop ${v} · Financiada`]
+    },
+    {
+        match: [/^Objectif (.+) · Limite de perte (.+)$/, /^Target (.+) · Loss limit (.+)$/, /^Objetivo (.+) · Límite de pérdida (.+)$/],
+        build: [(a, b) => `Objectif ${a} · Limite de perte ${b}`, (a, b) => `Target ${a} · Loss limit ${b}`, (a, b) => `Objetivo ${a} · Límite de pérdida ${b}`]
+    },
+    {
+        match: [/^Limite de perte (.+) · Jours qualifiants (.+)$/, /^Loss limit (.+) · Qualifying days (.+)$/, /^Límite de pérdida (.+) · Días válidos (.+)$/],
+        build: [(a, b) => `Limite de perte ${a} · Jours qualifiants ${b}`, (a, b) => `Loss limit ${a} · Qualifying days ${b}`, (a, b) => `Límite de pérdida ${a} · Días válidos ${b}`]
+    },
+    {
+        match: [/^Ce fichier est trop gros : (\d+) caractères au maximum\.$/, /^This file is too large: (\d+) characters at most\.$/, /^Este archivo es demasiado grande: (\d+) caracteres como máximo\.$/],
+        build: [(n) => `Ce fichier est trop gros : ${n} caractères au maximum.`, (n) => `This file is too large: ${n} characters at most.`, (n) => `Este archivo es demasiado grande: ${n} caracteres como máximo.`]
     }
 ];
 
@@ -663,6 +752,12 @@ const translate = (text) => {
     if (result == null || result === core) return text;
     return text.replace(core, () => result);
 };
+
+// Browser dialogs are not part of the page, so the observer never sees their text.
+for (const name of ['confirm', 'alert', 'prompt']) {
+    const native = window[name].bind(window);
+    window[name] = (message, ...rest) => native(language ? translate(String(message ?? '')) : message, ...rest);
+}
 
 const ATTRIBUTES = ['title', 'placeholder', 'aria-label', 'alt'];
 const SKIP = new Set(['SCRIPT', 'STYLE', 'CANVAS', 'SVG', 'TEXTAREA']);

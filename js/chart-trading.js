@@ -199,6 +199,13 @@ const marketChart = createMarketChart({
 const currentPrice = () => (replayAccount ? marketChart.replayPrice : marketChart.lastPrice);
 
 let lastPositions = [];
+// A market order is drawn at the live price as soon as it is sent, then moved to the price the server filled it at.
+let provisionalPosition = null;
+const showPositions = () => {
+    const shown = provisionalPosition ? [...lastPositions, provisionalPosition] : lastPositions;
+    marketChart.setPositions(shown);
+    extraCharts.forEach((item) => item.chart.setPositions(shown));
+};
 const applyLayout = (count) => {
     const layout = [1, 2, 3, 4].includes(count) ? count : 1;
     while (extraCharts.length < layout - 1) {
@@ -518,8 +525,9 @@ function renderPortfolio(portfolio) {
     renderPositions(portfolio.positions ?? []);
     notifyClosedPositions(portfolio);
     lastPositions = portfolio.positions ?? [];
-    marketChart.setPositions(lastPositions);
-    extraCharts.forEach((item) => item.chart.setPositions(lastPositions));
+    // Once the server has confirmed the order, the portfolio holds the real position.
+    if (provisionalPosition?.confirmed) provisionalPosition = null;
+    showPositions();
     renderPendingOrders(portfolio.pending_orders ?? []);
     heldSymbols = [...new Set([...lastPositions, ...(portfolio.pending_orders ?? [])].map((item) => String(item.symbol)))];
     renderTrades(portfolio.trades ?? []);
@@ -857,6 +865,8 @@ async function getFunctionError(error, data) {
 }
 
 async function submitTrade(order, button) {
+    // The line drawn while an order is on its way is not a position yet: nothing can act on it.
+    if (order.position_id === 'provisional') return;
     if (order.action === 'sell' && order.position_id) closedByUser.add(order.position_id);
     if (replayAccount) {
         submitReplayTrade(order, button);
@@ -868,13 +878,27 @@ async function submitTrade(order, button) {
     }
 
     button.disabled = true;
-    setMessage('Vérification du cours et enregistrement…');
+    const symbol = String(order.symbol ?? '').trim().toUpperCase();
+    const livePrice = Number(currentPrice());
+    const instant = order.action === 'order' && !order.limit_price && symbol === marketChart.symbol && livePrice > 0;
+    if (instant) {
+        provisionalPosition = { id: 'provisional', symbol, side: order.side ?? 'long', entry_price: livePrice, quantity: order.quantity, leverage: order.leverage };
+        showPositions();
+        setMessage(`Ordre envoyé au cours de ${formatCurrency.format(livePrice)}…`);
+    } else {
+        setMessage('Vérification du cours et enregistrement…');
+    }
     try {
         const { data, error } = await supabase.functions.invoke('paper-trade', { body: order });
         if (error) throw new Error(await getFunctionError(error, data));
         if (data?.error) throw new Error(data.error);
 
         const executedOrder = data?.order;
+        if (provisionalPosition) {
+            if (Number(executedOrder?.price) > 0) provisionalPosition.entry_price = Number(executedOrder.price);
+            provisionalPosition.confirmed = true;
+            showPositions();
+        }
         let resultMessage;
         if (order.action === 'order') {
             const sideLabel = executedOrder.side === 'short' ? 'Short' : 'Long';
@@ -908,6 +932,10 @@ async function submitTrade(order, button) {
         }
     } catch (error) {
         console.error('Paper trade request failed:', error);
+        if (provisionalPosition) {
+            provisionalPosition = null;
+            showPositions();
+        }
         setMessage(error instanceof Error ? error.message : 'La transaction simulée a échoué.', 'error');
     } finally {
         button.disabled = false;
