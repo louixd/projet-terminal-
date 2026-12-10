@@ -829,6 +829,33 @@ body {
   border-top: 1px solid var(--border);
 }
 
+.paper-sizer {
+  align-items: end;
+}
+
+.paper-position-parts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.paper-position-parts span {
+  margin-right: auto;
+}
+
+.paper-position-parts .paper-button {
+  padding: 4px 10px;
+  min-height: 0;
+}
+
+.paper-position-levels .paper-order-hint {
+  grid-column: 1 / -1;
+}
+
 .paper-position-levels--sell {
   grid-template-columns: minmax(0, 1fr);
   border-top: 0;

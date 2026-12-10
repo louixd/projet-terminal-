@@ -159,6 +159,49 @@ const bracketsHandler = (position, levels) => {
     }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
 };
 
+// Right-click on the chart: a limit order at that price, with the quantity and leverage of the ticket.
+const limitOrderHandler = (side, price, symbol) => {
+    if (!isAuthenticated && !replayAccount) {
+        openLoginPrompt();
+        return;
+    }
+    submitTrade({
+        action: 'order', side, symbol,
+        quantity: quantityInput.value,
+        leverage: leverageInput.value,
+        limit_price: price, take_profit: null, stop_loss: null,
+        ...(activeAccount && !replayAccount ? { account_id: activeAccount } : {})
+    }, { disabled: false });
+};
+
+// A pending order dragged on the chart is cancelled, then placed again at the new price.
+const orderMoveHandler = async (order, price) => {
+    const cancelled = await submitTrade({ action: 'cancel_limit', order_id: order.id }, { disabled: false });
+    if (cancelled === false) {
+        loadPortfolio().catch(() => {});
+        return;
+    }
+    await submitTrade({
+        action: 'order', side: order.side, symbol: order.symbol,
+        quantity: order.quantity, leverage: order.leverage, limit_price: price,
+        take_profit: order.take_profit_price ?? null, stop_loss: order.stop_loss_price ?? null,
+        ...(activeAccount && !replayAccount ? { account_id: activeAccount } : {})
+    }, { disabled: false });
+};
+
+async function setTrailing(positionId, distance, breakevenAt, button) {
+    button.disabled = true;
+    const { error } = await supabase.rpc('set_paper_position_trailing', {
+        p_position_id: positionId,
+        p_trail_distance: distance ? Number(distance) : null,
+        p_breakeven_at: breakevenAt ? Number(breakevenAt) : null
+    });
+    if (error) setMessage(error.message, 'error');
+    else setMessage(distance || breakevenAt ? 'Stop automatique enregistré.' : 'Stop automatique désactivé.', 'success');
+    button.disabled = false;
+    loadPortfolio().catch(() => {});
+}
+
 const closeHandler = (position) => {
     if (!isAuthenticated && !replayAccount) {
         openLoginPrompt();
@@ -187,6 +230,8 @@ const marketChart = createMarketChart({
     },
     onBracketsChange: bracketsHandler,
     onClosePosition: closeHandler,
+    onLimitOrder: limitOrderHandler,
+    onOrderMove: orderMoveHandler,
     onRiskTool: (plan) => useRiskPlan(plan),
     onReplayStart: (candle) => startReplaySession(candle),
     onReplayStep: (candle) => {
@@ -201,10 +246,15 @@ const currentPrice = () => (replayAccount ? marketChart.replayPrice : marketChar
 let lastPositions = [];
 // A market order is drawn at the live price as soon as it is sent, then moved to the price the server filled it at.
 let provisionalPosition = null;
+let lastOrders = [];
+let lastEquity = 100000;
+let lastCash = 100000;
 const showPositions = () => {
     const shown = provisionalPosition ? [...lastPositions, provisionalPosition] : lastPositions;
-    marketChart.setPositions(shown);
-    extraCharts.forEach((item) => item.chart.setPositions(shown));
+    for (const chart of [marketChart, ...extraCharts.map((item) => item.chart)]) {
+        chart.setPositions(shown);
+        chart.setOrders(lastOrders);
+    }
 };
 const applyLayout = (count) => {
     const layout = [1, 2, 3, 4].includes(count) ? count : 1;
@@ -213,8 +263,9 @@ const applyLayout = (count) => {
         element.className = 'market-chart';
         element.innerHTML = chartTemplate;
         chartPanel.append(element);
-        const chart = createMarketChart({ container: element, initialSymbol: savedView[extraCharts.length + 1]?.symbol ?? EXTRA_SYMBOLS[extraCharts.length], initialInterval: savedView[extraCharts.length + 1]?.interval ?? '1day', onViewChange: saveView, onBracketsChange: bracketsHandler, onClosePosition: closeHandler, onRiskTool: (plan) => useRiskPlan(plan) });
+        const chart = createMarketChart({ container: element, initialSymbol: savedView[extraCharts.length + 1]?.symbol ?? EXTRA_SYMBOLS[extraCharts.length], initialInterval: savedView[extraCharts.length + 1]?.interval ?? '1day', onViewChange: saveView, onBracketsChange: bracketsHandler, onClosePosition: closeHandler, onLimitOrder: limitOrderHandler, onOrderMove: orderMoveHandler, onRiskTool: (plan) => useRiskPlan(plan) });
         chart.setPositions(lastPositions);
+        chart.setOrders(lastOrders);
         extraCharts.push({ element, chart });
     }
     extraCharts.forEach((item, index) => {
@@ -375,6 +426,8 @@ function renderPositions(positions) {
             makeElement('span', '', `Cours ${formatCurrency.format(Number(position.current_price))} · liquidation ${position.liquidation_price == null ? 'aucune' : formatCurrency.format(Number(position.liquidation_price))}`),
             makeElement('span', '', `Marge investie ${formatCurrency.format(Number(position.margin_locked))}`)
         );
+        if (position.trail_distance != null) details.append(makeElement('span', '', `Stop suiveur à ${formatCurrency.format(Number(position.trail_distance))} du cours`));
+        if (position.breakeven_at != null) details.append(makeElement('span', '', `Point mort à ${formatCurrency.format(Number(position.breakeven_at))}`));
         const pnl = makeElement('span', 'paper-position__pnl', formatPnl(position.unrealized_pnl));
         setPnlClass(pnl, position.unrealized_pnl);
 
@@ -421,7 +474,37 @@ function renderPositions(positions) {
         }, sellButton));
 
         bottom.append(details, pnl);
-        row.append(top, bottom, bracketsForm, sellLimitForm, sellButton);
+        row.append(top, bottom, bracketsForm);
+        // The replay account runs in the browser and has neither partial closes nor automatic stops.
+        // A server that does not know them yet does not send the field, and the controls stay hidden.
+        if (!replayAccount && 'trail_distance' in position) {
+            const trailForm = makeElement('form', 'paper-position-levels');
+            const trail = makePriceInput('Stop suiveur · distance en USD', position.trail_distance);
+            const breakeven = makePriceInput('Point mort quand le cours atteint · USD', position.breakeven_at);
+            const saveTrail = makeElement('button', 'paper-button paper-button--secondary', 'Enregistrer le stop automatique');
+            saveTrail.type = 'submit';
+            trailForm.append(
+                trail.label, breakeven.label,
+                makeElement('span', 'paper-order-hint', 'Le stop suit le cours à cette distance sans jamais reculer. Au seuil de point mort, il passe au prix d’entrée. Laisser vide désactive.'),
+                saveTrail
+            );
+            trailForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                setTrailing(position.id, trail.input.value, breakeven.input.value, saveTrail);
+            });
+
+            const parts = makeElement('div', 'paper-position-parts');
+            parts.append(makeElement('span', '', 'Clôture partielle'));
+            for (const share of [25, 50, 75]) {
+                const partButton = makeElement('button', 'paper-button paper-button--secondary', `${share} %`);
+                partButton.type = 'button';
+                partButton.title = 'Fermer cette part de la position au marché';
+                partButton.addEventListener('click', () => submitTrade({ action: 'sell', position_id: position.id, fraction: share / 100 }, partButton));
+                parts.append(partButton);
+            }
+            row.append(trailForm, parts);
+        }
+        row.append(sellLimitForm, sellButton);
         positionsList.append(row);
     }
 }
@@ -528,7 +611,11 @@ function renderPortfolio(portfolio) {
     // Once the server has confirmed the order, the portfolio holds the real position.
     if (provisionalPosition?.confirmed) provisionalPosition = null;
     showPositions();
-    renderPendingOrders(portfolio.pending_orders ?? []);
+    lastOrders = portfolio.pending_orders ?? [];
+    lastEquity = Number.isFinite(equity) ? equity : lastEquity;
+    lastCash = Number.isFinite(cashBalance) ? cashBalance : lastCash;
+    showPositions();
+    renderPendingOrders(lastOrders);
     heldSymbols = [...new Set([...lastPositions, ...(portfolio.pending_orders ?? [])].map((item) => String(item.symbol)))];
     renderTrades(portfolio.trades ?? []);
     historyData = { history: portfolio.history ?? [], stats: portfolio.stats ?? {}, initialBalance };
@@ -870,13 +957,14 @@ async function submitTrade(order, button) {
     if (order.action === 'sell' && order.position_id) closedByUser.add(order.position_id);
     if (replayAccount) {
         submitReplayTrade(order, button);
-        return;
+        return true;
     }
     if (!isAuthenticated) {
         openLoginPrompt();
         return;
     }
 
+    let succeeded = false;
     button.disabled = true;
     const symbol = String(order.symbol ?? '').trim().toUpperCase();
     const livePrice = Number(currentPrice());
@@ -919,10 +1007,13 @@ async function submitTrade(order, button) {
                 : 'Niveaux TP / SL enregistrés.';
         } else if (order.action === 'cancel_limit') {
             resultMessage = 'Ordre limite annulé; la marge réservée est libérée.';
+        } else if (executedOrder.partial) {
+            resultMessage = `Clôture partielle à ${formatCurrency.format(Number(executedOrder.price))} · P&L ${formatPnl(executedOrder.realized_pnl)}.`;
         } else {
             resultMessage = `Position fermée à ${formatCurrency.format(Number(executedOrder.price))} · P&L ${formatPnl(executedOrder.realized_pnl)}.`;
         }
         setMessage(resultMessage, 'success');
+        succeeded = true;
 
         try {
             await loadPortfolio();
@@ -940,7 +1031,37 @@ async function submitTrade(order, button) {
     } finally {
         button.disabled = false;
     }
+    return succeeded;
 }
+
+// Position size from the risk the trader accepts: the loss at the stop equals that share of the account.
+const riskPercentInput = document.getElementById('paper-risk-percent');
+const RISK_KEY = 'tradio-risk-percent';
+const savedRisk = Number(localStorage.getItem(RISK_KEY));
+if (savedRisk > 0 && savedRisk <= 100) riskPercentInput.value = String(savedRisk);
+document.getElementById('paper-size-button').addEventListener('click', () => {
+    const entry = Number(limitPriceInput.value) || Number(currentPrice());
+    const stop = Number(stopLossInput.value);
+    const risk = Number(riskPercentInput.value);
+    if (!(entry > 0)) return setMessage('Cours indisponible : impossible de calculer la quantité.', 'error');
+    if (!(stop > 0)) return setMessage('Saisis d’abord un stop loss : la quantité dépend de la distance jusqu’au stop.', 'error');
+    if ((orderSide === 'short') !== (stop > entry)) return setMessage('Le stop loss doit être sous l’entrée en long, au-dessus en short.', 'error');
+    if (!(risk > 0 && risk <= 100)) return setMessage('Saisis un risque entre 0,01 et 100 %.', 'error');
+    try {
+        localStorage.setItem(RISK_KEY, String(risk));
+    } catch {}
+    const riskAmount = lastEquity * risk / 100;
+    const wanted = riskAmount / Math.abs(entry - stop);
+    // The margin and the fees must fit in the available cash.
+    const affordable = lastCash * (Number(leverageInput.value) || 1) / entry * 0.99;
+    const quantity = Math.floor(Math.min(wanted, affordable) * 1e6) / 1e6;
+    if (!(quantity > 0)) return setMessage('Liquidités insuffisantes pour ouvrir cette position.', 'error');
+    quantityInput.value = String(quantity);
+    quantityInput.dispatchEvent(new Event('input', { bubbles: true }));
+    setMessage(wanted > affordable
+        ? `Quantité limitée par la marge disponible : ${formatQuantity.format(quantity)}.`
+        : `Quantité calculée : ${formatQuantity.format(quantity)} pour un risque de ${formatCurrency.format(riskAmount)}.`, 'success');
+});
 
 orderForm.addEventListener('submit', (event) => {
     event.preventDefault();

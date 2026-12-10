@@ -253,7 +253,7 @@ let activeChartContainer = null;
 const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
 const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
 
-export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onClosePosition, onViewChange, onDraftChange, onRiskTool, onReplayStart, onReplayStep, onReplayEnd }) => {
+export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialInterval = '1day', onSymbolChange, onBracketsChange, onClosePosition, onLimitOrder, onOrderMove, onViewChange, onDraftChange, onRiskTool, onReplayStart, onReplayStep, onReplayEnd }) => {
     const settings = loadSettings();
     const drawingsBySymbol = readDrawings();
 
@@ -396,6 +396,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let candles = [];
     let bands = null;
     let positions = [];
+    let orders = [];
     let draft = null;
     let tradeLines = [];
     let dragging = null;
@@ -1490,6 +1491,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             if (position.take_profit_price != null) addTradeLine({ kind: 'tp', owner: position, price: Number(position.take_profit_price), color: up, title: 'TP' });
             if (position.stop_loss_price != null) addTradeLine({ kind: 'sl', owner: position, price: Number(position.stop_loss_price), color: down, title: 'SL' });
         }
+        for (const order of orders.filter((item) => item.symbol === symbol)) {
+            addTradeLine({ kind: 'order', side: order.side ?? 'long', owner: order, price: Number(order.limit_price), color: '#8b5cf6', title: `${order.side === 'short' ? 'Sell' : 'Buy'} limit` });
+        }
         if (draft?.symbol === symbol && draft.limit > 0) {
             addTradeLine({ kind: 'limit', side: draft.side ?? 'long', owner: 'draft', price: draft.limit, color: '#8b5cf6', title: `${draft.side === 'short' ? 'Sell' : 'Buy'} ${draft.isLimit ? 'limit' : 'marché'} · glisser = TP/SL` });
             if (draft.tp > 0) addTradeLine({ kind: 'tp', owner: 'draft', price: draft.tp, color: up, title: 'TP (ordre)' });
@@ -1800,6 +1804,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const commitTradeDrag = () => {
         const { line, kind } = dragging;
         const price = roundPrice(line.priceLine.options().price);
+        if (kind === 'order') {
+            // A pending order that barely moved stays where it was.
+            if (Math.abs(price - line.price) >= line.price * 0.0005) onOrderMove?.(line.owner, price);
+            return;
+        }
         if (line.origin && Math.abs(price - line.origin) < line.origin * 0.001) return;
         if (line.owner === 'draft') {
             draft = { ...draft, [kind]: price };
@@ -1835,6 +1844,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 tradeLines.push(target);
             }
             startDrag(event, { type: 'trade', line: target, kind: target.origin ? null : line.kind });
+            if (line.kind === 'order' && !onOrderMove) endDrag();
             return;
         }
         const handle = handleAt(point);
@@ -1885,6 +1895,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const price = candleSeries.coordinateToPrice(point.y);
         if (price == null || price <= 0) return;
         const { line } = dragging;
+        if (dragging.kind === 'order') {
+            line.priceLine.applyOptions({ price, title: `${line.side === 'short' ? 'Sell' : 'Buy'} limit ${roundPrice(price)}` });
+            return;
+        }
         if (line.origin) dragging.kind = (price > line.origin) === (line.side !== 'short') ? 'tp' : 'sl';
         line.priceLine.applyOptions({
             price,
@@ -1998,6 +2012,12 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 drawings().push({ type: 'hline', a: point, b: null, style: { ...settings.tools.hline } });
                 saveDrawings();
             }]);
+            const last = candles.at(-1)?.close;
+            if (onLimitOrder && !closeOnlySeries && last > 0 && point.price > 0) {
+                // Below the market an order buys, above it sells: both wait for the price to come to them.
+                const side = point.price < last ? 'long' : 'short';
+                entries.push([`${side === 'short' ? 'Sell' : 'Buy'} limit à ${formatQuote(point.price)}`, () => onLimitOrder(side, roundPrice(point.price), symbol)]);
+            }
         }
         entries.push(['Afficher tout l’historique chargé', () => chart.timeScale().fitContent()]);
         entries.push([settings.drawingsVisible ? 'Masquer les dessins' : 'Afficher les dessins', () => visibilityButton.click()]);
@@ -3833,6 +3853,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         },
         setPositions(nextPositions) {
             positions = nextPositions;
+            renderTradeLines();
+        },
+        setOrders(nextOrders) {
+            orders = nextOrders;
             renderTradeLines();
         },
         setDraft(nextDraft) {

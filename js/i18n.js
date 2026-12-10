@@ -559,6 +559,28 @@ const ROWS = [
     ['Outils de dessin (double-clic sur un outil pour le régler)', 'Drawing tools (double-click a tool to configure it)', 'Herramientas de dibujo (doble clic en una herramienta para configurarla)'],
     ['Tu explores en visiteur : graphiques, indicateurs et replay sont libres.', 'You are browsing as a guest: charts, indicators and replay are free to use.', 'Estás explorando como invitado: gráficos, indicadores y replay son libres.'],
     ['pour passer des ordres sur ton compte démo.', 'to place orders on your demo account.', 'para enviar órdenes en tu cuenta demo.'],
+    // Position size, partial close and automatic stops
+    ['Risque par trade · % du compte', 'Risk per trade · % of account', 'Riesgo por operación · % de la cuenta'],
+    ['Calculer la quantité', 'Compute the quantity', 'Calcular la cantidad'],
+    ['Calcule la quantité pour que la perte au stop loss soit égale à ce risque', 'Computes the quantity so that the loss at the stop loss equals this risk', 'Calcula la cantidad para que la pérdida en el stop loss sea igual a este riesgo'],
+    ['Cours indisponible : impossible de calculer la quantité.', 'Price unavailable: the quantity cannot be computed.', 'Precio no disponible: no se puede calcular la cantidad.'],
+    ['Saisis d’abord un stop loss : la quantité dépend de la distance jusqu’au stop.', 'Enter a stop loss first: the quantity depends on the distance to the stop.', 'Introduce primero un stop loss: la cantidad depende de la distancia hasta el stop.'],
+    ['Le stop loss doit être sous l’entrée en long, au-dessus en short.', 'The stop loss must be below the entry for a long, above it for a short.', 'El stop loss debe estar por debajo de la entrada en largo y por encima en corto.'],
+    ['Saisis un risque entre 0,01 et 100 %.', 'Enter a risk between 0.01 and 100%.', 'Introduce un riesgo entre 0,01 y 100 %.'],
+    ['Liquidités insuffisantes pour ouvrir cette position.', 'Not enough cash to open this position.', 'Liquidez insuficiente para abrir esta posición.'],
+    ['Stop suiveur · distance en USD', 'Trailing stop · distance in USD', 'Stop dinámico · distancia en USD'],
+    ['Point mort quand le cours atteint · USD', 'Break-even when the price reaches · USD', 'Punto de equilibrio cuando el precio alcanza · USD'],
+    ['Enregistrer le stop automatique', 'Save the automatic stop', 'Guardar el stop automático'],
+    ['Le stop suit le cours à cette distance sans jamais reculer. Au seuil de point mort, il passe au prix d’entrée. Laisser vide désactive.', 'The stop follows the price at this distance and never moves back. At the break-even level, it moves to the entry price. Leave empty to turn it off.', 'El stop sigue al precio a esta distancia sin retroceder nunca. En el nivel de punto de equilibrio, pasa al precio de entrada. Déjalo vacío para desactivarlo.'],
+    ['Stop automatique enregistré.', 'Automatic stop saved.', 'Stop automático guardado.'],
+    ['Stop automatique désactivé.', 'Automatic stop turned off.', 'Stop automático desactivado.'],
+    ['Clôture partielle', 'Partial close', 'Cierre parcial'],
+    ['Fermer cette part de la position au marché', 'Close this share of the position at market', 'Cerrar esta parte de la posición a mercado'],
+    ['Réglage du stop invalide', 'Invalid stop setting', 'Ajuste del stop no válido'],
+    ['Distance du stop suiveur trop grande', 'Trailing stop distance too large', 'Distancia del stop dinámico demasiado grande'],
+    ['Le seuil de point mort doit être du côté gagnant de l’entrée', 'The break-even level must be on the winning side of the entry', 'El nivel de punto de equilibrio debe estar en el lado ganador de la entrada'],
+    ['Position trop petite pour une clôture partielle', 'Position too small for a partial close', 'Posición demasiado pequeña para un cierre parcial'],
+    ['Choisis une part à clôturer entre 1 et 100 %.', 'Choose a share to close between 1 and 100%.', 'Elige una parte a cerrar entre el 1 y el 100 %.'],
     // Dialogs and server messages
     ['Sortie limite annulée.', 'Limit exit cancelled.', 'Salida límite cancelada.'],
     ['Ordre limite annulé; la marge réservée est libérée.', 'Limit order cancelled; the reserved margin is released.', 'Orden límite cancelada; el margen reservado queda liberado.'],
@@ -632,6 +654,34 @@ const PATTERNS = [
     {
         match: [/^(.+) UTC · (\d+) bougie\(s\) restante\(s\)$/, /^(.+) UTC · (\d+) candle\(s\) left$/, /^(.+) UTC · (\d+) vela\(s\) restante\(s\)$/],
         build: [(d, n) => `${d} UTC · ${n} bougie(s) restante(s)`, (d, n) => `${d} UTC · ${n} candle(s) left`, (d, n) => `${d} UTC · ${n} vela(s) restante(s)`]
+    },
+    {
+        match: [/^Clôture partielle à (.+) · P&L (.+)\.$/, /^Partial close at (.+) · P&L (.+)\.$/, /^Cierre parcial a (.+) · P&L (.+)\.$/],
+        build: [(a, b) => `Clôture partielle à ${a} · P&L ${b}.`, (a, b) => `Partial close at ${a} · P&L ${b}.`, (a, b) => `Cierre parcial a ${a} · P&L ${b}.`]
+    },
+    {
+        match: [/^Quantité calculée : (.+) pour un risque de (.+)\.$/, /^Computed quantity: (.+) for a risk of (.+)\.$/, /^Cantidad calculada: (.+) para un riesgo de (.+)\.$/],
+        build: [(a, b) => `Quantité calculée : ${a} pour un risque de ${b}.`, (a, b) => `Computed quantity: ${a} for a risk of ${b}.`, (a, b) => `Cantidad calculada: ${a} para un riesgo de ${b}.`]
+    },
+    {
+        match: [/^Quantité limitée par la marge disponible : (.+)\.$/, /^Quantity limited by the available margin: (.+)\.$/, /^Cantidad limitada por el margen disponible: (.+)\.$/],
+        build: [(a) => `Quantité limitée par la marge disponible : ${a}.`, (a) => `Quantity limited by the available margin: ${a}.`, (a) => `Cantidad limitada por el margen disponible: ${a}.`]
+    },
+    {
+        match: [/^Stop suiveur à (.+) du cours$/, /^Trailing stop (.+) from the price$/, /^Stop dinámico a (.+) del precio$/],
+        build: [(a) => `Stop suiveur à ${a} du cours`, (a) => `Trailing stop ${a} from the price`, (a) => `Stop dinámico a ${a} del precio`]
+    },
+    {
+        match: [/^Point mort à (.+)$/, /^Break-even at (.+)$/, /^Punto de equilibrio en (.+)$/],
+        build: [(a) => `Point mort à ${a}`, (a) => `Break-even at ${a}`, (a) => `Punto de equilibrio en ${a}`]
+    },
+    {
+        match: [/^Buy limit à (.+)$/, /^Buy limit at (.+)$/, /^Buy limit a (.+)$/],
+        build: [(a) => `Buy limit à ${a}`, (a) => `Buy limit at ${a}`, (a) => `Buy limit a ${a}`]
+    },
+    {
+        match: [/^Sell limit à (.+)$/, /^Sell limit at (.+)$/, /^Sell limit a (.+)$/],
+        build: [(a) => `Sell limit à ${a}`, (a) => `Sell limit at ${a}`, (a) => `Sell limit a ${a}`]
     },
     {
         match: [/^(Long|Short) (\S+) ouvert à (.+)\.$/, /^(Long|Short) (\S+) opened at (.+)\.$/, /^(Long|Short) (\S+) abierto a (.+)\.$/],

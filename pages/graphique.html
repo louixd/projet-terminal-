@@ -229,6 +229,13 @@
                   <input id="paper-stop-loss" name="stop_loss" type="number" min="0.000001" max="1000000" step="0.000001" inputmode="decimal" placeholder="Facultatif">
                 </label>
               </div>
+              <div class="paper-order-form__row paper-sizer">
+                <label>
+                  Risque par trade · % du compte
+                  <input id="paper-risk-percent" type="number" min="0.01" max="100" step="0.01" value="1" inputmode="decimal">
+                </label>
+                <button id="paper-size-button" class="paper-button paper-button--secondary" type="button" title="Calcule la quantité pour que la perte au stop loss soit égale à ce risque">Calculer la quantité</button>
+              </div>
               <dl class="paper-risk">
                 <div><dt>Exposition</dt><dd id="paper-estimated-total">—</dd></div>
                 <div><dt>Marge investie</dt><dd id="paper-estimated-margin">—</dd></div>
