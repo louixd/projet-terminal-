@@ -83,7 +83,7 @@ const extraCharts = [];
 
 // ── Where each chart was left (symbol and interval), restored on the next visit ──
 const VIEW_KEY = 'tradio-chart-view';
-const VIEW_INTERVALS = ['1min', '3min', '5min', '15min', '30min', '1h', '4h', '1day', '1week', '1month'];
+const VIEW_INTERVALS = ['1s', '5s', '15s', '1min', '3min', '5min', '15min', '30min', '1h', '4h', '1day', '1week', '1month'];
 let savedView = [];
 try {
     const stored = JSON.parse(localStorage.getItem(VIEW_KEY));

@@ -321,6 +321,24 @@ const alignToCandles = (candles, points) => {
     }
     return aligned;
 };
+// Candles shorter than a minute: Binance serves one-second candles, the 5 and 15 second ones are grouped from them.
+const SECOND_GROUPS = { '1s': 1, '5s': 5, '15s': 15 };
+const groupCandles = (list, size) => {
+    const grouped = [];
+    for (const candle of list) {
+        const time = Math.floor(candle.time / size) * size;
+        const last = grouped.at(-1);
+        if (last && last.time === time) {
+            if (candle.high > last.high) last.high = candle.high;
+            if (candle.low < last.low) last.low = candle.low;
+            last.close = candle.close;
+            last.volume += candle.volume;
+            last.takerBuy += candle.takerBuy;
+        } else grouped.push({ ...candle, time });
+    }
+    return grouped;
+};
+
 // ── Market profile (TPO): one letter per period at every price level the period traded ──
 const TPO_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 // Height of a price level: the range split into about `rows` levels, rounded up to 1, 2 or 5 times a power of ten.
@@ -495,7 +513,7 @@ const sessionOf = (time) => {
     if (hour < 16) return { key: 'ny', name: 'New York', id: `ny${day}`, ends: until(day, 16) };
     return { key: 'off', name: 'Hors session', id: `off${day}`, ends: until(day, 19) };
 };
-const INTERVAL_SECONDS = { '1min': 60, '3min': 180, '1month': 2592000, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
+const INTERVAL_SECONDS = { '1s': 1, '5s': 5, '15s': 15, '1min': 60, '3min': 180, '1month': 2592000, '5min': 300, '15min': 900, '30min': 1800, '1h': 3600, '4h': 14400, '1day': 86400, '1week': 604800 };
 let activeChartContainer = null;
 const EYE_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/></svg>';
 const EYE_OFF_ICON = '<svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M3.5 14S7.5 7.5 14 7.5 24.5 14 24.5 14 20.5 20.5 14 20.5 3.5 14 3.5 14z"/><circle cx="14" cy="14" r="3"/><path d="M5 23 23 5"/></svg>';
@@ -605,8 +623,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             ohlcElement.append(source);
         }
     };
+    let hoveringCandle = false;
     chart.subscribeCrosshairMove((param) => {
         const hovered = param?.time != null ? candles[indexOfTime(param.time)] : null;
+        hoveringCandle = Boolean(hovered);
         renderOhlc(hovered ?? candles.at(-1));
     });
     const footprint = createFootprint();
@@ -752,13 +772,16 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const light = isLightColor(background);
         const gridColor = grid ? (light ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.12)') : 'transparent';
         const zoneOf = () => ((INTERVAL_SECONDS[interval] ?? 0) >= 86400 || timezone === 'utc' ? 'UTC' : timezone === 'local' ? undefined : 'America/New_York');
+        const inSeconds = () => (INTERVAL_SECONDS[interval] ?? 60) < 60;
         const formats = new Map();
         const formatsOf = (zone) => {
             if (!formats.has(zone)) {
                 const formatter = (options) => new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: zone });
                 formats.set(zone, {
                     ticks: [formatter({ year: 'numeric' }), formatter({ month: 'short' }), formatter({ day: 'numeric', month: 'short' }), formatter({ hour: '2-digit', minute: '2-digit' })],
-                    full: formatter({ dateStyle: 'medium', timeStyle: 'short' })
+                    full: formatter({ dateStyle: 'medium', timeStyle: 'short' }),
+                    seconds: formatter({ hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                    fullSeconds: formatter({ dateStyle: 'medium', timeStyle: 'medium' })
                 });
             }
             return formats.get(zone);
@@ -775,9 +798,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             },
             grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
             crosshair: { mode: crosshair === 'magnet' ? CrosshairMode.Magnet : CrosshairMode.Normal },
-            localization: { timeFormatter: (time) => formatsOf(zoneOf()).full.format(new Date(time * 1000)) },
+            localization: { timeFormatter: (time) => formatsOf(zoneOf())[inSeconds() ? 'fullSeconds' : 'full'].format(new Date(time * 1000)) },
             timeScale: {
-                tickMarkFormatter: (time, kind) => formatsOf(zoneOf()).ticks[Math.min(kind, 3)].format(new Date(time * 1000)),
+                tickMarkFormatter: (time, kind) => (kind >= 3 && inSeconds() ? formatsOf(zoneOf()).seconds : formatsOf(zoneOf()).ticks[Math.min(kind, 3)]).format(new Date(time * 1000)),
                 tickKindOf: (time, previous) => {
                     if (previous == null) return 2;
                     const current = wallClock(time);
@@ -1448,7 +1471,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         indicatorList.append(create, importer);
     };
 
-    const BINANCE_INTERVALS = { '1min': '1m', '3min': '3m', '1month': '1M', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
+    const BINANCE_INTERVALS = { '1s': '1s', '5s': '1s', '15s': '1s', '1min': '1m', '3min': '3m', '1month': '1M', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
     const FIAT_BASES = new Set(['EUR', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY', 'USD', 'XAU', 'XAG', 'XPT', 'XPD', 'WTI', 'CNY', 'SEK', 'NOK', 'MXN', 'SGD', 'HKD']);
     const cryptoBase = (requested) => {
         const match = /^([A-Z0-9]{2,10})\/USDT?$/.exec(requested);
@@ -1476,6 +1499,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             ? '● Clôtures quotidiennes'
             : { live: '● Temps réel', polling: '● Actualisé toutes les 2 min', replay: '● Replay', off: '○ Hors ligne' }[state] ?? '';
     };
+    // One-second candles of the 5 or 15 second candle being built, so the live stream can complete it.
+    let liveSeconds = { time: 0, map: new Map() };
+    let fallbackNoteTimer = 0;
     const stopLive = () => {
         if (liveSocket) {
             liveSocket.onclose = null;
@@ -1497,6 +1523,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (replay) return;
         candles = allCandles;
         updateMain(candle);
+        // Candles in seconds change too fast for the three-second refresh: the header follows each one.
+        if (!hoveringCandle && (INTERVAL_SECONDS[interval] ?? 60) < 60) renderOhlc(candle);
         if (!indicatorTimer) {
             indicatorTimer = window.setTimeout(() => {
                 indicatorTimer = null;
@@ -1517,7 +1545,16 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     if (stamp !== liveStamp) return;
                     const kline = JSON.parse(event.data)?.k;
                     if (!kline) return;
-                    applyLiveCandle({ time: Math.floor(kline.t / 1000), open: Number(kline.o), high: Number(kline.h), low: Number(kline.l), close: Number(kline.c), volume: Number(kline.v), takerBuy: Number(kline.V) });
+                    const live = { time: Math.floor(kline.t / 1000), open: Number(kline.o), high: Number(kline.h), low: Number(kline.l), close: Number(kline.c), volume: Number(kline.v), takerBuy: Number(kline.V) };
+                    const size = SECOND_GROUPS[interval] ?? 1;
+                    if (size === 1) {
+                        applyLiveCandle(live);
+                        return;
+                    }
+                    const bucket = Math.floor(live.time / size) * size;
+                    if (liveSeconds.time !== bucket) liveSeconds = { time: bucket, map: new Map() };
+                    liveSeconds.map.set(live.time, live);
+                    applyLiveCandle(groupCandles([...liveSeconds.map.values()].sort((a, b) => a.time - b.time), size)[0]);
                 };
                 liveSocket.onclose = () => {
                     if (stamp !== liveStamp) return;
@@ -1550,7 +1587,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         replayPlayButton.disabled = !replay;
         container.querySelector('[data-replay-step]').disabled = !replay;
         replayInfo.textContent = replay
-            ? `${new Date(candles.at(-1).time * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${allCandles.length - replay.index - 1} bougie(s) restante(s)`
+            ? `${new Date(candles.at(-1).time * 1000).toISOString().slice(0, (INTERVAL_SECONDS[interval] ?? 60) < 60 ? 19 : 16).replace('T', ' ')} UTC · ${allCandles.length - replay.index - 1} bougie(s) restante(s)`
             : 'Clique sur une bougie pour choisir le point de départ.';
     };
     const pauseReplay = () => {
@@ -1625,15 +1662,47 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const loadCryptoFallback = async (requested, beforeTime = null) => {
         const match = cryptoBase(requested) ? [null, cryptoBase(requested)] : null;
         if (!match || !BINANCE_INTERVALS[interval]) return null;
-        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${match[1]}USDT&interval=${BINANCE_INTERVALS[interval]}&limit=1000${beforeTime ? `&endTime=${beforeTime * 1000 - 1}` : ''}`);
-        if (!response.ok) return null;
-        const rows = await response.json();
-        return Array.isArray(rows) ? rows.map((row) => ({
+        const size = SECOND_GROUPS[interval] ?? 1;
+        // Grouped candles need several pages of one-second candles to fill the screen: up to 6 000 seconds per load.
+        const pages = Math.min(size, 6);
+        let rows = [];
+        let end = beforeTime ? beforeTime * 1000 - 1 : null;
+        for (let page = 0; page < pages; page += 1) {
+            const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${match[1]}USDT&interval=${BINANCE_INTERVALS[interval]}&limit=1000${end ? `&endTime=${end}` : ''}`);
+            if (!response.ok) {
+                if (page === 0) return null;
+                break;
+            }
+            const batch = await response.json();
+            if (!Array.isArray(batch)) return page === 0 ? null : [];
+            if (batch.length === 0) break;
+            rows = batch.concat(rows);
+            end = batch[0][0] - 1;
+            if (batch.length < 1000) break;
+        }
+        const list = rows.map((row) => ({
             time: Math.floor(row[0] / 1000), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]), takerBuy: Number(row[9])
-        })) : null;
+        }));
+        if (size === 1) return list;
+        const grouped = groupCandles(list, size);
+        // The oldest candle may miss its first seconds: it comes back whole with the next page.
+        if (grouped.length > 1 && list[0].time % size !== 0) grouped.shift();
+        if (!beforeTime && grouped.length) {
+            const time = grouped.at(-1).time;
+            liveSeconds = { time, map: new Map(list.filter((candle) => candle.time >= time).map((candle) => [candle.time, candle])) };
+        }
+        return grouped;
     };
 
     const loadCandles = async () => {
+        // Candles in seconds only exist for cryptos: another symbol goes back to one minute.
+        const fellBack = (INTERVAL_SECONDS[interval] ?? 60) < 60 && !cryptoBase(symbol);
+        if (fellBack) {
+            interval = '1min';
+            const picker = container.querySelector('[data-chart-interval]');
+            if (picker) picker.value = interval;
+            onViewChange?.();
+        }
         const requested = symbol;
         const requestedInterval = interval;
         setStatus(`Chargement de ${requested}…`);
@@ -1678,7 +1747,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         // A new symbol or timeframe starts from an automatic price scale again.
         chart.priceScale('right').applyOptions({ autoScale: true });
         showRecent();
-        setStatus('');
+        setStatus(fellBack ? 'Les bougies en secondes n’existent que pour les cryptos : retour à 1 minute.' : '');
+        window.clearTimeout(fallbackNoteTimer);
+        if (fellBack) fallbackNoteTimer = window.setTimeout(() => statusElement.textContent === 'Les bougies en secondes n’existent que pour les cryptos : retour à 1 minute.' && setStatus(''), 6000);
         renderTradeLines();
         dataSource = source;
         quoteSource = source;

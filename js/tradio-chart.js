@@ -541,8 +541,8 @@ export const createChart = (host, initialOptions = {}) => {
             const from = Math.max(0, Math.floor(range.from));
             const to = Math.min(times.length - 1, Math.ceil(range.to));
             const gap = 84;
-            // Candidates are ranked: year changes first, then months, days, round hours, and finally any candle.
-            const levels = [[], [], [], [], [], []];
+            // Candidates are ranked: year changes first, then months, days, round hours, round minutes, tens of seconds, and finally any candle.
+            const levels = [[], [], [], [], [], [], [], []];
             let previous = from > 0 ? times[from - 1] : null;
             for (let index = from; index <= to; index += 1) {
                 const kind = tickKind(times[index], previous);
@@ -550,7 +550,7 @@ export const createChart = (host, initialOptions = {}) => {
                 let level = kind;
                 if (kind === 3) {
                     const date = new Date(times[index] * 1000);
-                    level = date.getUTCMinutes() !== 0 ? 5 : date.getUTCHours() % 4 === 0 ? 3 : 4;
+                    level = date.getUTCSeconds() % 10 !== 0 ? 7 : date.getUTCSeconds() !== 0 ? 6 : date.getUTCMinutes() !== 0 ? 5 : date.getUTCHours() % 4 === 0 ? 3 : 4;
                 }
                 if (level < 5 || barSpacing > 6) levels[level].push({ x: xOf(index), time: times[index], kind });
             }

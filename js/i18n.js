@@ -622,6 +622,7 @@ const ROWS = [
     ['Supprimer votre photo de profil ?', 'Delete your profile picture?', '¿Eliminar tu foto de perfil?'],
     ['Nom du modèle :', 'Template name:', 'Nombre de la plantilla:'],
     ['Chargement de l’historique…', 'Loading history…', 'Cargando el historial…'],
+    ['Les bougies en secondes n’existent que pour les cryptos : retour à 1 minute.', 'Candles in seconds only exist for cryptos: back to 1 minute.', 'Las velas en segundos solo existen para las criptos: vuelta a 1 minuto.'],
     // Market profile (TPO)
     ['Début de la séance (heure de New York)', 'Session start (New York time)', 'Inicio de la sesión (hora de Nueva York)'],
     ['Minuit', 'Midnight', 'Medianoche'],
