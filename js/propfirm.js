@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js';
+import { renderOdds } from './prop-odds.js';
 
 // Prop firm simulation: an evaluation, then a funded account with payouts. The rules run on the server.
 const guest = document.getElementById('prop-guest');
@@ -189,11 +190,25 @@ function render(overview) {
     document.getElementById('prop-payouts-empty').hidden = (overview.payouts ?? []).length > 0;
 }
 
+// The odds come from the demo account's trades: they change rarely, so they are computed once per visit.
+let oddsDone = false;
+async function loadOdds(plans) {
+    if (oddsDone || !plans?.length) return;
+    oddsDone = true;
+    const { data, error } = await supabase.rpc('get_paper_portfolio');
+    if (error) {
+        document.getElementById('prop-odds-summary').textContent = 'Impossible de charger tes trades du compte démo.';
+        return;
+    }
+    renderOdds({ history: data.history ?? [], initialBalance: Number(data.initial_balance) || 100000, plan: plans[0] });
+}
+
 async function load() {
     const { data, error } = await supabase.rpc('get_prop_overview');
     if (error) throw error;
     content.hidden = false;
     render(data);
+    loadOdds(data.plans).catch((oddsError) => console.error('Unable to compute the evaluation odds:', oddsError));
 }
 
 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
