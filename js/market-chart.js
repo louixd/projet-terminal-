@@ -321,6 +321,78 @@ const alignToCandles = (candles, points) => {
     }
     return aligned;
 };
+// ── Market profile (TPO): one letter per period at every price level the period traded ──
+const TPO_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+// Height of a price level: the range split into about `rows` levels, rounded up to 1, 2 or 5 times a power of ten.
+const tpoStep = (range, rows) => {
+    const raw = range / rows;
+    if (!(raw > 0)) return 0;
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const unit = raw / power;
+    return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
+};
+// bars: [{ high, low, open, slot }] in time order, slot being the number of the period inside the session.
+const computeTpo = (bars, step, valueAreaPercent, initialSlots) => {
+    if (bars.length === 0 || !(step > 0)) return null;
+    let low = Infinity;
+    let high = -Infinity;
+    for (const bar of bars) {
+        if (bar.low < low) low = bar.low;
+        if (bar.high > high) high = bar.high;
+    }
+    const base = Math.floor(low / step) * step;
+    const count = Math.floor((high - base) / step) + 1;
+    if (!(count >= 1) || count > 2000) return null;
+    const rows = Array.from({ length: count }, () => []);
+    for (const bar of bars) {
+        const from = Math.max(0, Math.floor((bar.low - base) / step));
+        const to = Math.min(count - 1, Math.floor((bar.high - base) / step));
+        for (let row = from; row <= to; row += 1) if (rows[row].at(-1) !== bar.slot) rows[row].push(bar.slot);
+    }
+    let total = 0;
+    let maxCount = 0;
+    let pocRow = 0;
+    const middle = (count - 1) / 2;
+    rows.forEach((slots, row) => {
+        total += slots.length;
+        // On a tie, the level nearest the middle of the range is kept.
+        if (slots.length > maxCount || (slots.length === maxCount && Math.abs(row - middle) < Math.abs(pocRow - middle))) {
+            maxCount = slots.length;
+            pocRow = row;
+        }
+    });
+    let vaLow = pocRow;
+    let vaHigh = pocRow;
+    let inside = rows[pocRow].length;
+    const target = (total * valueAreaPercent) / 100;
+    while (inside < target && (vaLow > 0 || vaHigh < count - 1)) {
+        const above = vaHigh < count - 1 ? rows[vaHigh + 1].length : -1;
+        const below = vaLow > 0 ? rows[vaLow - 1].length : -1;
+        if (above >= below) {
+            vaHigh += 1;
+            inside += above;
+        } else {
+            vaLow -= 1;
+            inside += below;
+        }
+    }
+    let initialHigh = -Infinity;
+    let initialLow = Infinity;
+    for (const bar of bars) {
+        if (bar.slot >= bars[0].slot + initialSlots) break;
+        if (bar.high > initialHigh) initialHigh = bar.high;
+        if (bar.low < initialLow) initialLow = bar.low;
+    }
+    return {
+        base, step, rows, total, maxCount, pocRow, vaLow, vaHigh,
+        poc: base + (pocRow + 0.5) * step,
+        vah: base + (vaHigh + 1) * step,
+        val: base + vaLow * step,
+        open: bars[0].open,
+        initialHigh, initialLow
+    };
+};
+
 const vwapValues = (candles, anchor) => {
     const periodKey = (time) => {
         const date = new Date(time * 1000);
@@ -3086,6 +3158,130 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return null;
     };
 
+    // ── Market profile (TPO) of each session ──
+    let tpoCache = { key: '', days: [] };
+    const drawTpo = (width) => {
+        const config = settings.indicators.tpo;
+        const period = Number(config.period) * 60;
+        if ((INTERVAL_SECONDS[interval] ?? 86400) > period) return overlayNote(`Market profile : choisis une unité de temps de ${config.period} minutes ou moins`, width, 92);
+        const visible = visibleIndexes();
+        if (!visible) return null;
+        const shift = Number(config.start) * 3600;
+        const local = (time) => time + nyOffset(time) - shift;
+        const dayOf = (time) => Math.floor(local(time) / 86400);
+        let [from, to] = visible;
+        const firstDay = dayOf(candles[from].time);
+        const lastDay = dayOf(candles[to].time);
+        if (lastDay - firstDay > 30) return overlayNote('Market profile : zoome pour afficher moins de 30 séances', width, 92);
+        while (from > 0 && dayOf(candles[from - 1].time) === firstDay) from -= 1;
+        while (to < candles.length - 1 && dayOf(candles[to + 1].time) === lastDay) to += 1;
+        const last = candles.at(-1);
+        const key = [symbol, interval, from, to, candles.length, last.high, last.low, config.rows, config.valueArea, config.start, config.period].join('|');
+        if (key !== tpoCache.key) {
+            const days = [];
+            let current = null;
+            for (let index = from; index <= to; index += 1) {
+                const candle = candles[index];
+                const day = dayOf(candle.time);
+                if (!current || current.day !== day) {
+                    current = { day, first: index, last: index, high: candle.high, low: candle.low };
+                    days.push(current);
+                } else {
+                    current.last = index;
+                    if (candle.high > current.high) current.high = candle.high;
+                    if (candle.low < current.low) current.low = candle.low;
+                }
+            }
+            // One level height for every session on screen, taken from the median range, so the profiles compare.
+            const ranges = days.map((day) => day.high - day.low).filter((range) => range > 0).sort((a, b) => a - b);
+            const step = tpoStep(ranges[Math.floor(ranges.length / 2)] ?? 0, config.rows);
+            const initialSlots = Math.max(1, Math.round(3600 / period));
+            for (const day of days) {
+                const bars = [];
+                for (let index = day.first; index <= day.last; index += 1) {
+                    const candle = candles[index];
+                    bars.push({ high: candle.high, low: candle.low, open: candle.open, slot: Math.floor((local(candle.time) - day.day * 86400) / period) });
+                }
+                day.profile = computeTpo(bars, step, config.valueArea, initialSlots);
+            }
+            tpoCache = { key, days };
+        }
+        const { plotWidth, plotHeight } = plotArea(width);
+        const half = chart.timeScale().options().barSpacing / 2;
+        clipPlot(plotWidth, plotHeight);
+        context.font = '10px Inter, system-ui, sans-serif';
+        context.textAlign = 'center';
+        tpoCache.days.forEach((day, position) => {
+            const profile = day.profile;
+            const left = candleX(day.first);
+            const right = candleX(day.last);
+            if (!profile || left == null || right == null) return;
+            const x = left - half;
+            const span = right - left + half * 2;
+            if (x < plotWidth && x + span > 0) {
+                const column = Math.min(11, (span * (config.width / 100)) / profile.maxCount);
+                profile.rows.forEach((slots, row) => {
+                    if (slots.length === 0) return;
+                    const top = candleSeries.priceToCoordinate(profile.base + (row + 1) * profile.step);
+                    const bottom = candleSeries.priceToCoordinate(profile.base + row * profile.step);
+                    if (top == null || bottom == null || bottom < 0 || top > plotHeight) return;
+                    const height = bottom - top;
+                    const tone = row === profile.pocRow ? config.pocColor
+                        : config.showSingles && slots.length === 1 ? config.singleColor
+                            : row >= profile.vaLow && row <= profile.vaHigh ? config.valueColor : config.color;
+                    if (column >= 7 && height >= 9) {
+                        // Enough room: one letter per period, A for the first period of the session.
+                        context.fillStyle = hexToRgba(tone, config.opacity);
+                        slots.forEach((slot, order) => context.fillText(TPO_LETTERS[slot % TPO_LETTERS.length], x + (order + 0.5) * column, top + height / 2 + 3.5));
+                    } else {
+                        context.fillStyle = hexToRgba(tone, config.opacity * 0.6);
+                        context.fillRect(x, top, Math.max(1, slots.length * column), Math.max(1, height - 1));
+                    }
+                });
+                context.strokeStyle = hexToRgba('#aaa1b3', 0.35);
+                context.lineWidth = 1;
+                strokeLine({ x, y: 0 }, { x, y: plotHeight }, { style: 'dotted' });
+                if (config.showInitial) {
+                    const high = candleSeries.priceToCoordinate(profile.initialHigh);
+                    const low = candleSeries.priceToCoordinate(profile.initialLow);
+                    const open = candleSeries.priceToCoordinate(profile.open);
+                    if (high != null && low != null) {
+                        context.fillStyle = config.initialColor;
+                        context.fillRect(x - 3, high, 2, Math.max(1, low - high));
+                    }
+                    if (open != null) {
+                        context.fillStyle = config.initialColor;
+                        context.beginPath();
+                        context.moveTo(x - 9, open - 4);
+                        context.lineTo(x - 9, open + 4);
+                        context.lineTo(x - 3, open);
+                        context.closePath();
+                        context.fill();
+                    }
+                }
+            }
+            if (!config.extend) return;
+            const next = tpoCache.days[position + 1];
+            const start = x + span;
+            const nextRight = next ? candleX(next.last) : null;
+            const end = next && nextRight != null ? nextRight + half : plotWidth;
+            if (end <= start || start > plotWidth || end < 0) return;
+            context.textAlign = 'left';
+            for (const [name, level, tone] of [['TPO POC', profile.poc, config.pocColor], ['TPO VAH', profile.vah, config.valueColor], ['TPO VAL', profile.val, config.valueColor]]) {
+                const y = candleSeries.priceToCoordinate(level);
+                if (y == null) continue;
+                context.strokeStyle = hexToRgba(tone, 0.85);
+                context.lineWidth = 1;
+                strokeLine({ x: start, y }, { x: end, y }, { style: 'dashed' });
+                context.fillStyle = tone;
+                context.fillText(name, Math.min(end, plotWidth) - context.measureText(name).width - 4, y - 3);
+            }
+            context.textAlign = 'center';
+        });
+        context.restore();
+        return null;
+    };
+
     // ── GEX: gamma exposure per strike, in its own pane beside the chart (same price axis) ──
     const GEX_SCOPE_NAMES = { near: 'échéance la plus proche', week: '7 prochains jours', month: '31 prochains jours', all: 'toutes les échéances' };
     const gexPane = document.createElement('aside');
@@ -3876,6 +4072,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.font = '11px Inter, system-ui, sans-serif';
         if (settings.indicators.sessions.enabled) drawSessions(width);
         if (settings.indicators.sessionProfile.enabled) drawSessionProfile(width);
+        if (settings.indicators.tpo.enabled) drawTpo(width);
         if (gexPane.hidden === settings.indicators.gex.enabled) gexPane.hidden = !settings.indicators.gex.enabled;
         if (settings.indicators.gex.enabled) drawGex(width);
         if (settings.indicators.liquidations.enabled) drawLiquidations(width);

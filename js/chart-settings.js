@@ -259,6 +259,35 @@ export const INDICATOR_DEFS = {
             toggle('extend', 'Reporter POC, VAH et VAL sur la séance suivante', true)
         ]
     },
+    tpo: {
+        label: 'Market profile (TPO)',
+        enabled: false,
+        summary: (values) => `${values.period} min · VA ${values.valueArea} %`,
+        params: [
+            select('start', 'Début de la séance (heure de New York)', '0', [
+                { value: '0', label: 'Minuit' },
+                { value: '9.5', label: '9 h 30 (ouverture de Wall Street)' },
+                { value: '18', label: '18 h (ouverture des futures)' }
+            ]),
+            select('period', 'Durée d’une lettre', '30', [
+                { value: '15', label: '15 minutes' },
+                { value: '30', label: '30 minutes' },
+                { value: '60', label: '1 heure' }
+            ]),
+            number('rows', 'Niveaux de prix par séance', 40, 10, 120),
+            number('width', 'Largeur maximale (% de la séance)', 80, 10, 100),
+            number('valueArea', 'Value area (%)', 70, 10, 100),
+            number('opacity', 'Opacité', 0.85, 0.1, 1, 0.05),
+            color('color', 'Lettres hors value area', '#8b8496'),
+            color('valueColor', 'Lettres de la value area', '#60a5fa'),
+            color('pocColor', 'POC (niveau le plus fréquenté)', '#facc15'),
+            toggle('showSingles', 'Surligner les single prints', true),
+            color('singleColor', 'Single prints', '#fb923c'),
+            toggle('showInitial', 'Afficher l’initial balance (1re heure) et l’ouverture', true),
+            color('initialColor', 'Initial balance et ouverture', '#f472b6'),
+            toggle('extend', 'Reporter POC, VAH et VAL sur la séance suivante', false)
+        ]
+    },
     sessions: {
         label: 'Sessions (Asie, Londres, New York)',
         enabled: false,
