@@ -169,7 +169,8 @@ export const createChart = (host, initialOptions = {}) => {
         const from = Math.floor(range.from);
         const to = Math.ceil(range.to);
         for (const series of seriesList) {
-            if (series.points.length === 0) continue;
+            // Same meaning as in Lightweight Charts: such a series never stretches the price scale.
+            if (series.points.length === 0 || typeof series.options.autoscaleInfoProvider === 'function') continue;
             const scale = scaleOf(series);
             const index = indexOf(series);
             const start = lowerBound(index, from);
@@ -393,6 +394,7 @@ export const createChart = (host, initialOptions = {}) => {
         const options_ = series.options;
         const pane = panes[series.pane];
         const path = new Path2D();
+        const coloured = [];
         let first = null;
         let last = null;
         // One point before and one after the visible range are included, so a line entering or leaving the
@@ -408,6 +410,7 @@ export const createChart = (host, initialOptions = {}) => {
                 first = { x, y };
             } else path.lineTo(x, y);
             last = { x, y };
+            coloured.push({ x, y, color: series.points[position].color });
             if (beyond) break;
         }
         if (!first) return;
@@ -426,7 +429,16 @@ export const createChart = (host, initialOptions = {}) => {
         context.lineWidth = options_.lineWidth ?? 2;
         context.setLineDash(DASHES[options_.lineStyle ?? 0] ?? []);
         context.lineJoin = 'round';
-        context.stroke(path);
+        if (series.type !== 'area' && coloured.some((point) => point.color)) {
+            // Each segment takes the colour of the point it reaches.
+            for (let position = 1; position < coloured.length; position += 1) {
+                context.strokeStyle = coloured[position].color ?? options_.color;
+                context.beginPath();
+                context.moveTo(coloured[position - 1].x, coloured[position - 1].y);
+                context.lineTo(coloured[position].x, coloured[position].y);
+                context.stroke();
+            }
+        } else context.stroke(path);
         context.setLineDash([]);
     };
 

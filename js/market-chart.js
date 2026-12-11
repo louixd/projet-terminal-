@@ -146,6 +146,181 @@ const stochasticValues = (candles, kPeriod, smooth, dPeriod) => {
 const averageTrueRange = (candles, period) => toSeries(candles, smoothValues(candles.map((candle, index) => (index === 0
     ? candle.high - candle.low
     : Math.max(candle.high - candle.low, Math.abs(candle.high - candles[index - 1].close), Math.abs(candle.low - candles[index - 1].close)))), period, 'rma'));
+// Aggressive buys minus aggressive sells of a candle. Null when the data source does not give the split.
+const candleDelta = (candle) => (candle.takerBuy != null && Number.isFinite(candle.takerBuy) ? 2 * candle.takerBuy - candle.volume : null);
+const resetKey = (time, reset) => (reset === 'week' ? Math.floor((time / 86400 + 3) / 7) : reset === 'day' ? Math.floor(time / 86400) : 0);
+// With a daily or weekly reset, the first period loaded is usually cut: it is left out, so every value shown
+// is a full count since the reset.
+const cumulativeDelta = (candles, reset) => {
+    const firstKey = candles.length ? resetKey(candles[0].time, reset) : null;
+    let key = firstKey;
+    let complete = reset === 'none';
+    let sum = 0;
+    return toSeries(candles, candles.map((candle) => {
+        const delta = candleDelta(candle);
+        const current = resetKey(candle.time, reset);
+        if (current !== key) {
+            key = current;
+            complete = true;
+            sum = 0;
+        }
+        if (delta == null || !complete) return null;
+        sum += delta;
+        return sum;
+    }));
+};
+const onBalanceVolume = (candles) => {
+    let sum = 0;
+    return toSeries(candles, candles.map((candle, index) => {
+        if (index > 0) sum += Math.sign(candle.close - candles[index - 1].close) * (candle.volume || 0);
+        return sum;
+    }));
+};
+const trueRanges = (candles) => candles.map((candle, index) => (index === 0
+    ? candle.high - candle.low
+    : Math.max(candle.high - candle.low, Math.abs(candle.high - candles[index - 1].close), Math.abs(candle.low - candles[index - 1].close))));
+const donchianBands = (candles, period) => {
+    const upper = [];
+    const lower = [];
+    const middle = [];
+    for (let index = period - 1; index < candles.length; index += 1) {
+        let high = -Infinity;
+        let low = Infinity;
+        for (let back = index - period + 1; back <= index; back += 1) {
+            high = Math.max(high, candles[back].high);
+            low = Math.min(low, candles[back].low);
+        }
+        const time = candles[index].time;
+        upper.push({ time, value: high });
+        lower.push({ time, value: low });
+        middle.push({ time, value: (high + low) / 2 });
+    }
+    return { upper, middle, lower };
+};
+const keltnerBands = (candles, period, atrPeriod, multiplier) => {
+    const average = smoothValues(candles.map((candle) => candle.close), period, 'ema');
+    const range = smoothValues(trueRanges(candles), atrPeriod, 'rma');
+    const band = (sign) => toSeries(candles, average.map((value, index) => (value == null || range[index] == null ? null : value + sign * multiplier * range[index])));
+    return { upper: band(1), middle: band(0), lower: band(-1) };
+};
+// The line sits under the price in an uptrend and above it in a downtrend; it only moves towards the price.
+const supertrendValues = (candles, period, multiplier, upColor, downColor) => {
+    const range = smoothValues(trueRanges(candles), period, 'rma');
+    const points = [];
+    let upper = null;
+    let lower = null;
+    let rising = true;
+    candles.forEach((candle, index) => {
+        if (range[index] == null) return;
+        const middle = (candle.high + candle.low) / 2;
+        const rawUpper = middle + multiplier * range[index];
+        const rawLower = middle - multiplier * range[index];
+        const previousClose = candles[index - 1]?.close ?? candle.close;
+        upper = upper == null || rawUpper < upper || previousClose > upper ? rawUpper : upper;
+        lower = lower == null || rawLower > lower || previousClose < lower ? rawLower : lower;
+        const wasRising = rising;
+        if (rising && candle.close < lower) rising = false;
+        else if (!rising && candle.close > upper) rising = true;
+        if (rising !== wasRising) {
+            // A new trend restarts from its own side of the price.
+            if (rising) lower = rawLower;
+            else upper = rawUpper;
+        }
+        points.push({
+            time: candle.time,
+            value: rising ? lower : upper,
+            // The jump from one side to the other is not drawn.
+            color: rising !== wasRising && points.length ? 'rgba(0, 0, 0, 0)' : rising ? upColor : downColor
+        });
+    });
+    return points;
+};
+// High and low of the previous day and of the previous week, and the open of the current day (UTC).
+const automaticLevels = (candles) => {
+    const result = { dayHigh: [], dayLow: [], dayOpen: [], weekHigh: [], weekLow: [] };
+    const track = (keyOf, onPoint) => {
+        let key = null;
+        let current = null;
+        let previous = null;
+        for (const candle of candles) {
+            const next = keyOf(candle.time);
+            if (next !== key) {
+                key = next;
+                previous = current;
+                current = { open: candle.open, high: candle.high, low: candle.low };
+            } else {
+                current.high = Math.max(current.high, candle.high);
+                current.low = Math.min(current.low, candle.low);
+            }
+            onPoint(candle.time, current, previous);
+        }
+    };
+    track((time) => Math.floor(time / 86400), (time, current, previous) => {
+        result.dayOpen.push({ time, value: current.open });
+        if (!previous) return;
+        result.dayHigh.push({ time, value: previous.high });
+        result.dayLow.push({ time, value: previous.low });
+    });
+    track((time) => Math.floor((time / 86400 + 3) / 7), (time, current, previous) => {
+        if (!previous) return;
+        result.weekHigh.push({ time, value: previous.high });
+        result.weekLow.push({ time, value: previous.low });
+    });
+    return result;
+};
+// Volume-weighted average price from the first candle at or after the anchor time.
+const anchoredVwap = (candles, anchorTime) => {
+    const points = [];
+    let volumeSum = 0;
+    let weightedSum = 0;
+    for (let index = 0; index < candles.length; index += 1) {
+        const candle = candles[index];
+        if (candle.time < anchorTime) continue;
+        const volume = candle.volume || 1;
+        volumeSum += volume;
+        weightedSum += ((candle.high + candle.low + candle.close) / 3) * volume;
+        points.push({ index, value: weightedSum / volumeSum });
+    }
+    return points;
+};
+// Positioning data of Binance perpetual futures, in periods of 5 minutes to 1 day and over the last 30 days at most.
+const FUTURES_API = 'https://fapi.binance.com';
+const FUTURES_PERIODS = [[300, '5m'], [900, '15m'], [1800, '30m'], [3600, '1h'], [7200, '2h'], [14400, '4h'], [21600, '6h'], [43200, '12h'], [86400, '1d']];
+const FUTURES_KEYS = ['openInterest', 'funding', 'longShort'];
+const loadFuturesSeries = async (base, seconds) => {
+    const period = (FUTURES_PERIODS.find(([length]) => length >= seconds) ?? FUTURES_PERIODS.at(-1))[1];
+    const read = async (path, timeKey, valueKey, scale = 1) => {
+        try {
+            const response = await fetch(`${FUTURES_API}${path}`);
+            if (!response.ok) return [];
+            const rows = await response.json();
+            return Array.isArray(rows)
+                ? rows.map((row) => ({ time: Math.floor(Number(row[timeKey]) / 1000), value: Number(row[valueKey]) * scale })).filter((point) => Number.isFinite(point.time) && Number.isFinite(point.value))
+                : [];
+        } catch {
+            return [];
+        }
+    };
+    const [openInterest, funding, longShort] = await Promise.all([
+        read(`/futures/data/openInterestHist?symbol=${base}USDT&period=${period}&limit=500`, 'timestamp', 'sumOpenInterest'),
+        read(`/fapi/v1/fundingRate?symbol=${base}USDT&limit=1000`, 'fundingTime', 'fundingRate', 100),
+        read(`/futures/data/globalLongShortAccountRatio?symbol=${base}USDT&period=${period}&limit=500`, 'timestamp', 'longShortRatio')
+    ]);
+    return { openInterest, funding, longShort };
+};
+// Each point goes to the candle that contains it; the last point of a candle wins.
+const alignToCandles = (candles, points) => {
+    const aligned = [];
+    let index = 0;
+    for (const point of points) {
+        if (!candles.length || point.time < candles[0].time) continue;
+        while (index + 1 < candles.length && candles[index + 1].time <= point.time) index += 1;
+        const time = candles[index].time;
+        if (aligned.length && aligned.at(-1).time === time) aligned.at(-1).value = point.value;
+        else aligned.push({ time, value: point.value });
+    }
+    return aligned;
+};
 const vwapValues = (candles, anchor) => {
     const periodKey = (time) => {
         const date = new Date(time * 1000);
@@ -218,8 +393,8 @@ const closeToClose = (list) => list.map((candle, index) => {
     const open = index > 0 ? list[index - 1].close : candle.close;
     return { ...candle, open, high: Math.max(open, candle.close), low: Math.min(open, candle.close) };
 });
-const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text', 'hray', 'cross', 'pricelabel']);
-const POINT_HANDLE_TOOLS = new Set(['text', 'hray', 'cross', 'pricelabel']);
+const SINGLE_CLICK_TOOLS = new Set(['hline', 'vline', 'text', 'hray', 'cross', 'pricelabel', 'avwap']);
+const POINT_HANDLE_TOOLS = new Set(['text', 'hray', 'cross', 'pricelabel', 'avwap']);
 const RISK_TOOLS = new Set(['longpos', 'shortpos']);
 // Seconds to add to a UTC timestamp to read it as New York wall-clock time (daylight saving included).
 const nyParts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
@@ -281,7 +456,15 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const emaSeries = chart.addSeries(LineSeries, lineOptions);
     const bollingerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
     const vwapSeries = chart.addSeries(LineSeries, lineOptions);
-    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr'];
+    // Far levels (last week's high, for instance) must not flatten the candles: they stay out of the autoscale.
+    const levelSeries = [0, 1, 2, 3, 4].map(() => chart.addSeries(LineSeries, { ...lineOptions, autoscaleInfoProvider: () => null }));
+    const supertrendSeries = chart.addSeries(LineSeries, lineOptions);
+    const donchianSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
+    const keltnerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
+    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr', 'delta', 'cvd', 'obv', 'openInterest', 'funding', 'longShort'];
+    const HISTOGRAM_PANES = new Set(['delta', 'funding']);
+    let futuresData = { key: '', openInterest: [], funding: [], longShort: [] };
+    let cvdBackfill = { key: '', pages: 0 };
     const paneOptions = { ...lineOptions, lastValueVisible: true };
     let paneSeries = {};
     let rsiGuides = [];
@@ -586,7 +769,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 ? [chart.addSeries(HistogramSeries, { ...paneOptions, lastValueVisible: false }, pane), chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
                 : key === 'stochastic'
                     ? [chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
-                    : [chart.addSeries(LineSeries, paneOptions, pane)];
+                    : HISTOGRAM_PANES.has(key)
+                        ? [chart.addSeries(HistogramSeries, paneOptions, pane)]
+                        : [chart.addSeries(LineSeries, paneOptions, pane)];
         });
         if (!samePanes) chart.panes().forEach((pane, index) => pane.setStretchFactor?.(index === 0 ? 3 : 1));
 
@@ -619,6 +804,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             paneSeries.atr[0].applyOptions({ color: atr.color, lineWidth: atr.width });
             paneSeries.atr[0].setData(averageTrueRange(candles, atr.period));
         }
+        renderFlowIndicators();
         volumeSeries.setData(volume.enabled ? candles.map((candle) => {
             const rising = candle.close >= candle.open;
             const base = volume.candleColors ? (rising ? settings.chart.up : settings.chart.down) : (rising ? volume.upColor : volume.downColor);
@@ -654,6 +840,91 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         renderOhlc(candles.at(-1));
         syncOrderFlow();
         drawCompare();
+    };
+
+    // Order flow panes, automatic levels and trend channels.
+    const renderFlowIndicators = () => {
+        const { delta, cvd, obv, openInterest, funding, longShort, levels, supertrend, donchian, keltner } = settings.indicators;
+        if (paneSeries.delta) {
+            paneSeries.delta[0].applyOptions({ color: delta.upColor });
+            paneSeries.delta[0].setData(candles.flatMap((candle) => {
+                const value = candleDelta(candle);
+                return value == null ? [] : [{ time: candle.time, value, color: hexToRgba(value >= 0 ? delta.upColor : delta.downColor, delta.opacity) }];
+            }));
+        }
+        if (paneSeries.cvd) {
+            paneSeries.cvd[0].applyOptions({ color: cvd.color, lineWidth: cvd.width });
+            // A reset shorter than two candles would only repeat the delta of each candle.
+            const candleSeconds = INTERVAL_SECONDS[interval] ?? 60;
+            const reset = (cvd.reset === 'day' && candleSeconds >= 43200) || (cvd.reset === 'week' && candleSeconds >= 302400) ? 'none' : cvd.reset;
+            paneSeries.cvd[0].setData(cumulativeDelta(candles, reset));
+            // The current day or week must be loaded from its start: fetch older candles until it is.
+            const backfillKey = `${symbol}:${interval}:${reset}`;
+            if (backfillKey !== cvdBackfill.key) cvdBackfill = { key: backfillKey, pages: 0 };
+            const cut = reset !== 'none' && candles.length > 0 && resetKey(candles[0].time, reset) === resetKey(candles.at(-1).time, reset);
+            if (cut && !replay && cryptoBase(symbol) && cvdBackfill.pages < 12) {
+                cvdBackfill.pages += 1;
+                loadOlder();
+            }
+        }
+        if (paneSeries.obv) {
+            paneSeries.obv[0].applyOptions({ color: obv.color, lineWidth: obv.width });
+            paneSeries.obv[0].setData(onBalanceVolume(candles));
+        }
+
+        const base = replay ? null : cryptoBase(symbol);
+        const wanted = FUTURES_KEYS.some((key) => paneSeries[key]);
+        const futuresKey = wanted && base ? `${base}:${interval}` : '';
+        if (futuresKey !== futuresData.key) {
+            futuresData = { key: futuresKey, openInterest: [], funding: [], longShort: [] };
+            if (futuresKey) {
+                loadFuturesSeries(base, INTERVAL_SECONDS[interval] ?? 60).then((loaded) => {
+                    if (futuresData.key !== futuresKey) return;
+                    futuresData = { key: futuresKey, ...loaded };
+                    renderFlowIndicators();
+                });
+            }
+        }
+        if (paneSeries.openInterest) {
+            paneSeries.openInterest[0].applyOptions({ color: openInterest.color, lineWidth: openInterest.width });
+            paneSeries.openInterest[0].setData(alignToCandles(candles, futuresData.openInterest));
+        }
+        if (paneSeries.funding) {
+            paneSeries.funding[0].applyOptions({ color: funding.upColor });
+            paneSeries.funding[0].setData(alignToCandles(candles, futuresData.funding).map((point) => ({ ...point, color: hexToRgba(point.value >= 0 ? funding.upColor : funding.downColor, funding.opacity) })));
+        }
+        if (paneSeries.longShort) {
+            paneSeries.longShort[0].applyOptions({ color: longShort.color, lineWidth: longShort.width });
+            paneSeries.longShort[0].setData(alignToCandles(candles, futuresData.longShort));
+        }
+
+        const seconds = INTERVAL_SECONDS[interval] ?? 60;
+        const found = levels.enabled && candles.length ? automaticLevels(candles) : null;
+        [
+            ['dayHigh', levels.showDay && seconds < 86400, levels.color, LineStyle.Solid],
+            ['dayLow', levels.showDay && seconds < 86400, levels.color, LineStyle.Solid],
+            ['dayOpen', levels.showOpen && seconds < 86400, levels.openColor, LineStyle.Dashed],
+            ['weekHigh', levels.showWeek && seconds < 604800, levels.weekColor, LineStyle.Solid],
+            ['weekLow', levels.showWeek && seconds < 604800, levels.weekColor, LineStyle.Solid]
+        ].forEach(([key, shown, lineColor, style], index) => {
+            levelSeries[index].applyOptions({ color: lineColor, lineWidth: levels.width, lineStyle: style });
+            levelSeries[index].setData(found && shown ? found[key] : []);
+        });
+
+        supertrendSeries.applyOptions({ color: supertrend.upColor, lineWidth: supertrend.width });
+        supertrendSeries.setData(supertrend.enabled && candles.length > supertrend.period ? supertrendValues(candles, supertrend.period, supertrend.multiplier, supertrend.upColor, supertrend.downColor) : []);
+
+        const channels = [
+            [donchianSeries, donchian, () => donchianBands(candles, donchian.period)],
+            [keltnerSeries, keltner, () => keltnerBands(candles, keltner.period, keltner.atrPeriod, keltner.multiplier)]
+        ];
+        for (const [seriesList, config, compute] of channels) {
+            const values = config.enabled && candles.length >= config.period ? compute() : null;
+            ['upper', 'middle', 'lower'].forEach((key, index) => {
+                seriesList[index].applyOptions({ color: config.color, lineWidth: config.width, lineStyle: key === 'middle' ? LineStyle.Dashed : LineStyle.Solid });
+                seriesList[index].setData(values ? values[key] : []);
+            });
+        }
     };
 
     const iconButton = (text, label, onClick) => {
@@ -1539,6 +1810,20 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return x == null || y == null ? null : { x, y };
     };
 
+    // Screen points of an anchored VWAP, limited to the visible candles.
+    const anchoredPath = (shape) => {
+        const range = chart.timeScale().getVisibleLogicalRange();
+        if (!range) return [];
+        const path = [];
+        for (const point of anchoredVwap(candles, shape.a.time)) {
+            if (point.index < range.from - 1 || point.index > range.to + 1) continue;
+            const x = chart.timeScale().logicalToCoordinate(point.index);
+            const y = candleSeries.priceToCoordinate(point.value);
+            if (x != null && y != null) path.push({ x, y, value: point.value });
+        }
+        return path;
+    };
+
     const rangeProfile = (shape) => {
         const [first, last] = [logicalOf(shape.a), logicalOf(shape.b)].sort((left, right) => left - right);
         if (first == null || last == null) return null;
@@ -1588,6 +1873,17 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             if (!a) continue;
             if (shape.type === 'hline' && Math.abs(point.y - a.y) <= HIT_TOLERANCE) return shape;
             if (shape.type === 'vline' && Math.abs(point.x - a.x) <= HIT_TOLERANCE) return shape;
+            if (shape.type === 'avwap') {
+                const path = anchoredPath(shape);
+                const near = path.some((current, index) => {
+                    const next = path[index + 1];
+                    if (!next || point.x < current.x || point.x > next.x) return false;
+                    const share = next.x === current.x ? 0 : (point.x - current.x) / (next.x - current.x);
+                    return Math.abs(point.y - (current.y + share * (next.y - current.y))) <= HIT_TOLERANCE;
+                });
+                if (near || Math.hypot(point.x - a.x, point.y - a.y) <= HIT_TOLERANCE + 4) return shape;
+                continue;
+            }
             if (shape.type === 'text') {
                 context.font = `${shape.style.size}px Inter, system-ui, sans-serif`;
                 const textWidth = context.measureText(shape.style.text || ' ').width;
@@ -2275,6 +2571,18 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (shape.type === 'hline') {
             strokeLine({ x: 0, y: a.y }, { x: width, y: a.y }, style);
             if (style.showPrice) context.fillText(shape.a.price.toFixed(2), 6, a.y - 4);
+        } else if (shape.type === 'avwap') {
+            const path = anchoredPath(shape);
+            context.setLineDash(DASHES[style.style] ?? []);
+            context.beginPath();
+            path.forEach((point, index) => (index === 0 ? context.moveTo(point.x, point.y) : context.lineTo(point.x, point.y)));
+            context.stroke();
+            context.setLineDash([]);
+            context.beginPath();
+            context.arc(a.x, path[0]?.y ?? a.y, 3.5, 0, Math.PI * 2);
+            context.fill();
+            const end = path.at(-1);
+            if (style.showLabel && end) context.fillText(`VWAP ancré ${formatQuote(end.value)}`, Math.min(end.x + 6, width - 130), end.y - 6);
         } else if (shape.type === 'vline') {
             strokeLine({ x: a.x, y: 0 }, { x: a.x, y: chartHost.clientHeight }, style);
             if (style.showDate && shape.a.time) context.fillText(new Date(shape.a.time * 1000).toISOString().slice(0, 16).replace('T', ' '), a.x + 4, 14);
@@ -3635,7 +3943,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const TOOL_GROUPS = [
         ['Lignes', ['trend', 'ray', 'hline', 'hray', 'vline', 'cross', 'arrow', 'channel']],
         ['Formes et texte', ['rect', 'ellipse', 'text', 'pricelabel']],
-        ['Mesures', ['fib', 'measure', 'vprofile']],
+        ['Mesures', ['fib', 'measure', 'vprofile', 'avwap']],
         ['Positions', ['longpos', 'shortpos']]
     ];
     const sidebar = container.querySelector('.chart-sidebar');

@@ -279,6 +279,96 @@ export const INDICATOR_DEFS = {
         pane: true,
         summary: (values) => `${values.period}`,
         params: [number('period', 'Période', 14, 2, 100), color('color', 'Couleur', '#f87171'), lineWidth(1)]
+    },
+    delta: {
+        label: 'Order flow · Delta par bougie (cryptos)',
+        enabled: false,
+        pane: true,
+        summary: () => '',
+        params: [color('upColor', 'Achats dominants', '#34d399'), color('downColor', 'Ventes dominantes', '#f87171'), number('opacity', 'Opacité', 0.7, 0.1, 1, 0.05)]
+    },
+    cvd: {
+        label: 'Order flow · Delta cumulé, CVD (cryptos)',
+        enabled: false,
+        pane: true,
+        summary: () => '',
+        params: [
+            select('reset', 'Remise à zéro', 'day', [{ value: 'none', label: 'Jamais' }, { value: 'day', label: 'Chaque jour' }, { value: 'week', label: 'Chaque semaine' }]),
+            color('color', 'Couleur', '#38bdf8'),
+            lineWidth(2)
+        ]
+    },
+    openInterest: {
+        label: 'Order flow · Open interest (futures Binance)',
+        enabled: false,
+        pane: true,
+        summary: () => '',
+        params: [color('color', 'Couleur', '#f59e0b'), lineWidth(2)]
+    },
+    funding: {
+        label: 'Order flow · Taux de financement en % (futures Binance)',
+        enabled: false,
+        pane: true,
+        summary: () => '',
+        params: [color('upColor', 'Les longs paient', '#34d399'), color('downColor', 'Les shorts paient', '#f87171'), number('opacity', 'Opacité', 0.7, 0.1, 1, 0.05)]
+    },
+    longShort: {
+        label: 'Order flow · Ratio long / short des comptes (futures Binance)',
+        enabled: false,
+        pane: true,
+        summary: () => '',
+        params: [color('color', 'Couleur', '#c084fc'), lineWidth(2)]
+    },
+    obv: {
+        label: 'OBV (volume cumulé selon le sens)',
+        enabled: false,
+        pane: true,
+        summary: () => '',
+        params: [color('color', 'Couleur', '#2dd4bf'), lineWidth(2)]
+    },
+    levels: {
+        label: 'Niveaux automatiques (veille, jour, semaine)',
+        enabled: false,
+        summary: () => '',
+        params: [
+            toggle('showDay', 'Plus haut et plus bas de la veille', true),
+            toggle('showOpen', 'Ouverture du jour', true),
+            toggle('showWeek', 'Plus haut et plus bas de la semaine précédente', true),
+            color('color', 'Veille', '#facc15'),
+            color('openColor', 'Ouverture du jour', '#aaa1b3'),
+            color('weekColor', 'Semaine précédente', '#fb923c'),
+            lineWidth(1)
+        ]
+    },
+    supertrend: {
+        label: 'Supertrend',
+        enabled: false,
+        summary: (values) => `${values.period} · ${values.multiplier}`,
+        params: [
+            number('period', 'Période de l’ATR', 10, 2, 100),
+            number('multiplier', 'Multiplicateur', 3, 0.5, 10, 0.1),
+            color('upColor', 'Tendance haussière', '#34d399'),
+            color('downColor', 'Tendance baissière', '#f87171'),
+            lineWidth(2)
+        ]
+    },
+    donchian: {
+        label: 'Canal de Donchian',
+        enabled: false,
+        summary: (values) => `${values.period}`,
+        params: [number('period', 'Période', 20, 2, 200), color('color', 'Couleur', '#60a5fa'), lineWidth(1)]
+    },
+    keltner: {
+        label: 'Canal de Keltner',
+        enabled: false,
+        summary: (values) => `${values.period} · ${values.multiplier}`,
+        params: [
+            number('period', 'Période de la moyenne', 20, 2, 200),
+            number('atrPeriod', 'Période de l’ATR', 10, 2, 100),
+            number('multiplier', 'Multiplicateur', 2, 0.5, 10, 0.1),
+            color('color', 'Couleur', '#e879f9'),
+            lineWidth(1)
+        ]
     }
 };
 
@@ -376,6 +466,10 @@ export const TOOL_DEFS = {
             number('size', 'Taille', 14, 8, 40),
             toggle('background', 'Fond', true)
         ]
+    },
+    avwap: {
+        label: 'VWAP ancré',
+        params: [color('color', 'Couleur', '#f472b6'), lineWidth(2), lineStyle(), toggle('showLabel', 'Afficher la valeur', true)]
     },
     measure: {
         label: 'Règle (prix et durée)',

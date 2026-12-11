@@ -622,6 +622,36 @@ const ROWS = [
     ['Supprimer votre photo de profil ?', 'Delete your profile picture?', '¿Eliminar tu foto de perfil?'],
     ['Nom du modèle :', 'Template name:', 'Nombre de la plantilla:'],
     ['Chargement de l’historique…', 'Loading history…', 'Cargando el historial…'],
+    // Order flow panes, automatic levels and channels
+    ['Order flow · Delta par bougie (cryptos)', 'Order flow · Delta per candle (crypto)', 'Order flow · Delta por vela (criptos)'],
+    ['Order flow · Delta cumulé, CVD (cryptos)', 'Order flow · Cumulative delta, CVD (crypto)', 'Order flow · Delta acumulado, CVD (criptos)'],
+    ['Order flow · Open interest (futures Binance)', 'Order flow · Open interest (Binance futures)', 'Order flow · Interés abierto (futuros de Binance)'],
+    ['Order flow · Taux de financement en % (futures Binance)', 'Order flow · Funding rate in % (Binance futures)', 'Order flow · Tasa de financiación en % (futuros de Binance)'],
+    ['Order flow · Ratio long / short des comptes (futures Binance)', 'Order flow · Long / short account ratio (Binance futures)', 'Order flow · Ratio long / short de cuentas (futuros de Binance)'],
+    ['OBV (volume cumulé selon le sens)', 'OBV (on-balance volume)', 'OBV (volumen acumulado según el sentido)'],
+    ['Niveaux automatiques (veille, jour, semaine)', 'Automatic levels (previous day, day, week)', 'Niveles automáticos (víspera, día, semana)'],
+    ['Canal de Donchian', 'Donchian channel', 'Canal de Donchian'],
+    ['Canal de Keltner', 'Keltner channel', 'Canal de Keltner'],
+    ['VWAP ancré', 'Anchored VWAP', 'VWAP anclado'],
+    ['VWAP ancré : clique sur la bougie de départ (double-clic : réglages)', 'Anchored VWAP: click the starting candle (double-click: settings)', 'VWAP anclado: haz clic en la vela de inicio (doble clic: ajustes)'],
+    ['Achats dominants', 'Buyers dominate', 'Dominan las compras'],
+    ['Ventes dominantes', 'Sellers dominate', 'Dominan las ventas'],
+    ['Remise à zéro', 'Reset', 'Reinicio'],
+    ['Jamais', 'Never', 'Nunca'],
+    ['Chaque jour', 'Every day', 'Cada día'],
+    ['Chaque semaine', 'Every week', 'Cada semana'],
+    ['Les longs paient', 'Longs pay', 'Pagan los longs'],
+    ['Les shorts paient', 'Shorts pay', 'Pagan los shorts'],
+    ['Plus haut et plus bas de la veille', 'Previous day high and low', 'Máximo y mínimo de la víspera'],
+    ['Ouverture du jour', 'Day open', 'Apertura del día'],
+    ['Plus haut et plus bas de la semaine précédente', 'Previous week high and low', 'Máximo y mínimo de la semana anterior'],
+    ['Veille', 'Previous day', 'Víspera'],
+    ['Semaine précédente', 'Previous week', 'Semana anterior'],
+    ['Période de l’ATR', 'ATR period', 'Periodo del ATR'],
+    ['Multiplicateur', 'Multiplier', 'Multiplicador'],
+    ['Tendance haussière', 'Uptrend', 'Tendencia alcista'],
+    ['Tendance baissière', 'Downtrend', 'Tendencia bajista'],
+    ['Afficher la valeur', 'Show the value', 'Mostrar el valor'],
     // Games and evaluation odds
     ['Jeux', 'Games', 'Juegos'],
     ['Jeux — Tradio', 'Games — Tradio', 'Juegos — Tradio'],
@@ -724,6 +754,10 @@ const ROWS = [
 
 // Patterns for texts that contain values: [regex per language source, builder per language]
 const PATTERNS = [
+    {
+        match: [/^(Canal de Donchian|Canal de Keltner) (.+)$/, /^(Donchian channel|Keltner channel) (.+)$/, /^(Canal de Donchian|Canal de Keltner) (.+)$/],
+        build: [(name, v) => `${name.replace('Donchian channel', 'Canal de Donchian').replace('Keltner channel', 'Canal de Keltner')} ${v}`, (name, v) => `${name.replace('Canal de Donchian', 'Donchian channel').replace('Canal de Keltner', 'Keltner channel')} ${v}`, (name, v) => `${name.replace('Donchian channel', 'Canal de Donchian').replace('Keltner channel', 'Canal de Keltner')} ${v}`]
+    },
     {
         match: [/^Il faut au moins (\d+) trades clôturés sur (\d+) jours différents du compte démo\. Tu en as (\d+) sur (\d+) jour\(s\)\.$/, /^At least (\d+) closed trades over (\d+) different days of the demo account are needed\. You have (\d+) over (\d+) day\(s\)\.$/, /^Se necesitan al menos (\d+) operaciones cerradas en (\d+) días distintos de la cuenta demo\. Tienes (\d+) en (\d+) día\(s\)\.$/],
         build: [(a, b, c, d) => `Il faut au moins ${a} trades clôturés sur ${b} jours différents du compte démo. Tu en as ${c} sur ${d} jour(s).`, (a, b, c, d) => `At least ${a} closed trades over ${b} different days of the demo account are needed. You have ${c} over ${d} day(s).`, (a, b, c, d) => `Se necesitan al menos ${a} operaciones cerradas en ${b} días distintos de la cuenta demo. Tienes ${c} en ${d} día(s).`]
