@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.market-candles]
 verify_jwt = false
+
+[functions.record-depth]
+verify_jwt = false
