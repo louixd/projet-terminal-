@@ -8,7 +8,7 @@ const MAX_REQUESTS = 400;
 const REQUEST_PAUSE = 120;
 const KEEP_SECONDS = 12 * 3600;
 // Aggressive orders worth at least this much are kept one by one for the bubbles of the chart.
-export const BIG_TRADE_FLOOR = 10000;
+export const BIG_TRADE_FLOOR = 5000;
 const MAX_BIG_TRADES = 40000;
 
 const niceStep = (raw) => {

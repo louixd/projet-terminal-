@@ -1817,3 +1817,34 @@ html.chart-full:not([data-full-orders]) .market-chart__canvas .chart-legend { to
 .full-bar__button:focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
 .full-bar__button--exit { margin-left: 4px; color: var(--text); }
 @media (max-width: 760px) { .full-bar { max-width: calc(100vw - 12px); overflow-x: auto; } }
+
+/* Order book: order proposal on click, pop-out button */
+.book-pane__pop { right: 28px; font-size: 13px; }
+.book-pane__head { right: 52px; }
+.book-pane__order { position: absolute; z-index: 3; left: 6px; right: 6px; display: flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); box-shadow: 0 8px 20px rgba(0, 0, 0, .4); }
+.book-pane__order[hidden] { display: none; }
+.book-pane__send { flex: 1; min-height: 24px; border: 0; border-radius: 5px; background: #16875d; color: #fff; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.book-pane__send[data-side="short"] { background: #bd3545; }
+.book-pane__send:hover { filter: brightness(1.12); }
+.book-pane__cancel { width: 24px; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 15px; cursor: pointer; }
+.book-pane__cancel:hover { background: var(--surface-3); color: var(--text); }
+
+/* A pane opened in its own browser window fills it. */
+html.solo .topbar, html.solo .chart-toolbar, html.solo .chart-sidebar, html.solo .chart-quick, html.solo .paper-panel, html.solo .full-bar, html.solo [data-popout], html.solo .flow-window__button--close, html.solo .gex-pane__close { display: none !important; }
+html.solo .chart-section { padding: 0; }
+html.solo-flow .flow-window { inset: 0 !important; width: auto !important; height: auto !important; max-width: none; max-height: none; border: 0; border-radius: 0; resize: none; }
+html.solo-book .book-pane { position: fixed; z-index: 50; inset: 0; width: 100% !important; max-width: none; border: 0; }
+html.solo-book .book-pane__head { right: 0; padding-right: 8px; }
+
+/* Quick orders beside the buy and sell buttons */
+.chart-quick__extra { display: flex; align-items: stretch; gap: 3px; margin-left: 6px; }
+.chart-quick__mini { min-width: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--chart-background, var(--bg)) 86%, transparent); color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.chart-quick__mini:hover { color: var(--text); background: var(--surface-3); }
+.chart-quick__mini[aria-pressed="true"] { border-color: #f59e0b; color: #fbbf24; }
+.chart-quick__mini:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
+/* Help and keyboard shortcuts */
+.hotkey-dialog { width: min(440px, calc(100vw - 32px)); }
+.hotkey-dialog__hint { margin: 0; padding: 12px 16px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.hotkey-dialog__list { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; padding: 14px 16px; font-size: 13px; }
+.hotkey-dialog__key { min-width: 64px; min-height: 26px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-3); color: var(--text); font: inherit; font-size: 12px; font-weight: 650; text-align: center; cursor: pointer; }
+.hotkey-dialog__key--fixed { display: inline-grid; place-items: center; color: var(--muted); cursor: default; }

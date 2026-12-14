@@ -1,8 +1,58 @@
 // Order book of a crypto pair from Binance's free public data: a locally maintained book
 // (REST snapshot + diff stream) sampled into price buckets for the liquidity map.
+import { SUPABASE_URL, SUPABASE_KEY } from './supabase.js';
+
 const REST = 'https://api.binance.com/api/v3/depth';
 const STREAM = 'wss://data-stream.binance.vision/ws/';
 const KEEP_SECONDS = 12 * 3600;
+// The server records the book of these cryptos every 30 seconds and keeps two days of it,
+// so the map has a past even when this browser was closed.
+export const SERVER_BASES = ['BTC', 'ETH', 'SOL'];
+export const HISTORY_SECONDS = 48 * 3600;
+const SERVER_CHUNK = 6 * 3600;
+const SERVER_HOLD = 45;
+
+// Pure: turns the rows of the server history into map columns.
+export const serverColumns = (rows) => {
+    const columns = [];
+    for (const row of rows ?? []) {
+        for (const item of row?.columns ?? []) {
+            if (!(item?.t > 0) || !(item.s > 0) || !Array.isArray(item.k) || !Array.isArray(item.v) || item.k.length !== item.v.length) continue;
+            const prices = new Float64Array(item.k.length);
+            const sizes = new Float32Array(item.k.length);
+            let max = 0;
+            for (let index = 0; index < item.k.length; index += 1) {
+                prices[index] = item.k[index] * item.s;
+                sizes[index] = item.v[index];
+                if (Math.abs(item.v[index]) > max) max = Math.abs(item.v[index]);
+            }
+            columns.push({ time: item.t, step: item.s, prices, sizes, max, bid: item.b, ask: item.a, hold: SERVER_HOLD });
+        }
+    }
+    return columns;
+};
+
+// Pure: one time-ordered list. What this browser recorded is denser, so a server sample is
+// dropped when a local one exists within 20 seconds of it.
+export const mergeColumns = (current, extra) => {
+    const all = [...current, ...extra].sort((first, second) => first.time - second.time);
+    const local = all.filter((column) => !column.hold).map((column) => column.time);
+    const merged = [];
+    let pointer = 0;
+    let lastServer = -Infinity;
+    for (const column of all) {
+        if (!column.hold) {
+            merged.push(column);
+            continue;
+        }
+        while (pointer < local.length && local[pointer] < column.time - 20) pointer += 1;
+        if (pointer < local.length && local[pointer] <= column.time + 20) continue;
+        if (column.time === lastServer) continue;
+        lastServer = column.time;
+        merged.push(column);
+    }
+    return merged;
+};
 // The current book is refreshed every second; one sample out of three is kept for the history.
 const KEEP_EVERY = 3;
 
@@ -75,7 +125,10 @@ export const createOrderBook = () => {
     let unsaved = 0;
     let lastKept = 0;
     // columns: one every few seconds — { time (s), step, prices, sizes (USD, bids positive, asks negative), max, bid, ask }
-    const state = { status: 'off', columns: [], book: null, version: 0, since: null };
+    const state = { status: 'off', columns: [], book: null, version: 0, since: null, history: 'off' };
+    let serverFrom = null;
+    let serverBusy = false;
+    let serverRetry = 0;
 
     const flushMinute = () => {
         if (!base || minuteKey == null || minuteColumns.length === 0) return;
@@ -143,7 +196,7 @@ export const createOrderBook = () => {
         unsaved += 1;
         if (unsaved >= 5) flushMinute();
         state.columns.push(column);
-        while (state.columns.length > 0 && state.columns[0].time < column.time - KEEP_SECONDS) state.columns.shift();
+        while (state.columns.length > 0 && state.columns[0].time < column.time - HISTORY_SECONDS) state.columns.shift();
         state.since = state.columns[0].time;
     };
 
@@ -165,7 +218,10 @@ export const createOrderBook = () => {
         bids = new Map();
         asks = new Map();
         buffer = [];
-        Object.assign(state, { status: 'off', columns: [], book: null, since: null });
+        Object.assign(state, { status: 'off', columns: [], book: null, since: null, history: 'off' });
+        serverFrom = null;
+        serverBusy = false;
+        serverRetry = 0;
         state.version += 1;
     };
 
@@ -179,11 +235,13 @@ export const createOrderBook = () => {
         loadMinutes(`${nextBase}|${nextRange}`).then((records) => {
             if (current !== session || records.length === 0) return;
             const stored = records.sort((first, second) => first.minute - second.minute).flatMap((record) => record.columns);
-            const firstLive = state.columns[0]?.time ?? Infinity;
-            state.columns = [...stored.filter((column) => column.time < firstLive), ...state.columns];
+            const known = new Set(state.columns.filter((column) => !column.hold).map((column) => column.time));
+            state.columns = mergeColumns(state.columns, stored.filter((column) => !known.has(column.time)));
             state.since = state.columns[0]?.time ?? state.since;
             state.version += 1;
         });
+        serverFrom = Date.now() / 1000;
+        state.history = SERVER_BASES.includes(nextBase) ? 'idle' : 'none';
 
         const connect = () => {
             if (current !== session) return;
@@ -248,6 +306,44 @@ export const createOrderBook = () => {
         sampler = window.setInterval(sample, 1000);
     };
 
+    // Loads the server history back to `fromTime` (seconds), six hours at a time, newest first.
+    // Called from the drawing loop: it does nothing while a load is running or nothing is missing.
+    const ensureHistory = (fromTime) => {
+        if (!base || serverFrom == null || serverBusy || state.history === 'none' || Date.now() < serverRetry) return;
+        const floor = Date.now() / 1000 - HISTORY_SECONDS;
+        const target = Math.max(floor, fromTime);
+        if (target >= serverFrom - 60) return;
+        const current = session;
+        const to = serverFrom;
+        const from = Math.max(target, to - SERVER_CHUNK);
+        serverBusy = true;
+        state.history = 'loading';
+        const query = `select=columns&base=eq.${base}&minute=gte.${Math.floor(from / 60)}&minute=lt.${Math.ceil(to / 60)}&order=minute.asc&limit=1000`;
+        fetch(`${SUPABASE_URL}/rest/v1/depth_minutes?${query}`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } })
+            .then((response) => {
+                if (!response.ok) throw new Error(`depth history ${response.status}`);
+                return response.json();
+            })
+            .then((rows) => {
+                if (current !== session) return;
+                state.columns = mergeColumns(state.columns, serverColumns(rows).filter((column) => column.time < to));
+                state.since = state.columns[0]?.time ?? state.since;
+                serverFrom = from;
+                state.history = 'idle';
+                state.version += 1;
+            })
+            .catch((error) => {
+                if (current !== session) return;
+                console.error('Unable to load the order book history:', error);
+                // Not available (yet): try again in a few minutes rather than at every frame.
+                serverRetry = Date.now() + 5 * 60 * 1000;
+                state.history = 'error';
+            })
+            .finally(() => {
+                if (current === session) serverBusy = false;
+            });
+    };
+
     // The `rows` nearest price levels on each side, grouped by `group` (0 = automatic).
     // Bids are rounded down and asks up, so the two sides never share a level.
     const ladder = (group, rows) => {
@@ -287,6 +383,7 @@ export const createOrderBook = () => {
         },
         start,
         stop,
+        ensureHistory,
         ladder
     };
 };

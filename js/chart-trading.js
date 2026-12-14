@@ -348,8 +348,8 @@ function closePanel() {
     lastPanelTrigger.focus();
 }
 
-buyTrigger.addEventListener('click', () => openPanel('buy', buyTrigger));
-sellTrigger.addEventListener('click', () => openPanel('sell', sellTrigger));
+buyTrigger.addEventListener('click', () => (oneClick ? quickOrder('long') : openPanel('buy', buyTrigger)));
+sellTrigger.addEventListener('click', () => (oneClick ? quickOrder('short') : openPanel('sell', sellTrigger)));
 closePanelButton.addEventListener('click', closePanel);
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !panel.hidden) closePanel();
@@ -1108,6 +1108,191 @@ const updateQuickTrade = () => {
 };
 updateQuickTrade();
 window.setInterval(updateQuickTrade, 500);
+
+// ── Quick orders: one click, close everything, reverse ──
+const ONE_CLICK_KEY = 'tradio-one-click';
+const oneClickButton = document.getElementById('quick-one-click');
+let oneClick = false;
+try {
+    oneClick = localStorage.getItem(ONE_CLICK_KEY) === '1';
+} catch {}
+oneClickButton.setAttribute('aria-pressed', String(oneClick));
+oneClickButton.addEventListener('click', () => {
+    oneClick = !oneClick;
+    oneClickButton.setAttribute('aria-pressed', String(oneClick));
+    try {
+        localStorage.setItem(ONE_CLICK_KEY, oneClick ? '1' : '0');
+    } catch {}
+});
+const accountPart = () => (activeAccount && !replayAccount ? { account_id: activeAccount } : {});
+const needsLogin = () => {
+    if (isAuthenticated || replayAccount) return false;
+    openLoginPrompt();
+    return true;
+};
+// The result of an order sent without the ticket is shown as a notification.
+const reportQuick = (succeeded) => showToast(succeeded ? 'Ordre exécuté' : 'Ordre refusé', message.textContent, succeeded ? 'up' : 'down');
+async function quickOrder(side) {
+    if (needsLogin() || buyTrigger.disabled) return;
+    const succeeded = await submitTrade({
+        action: 'order', side, symbol: marketChart.symbol,
+        quantity: quantityInput.value, leverage: leverageInput.value,
+        limit_price: null, take_profit: null, stop_loss: null,
+        ...accountPart()
+    }, { disabled: false });
+    reportQuick(succeeded);
+}
+const openPositions = () => lastPositions.filter((position) => position.id !== 'provisional');
+async function flattenAll() {
+    if (needsLogin()) return;
+    const open = openPositions();
+    if (open.length === 0) return showToast('Aucune position ouverte', 'Il n’y a rien à clôturer sur ce compte.', 'down');
+    if (!window.confirm(`Clôturer ${open.length} position${open.length > 1 ? 's' : ''} au marché ?`)) return;
+    let closed = 0;
+    for (const position of open) {
+        if (await submitTrade({ action: 'sell', position_id: position.id }, { disabled: false })) closed += 1;
+    }
+    showToast(closed === open.length ? 'Positions clôturées' : 'Clôture incomplète', `${closed} sur ${open.length} clôturée${closed > 1 ? 's' : ''}.`, closed === open.length ? 'up' : 'down');
+    loadPortfolio().catch(() => {});
+}
+async function reversePosition() {
+    if (needsLogin()) return;
+    const position = openPositions().find((item) => item.symbol === marketChart.symbol);
+    if (!position) return showToast('Aucune position sur cet actif', 'Il n’y a rien à inverser.', 'down');
+    const side = position.side === 'short' ? 'long' : 'short';
+    if (!window.confirm(`Clôturer la position ${position.symbol} et en ouvrir une de même taille dans l’autre sens ?`)) return;
+    if (!(await submitTrade({ action: 'sell', position_id: position.id }, { disabled: false }))) return reportQuick(false);
+    const succeeded = await submitTrade({
+        action: 'order', side, symbol: position.symbol,
+        quantity: String(position.quantity), leverage: String(position.leverage ?? 1),
+        limit_price: null, take_profit: null, stop_loss: null,
+        ...accountPart()
+    }, { disabled: false });
+    reportQuick(succeeded);
+}
+document.getElementById('quick-flatten').addEventListener('click', flattenAll);
+document.getElementById('quick-reverse').addEventListener('click', reversePosition);
+
+// ── Keyboard shortcuts, each one can be changed in the help window ──
+const HOTKEYS_KEY = 'tradio-hotkeys';
+const stepInterval = (direction) => {
+    const picker = primaryChartElement.querySelector('[data-chart-interval]');
+    const next = picker.selectedIndex + direction;
+    if (next < 0 || next >= picker.options.length) return;
+    picker.selectedIndex = next;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+};
+const HOTKEY_ACTIONS = [
+    ['buy', 'Acheter', 'b', () => buyTrigger.click()],
+    ['sell', 'Vendre', 's', () => sellTrigger.click()],
+    ['flatten', 'Clôturer toutes les positions', 'x', flattenAll],
+    ['reverse', 'Inverser la position', 'i', reversePosition],
+    ['longer', 'Unité de temps supérieure', '+', () => stepInterval(1)],
+    ['shorter', 'Unité de temps inférieure', '-', () => stepInterval(-1)]
+];
+let hotkeys = Object.fromEntries(HOTKEY_ACTIONS.map(([id, , key]) => [id, key]));
+try {
+    const stored = JSON.parse(localStorage.getItem(HOTKEYS_KEY) ?? 'null');
+    if (stored && typeof stored === 'object') {
+        for (const [id] of HOTKEY_ACTIONS) if (typeof stored[id] === 'string') hotkeys[id] = stored[id];
+    }
+} catch {}
+const saveHotkeys = () => {
+    try {
+        localStorage.setItem(HOTKEYS_KEY, JSON.stringify(hotkeys));
+    } catch {}
+};
+const keyName = (key) => (key === '' ? '—' : key === ' ' ? 'Espace' : key.length === 1 ? key.toUpperCase() : key);
+let capturing = null;
+document.addEventListener('keydown', (event) => {
+    if (capturing || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    if (event.target.closest?.('input, select, textarea, dialog, [contenteditable]')) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const action = HOTKEY_ACTIONS.find(([id]) => hotkeys[id] !== '' && hotkeys[id] === key);
+    if (!action) return;
+    event.preventDefault();
+    action[3]();
+});
+const helpButton = document.querySelector('[data-chart-help]');
+helpButton?.addEventListener('click', () => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'chart-dialog hotkey-dialog';
+    const header = document.createElement('header');
+    header.className = 'chart-dialog__header';
+    const title = document.createElement('h2');
+    title.textContent = 'Aide et raccourcis clavier';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'chart-dialog__close';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Fermer');
+    close.addEventListener('click', () => dialog.close());
+    header.append(title, close);
+    const hint = document.createElement('p');
+    hint.className = 'hotkey-dialog__hint';
+    hint.textContent = helpButton.dataset.hint ?? '';
+    const list = document.createElement('div');
+    list.className = 'hotkey-dialog__list';
+    const render = () => {
+        list.replaceChildren();
+        for (const [id, label] of HOTKEY_ACTIONS) {
+            const name = document.createElement('span');
+            name.textContent = label;
+            const key = document.createElement('button');
+            key.type = 'button';
+            key.className = 'hotkey-dialog__key';
+            key.dataset.noTranslate = '';
+            key.textContent = capturing === id ? '…' : keyName(hotkeys[id]);
+            key.title = 'Cliquer puis appuyer sur la nouvelle touche (Échap : annuler, Suppr : aucun raccourci)';
+            key.addEventListener('click', () => {
+                capturing = id;
+                render();
+            });
+            list.append(name, key);
+        }
+        const fixed = document.createElement('span');
+        fixed.textContent = 'Plein écran épuré';
+        const fixedKey = document.createElement('span');
+        fixedKey.className = 'hotkey-dialog__key hotkey-dialog__key--fixed';
+        fixedKey.textContent = 'Maj + F';
+        list.append(fixed, fixedKey);
+    };
+    const capture = (event) => {
+        if (!capturing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key !== 'Escape' && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
+            const key = event.key === 'Delete' || event.key === 'Backspace' ? '' : event.key.length === 1 ? event.key.toLowerCase() : event.key;
+            // A key serves one action only.
+            for (const [other] of HOTKEY_ACTIONS) if (key !== '' && hotkeys[other] === key) hotkeys[other] = '';
+            hotkeys[capturing] = key;
+            saveHotkeys();
+        } else if (event.key !== 'Escape') return;
+        capturing = null;
+        render();
+    };
+    dialog.addEventListener('keydown', capture, true);
+    const footer = document.createElement('footer');
+    footer.className = 'chart-dialog__footer';
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'chart-tool';
+    reset.textContent = 'Rétablir les raccourcis par défaut';
+    reset.addEventListener('click', () => {
+        hotkeys = Object.fromEntries(HOTKEY_ACTIONS.map(([id, , key]) => [id, key]));
+        saveHotkeys();
+        render();
+    });
+    footer.append(reset);
+    dialog.append(header, hint, list, footer);
+    dialog.addEventListener('close', () => {
+        capturing = null;
+        dialog.remove();
+    });
+    document.body.append(dialog);
+    render();
+    dialog.showModal();
+});
 window.setInterval(() => {
     if (panel.hidden || orderType !== 'market') return;
     const sameSymbol = marketChart.symbol === symbolInput.value.trim().toUpperCase();

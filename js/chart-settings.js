@@ -203,6 +203,8 @@ export const INDICATOR_DEFS = {
         params: [
             number('min', 'Taille minimale d’un ordre en USD (0 = automatique)', 100000, 0, 100000000, 10000),
             number('huge', 'Très gros ordre en USD (bulle cerclée, 0 = aucun)', 1000000, 0, 1000000000, 50000),
+            toggle('perSymbol', 'Adapter les seuils à chaque crypto (ils sont réglés pour le Bitcoin)', true),
+            toggle('alert', 'Son quand un très gros ordre passe', false),
             number('count', 'Nombre de bulles en mode automatique', 120, 10, 600, 10),
             number('history', 'Historique des transactions chargé (minutes)', 120, 10, 720, 10),
             number('scale', 'Taille des bulles (%)', 100, 25, 400, 5),
@@ -225,6 +227,9 @@ export const INDICATOR_DEFS = {
                 { value: 'base', label: 'Quantité de l’actif' }
             ]),
             number('width', 'Largeur du panneau (px)', 250, 180, 420, 10),
+            toggle('showTape', 'Afficher les dernières grosses transactions sous le carnet', true),
+            number('wallFactor', 'Gros mur : taille par rapport au niveau habituel (0 = aucun)', 4, 0, 50, 0.5),
+            toggle('clickOrders', 'Clic sur un niveau : proposer un ordre limite', true),
             color('bidColor', 'Ordres d’achat', '#34d399'),
             color('askColor', 'Ordres de vente', '#f87171')
         ]
@@ -238,15 +243,43 @@ export const INDICATOR_DEFS = {
             number('duration', 'Durée affichée à l’ouverture (minutes)', 10, 1, 720),
             number('history', 'Historique des transactions chargé pour les bulles (minutes)', 120, 10, 480, 10),
             number('range', 'Profondeur enregistrée (± % du cours)', 1.5, 0.2, 5, 0.1),
+            select('palette', 'Couleurs de la carte', 'classic', [
+                { value: 'classic', label: 'Bleu, orange, blanc (habituel en order flow)' },
+                { value: 'magma', label: 'Violet, orange, jaune' },
+                { value: 'grey', label: 'Niveaux de gris' }
+            ]),
             number('contrast', 'Contraste de la carte (plus bas = plus lumineux)', 0.5, 0.2, 2, 0.05),
             number('bubbleMin', 'Taille minimale d’une bulle en USD (0 = automatique)', 0, 0, 100000000, 1000),
-            color('buyColor', 'Achats agressifs', '#34d399'),
-            color('sellColor', 'Ventes agressives', '#f87171'),
+            color('buyColor', 'Achats agressifs', '#22e584'),
+            color('sellColor', 'Ventes agressives', '#ff4d5e'),
             toggle('showLadder', 'Afficher le carnet actuel à droite', true),
             toggle('showLiquidations', 'Afficher les liquidations reçues (flux limité à une par seconde)', true),
             color('longColor', 'Longs liquidés', '#fb923c'),
             color('shortColor', 'Shorts liquidés', '#22d3ee'),
             toggle('showEstimate', 'Afficher les niveaux de liquidation estimés (estimation, pas une donnée)', false)
+        ]
+    },
+    barStats: {
+        label: 'Order flow · Tableau par bougie (volume, delta, delta max / min)',
+        short: 'Tableau par bougie',
+        enabled: false,
+        summary: () => '',
+        params: [
+            number('fontSize', 'Taille du texte (px)', 10, 8, 14, 1),
+            color('upColor', 'Delta positif', '#34d399'),
+            color('downColor', 'Delta négatif', '#f87171')
+        ]
+    },
+    developingVa: {
+        label: 'POC et zone de valeur en cours de séance',
+        short: 'POC / VA en cours',
+        enabled: false,
+        summary: (values) => `VA ${values.valueArea} %`,
+        params: [
+            number('valueArea', 'Value area (%)', 70, 40, 95, 1),
+            color('pocColor', 'POC', '#facc15'),
+            color('vaColor', 'Haut et bas de la zone de valeur', '#60a5fa'),
+            number('width', 'Épaisseur', 1.5, 1, 4, 0.5)
         ]
     },
     liquidations: {
@@ -256,6 +289,7 @@ export const INDICATOR_DEFS = {
         summary: (values) => `≥ ${Math.round(values.minSize / 1000)} k$ · cryptos`,
         params: [
             number('minSize', 'Liquidation minimale affichée (USD)', 10000, 0, 10000000, 1000),
+            toggle('bubbles', 'Afficher en bulles, comme les gros ordres', true),
             color('longColor', 'Longs liquidés', '#fb923c'),
             color('shortColor', 'Shorts liquidés', '#22d3ee'),
             toggle('showTotals', 'Afficher le total de la dernière heure', true)
