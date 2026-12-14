@@ -44,7 +44,8 @@
       </div>
       <div class="card">
         <h2>Le prix sera-t-il plus haut ou plus bas 20 bougies plus tard ?</h2>
-        <canvas id="guess-chart" class="game-chart" role="img" aria-label="Graphique masqué"></canvas>
+        <p class="note">Analyse avant de répondre : zoome, déplace le graphique, trace tes niveaux et ajoute tes indicateurs, comme en replay.</p>
+        <iframe id="guess-chart" class="game-frame" title="Graphique masqué" src="./graphique.html?challenge=1"></iframe>
         <p id="guess-status" class="game-status" role="status">Chargement du graphique…</p>
         <div class="toolbar game-actions">
           <button id="guess-up" class="button game-button game-button--up" type="button" disabled>Plus haut</button>
@@ -59,7 +60,7 @@
       <div class="card">
         <h2>Défi du jour</h2>
         <p id="daily-status" class="game-status" role="status">Chargement du défi…</p>
-        <canvas id="daily-chart" class="game-chart" role="img" aria-label="Graphique du défi du jour" hidden></canvas>
+        <iframe id="daily-chart" class="game-frame" title="Graphique du défi du jour" hidden></iframe>
         <form id="daily-form" class="game-form" hidden>
           <label>Sens
             <select id="daily-side">

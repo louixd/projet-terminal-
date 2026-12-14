@@ -50,6 +50,33 @@
       <p class="note">Taille selon la capitalisation, couleur selon la variation sur la période. Stablecoins et jetons enveloppés exclus.</p>
     </section>
 
+    <section class="grid grid--split market-news-grid">
+      <div class="market-block" aria-labelledby="news-title">
+        <div class="market-block__header">
+          <h2 id="news-title">Actualités</h2>
+          <div id="market-news-tabs" class="tabs" role="group" aria-label="Thème des actualités"></div>
+        </div>
+        <ul id="market-news" class="news-list"><li class="card__empty">Chargement…</li></ul>
+        <p class="note">Titres en anglais, publiés par Cointelegraph, Decrypt, MarketWatch et Investing.com. Chaque lien ouvre l’article sur le site de sa source.</p>
+      </div>
+      <div class="market-block" aria-labelledby="calendar-title">
+        <div class="market-block__header">
+          <h2 id="calendar-title">Calendrier économique · cette semaine</h2>
+          <div id="market-calendar-tabs" class="tabs" role="group" aria-label="Importance des annonces"></div>
+        </div>
+        <div class="table-wrap calendar-wrap">
+          <table class="table calendar-table">
+            <thead>
+              <tr><th>Heure</th><th>Devise</th><th>Annonce</th><th>Impact</th><th>Prévision</th><th>Précédent</th></tr>
+            </thead>
+            <tbody id="market-calendar"><tr><td colspan="6">Chargement…</td></tr></tbody>
+          </table>
+        </div>
+        <p id="market-calendar-note" class="note" hidden>Le calendrier n’a pas pu être chargé : réessaie dans quelques minutes.</p>
+        <p class="note">Heures affichées dans ton fuseau horaire. Source : Forex Factory, mis à jour toutes les 30 minutes.</p>
+      </div>
+    </section>
+
     <section class="grid grid--split">
       <div class="market-block" aria-labelledby="futures-title">
         <h2 id="futures-title">Contrats à terme perpétuels</h2>
@@ -99,5 +126,6 @@
   <script type="module" src="../js/theme.js"></script>
   <script type="module" src="../js/markets.js"></script>
   <script type="module" src="../js/market-overview.js"></script>
+  <script type="module" src="../js/market-news.js"></script>
 </body>
 </html>

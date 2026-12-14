@@ -90,6 +90,14 @@
               <span class="chart-live" data-history-note></span>
               <span class="chart-live" data-live-badge data-state="off">○ Hors ligne</span>
               <button class="chart-tool" type="button" data-replay aria-pressed="false" title="Mode replay : rejouer l’historique bougie par bougie">⏮ Replay</button>
+              <details class="chart-menu" data-watch-menu>
+                <summary class="chart-tool" title="Liste de surveillance">☆ Liste</summary>
+                <div class="chart-menu__panel chart-menu__panel--right watch-panel" data-watch-panel></div>
+              </details>
+              <details class="chart-menu" data-alert-menu>
+                <summary class="chart-tool" title="Alertes de prix">🔔 Alertes</summary>
+                <div class="chart-menu__panel chart-menu__panel--right watch-panel" data-alert-panel></div>
+              </details>
               <details class="chart-menu">
                 <summary class="chart-tool">Modèles</summary>
                 <div class="chart-menu__panel chart-menu__panel--right" data-template-list></div>
@@ -212,6 +220,7 @@
               <div class="paper-segment" role="group" aria-label="Type d’ordre">
                 <button type="button" class="paper-segment__button" data-order-type="market" aria-pressed="true">Au marché</button>
                 <button type="button" class="paper-segment__button" data-order-type="limit" aria-pressed="false">Limite</button>
+                <button type="button" class="paper-segment__button" data-order-type="stop" aria-pressed="false" title="Stop d’entrée : acheter au-dessus ou vendre en dessous du cours, pour jouer une cassure">Stop</button>
               </div>
               <label>
                 Symbole (action, ETF, indice, crypto, forex)

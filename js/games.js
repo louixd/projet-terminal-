@@ -124,6 +124,29 @@ function drawChart(canvas, candles, { hiddenFrom = null, lines = [], line = fals
     }
 }
 
+// ── Interactive chart ──
+// The exercises show the real chart page in a frame: zoom, drawing tools and indicators, on anonymous candles.
+// Candles are [open, high, low, close, volume]; revealFrom is the index where the part hidden before the answer starts.
+const frames = new Map();
+// A frame may announce itself before or after its first chart is asked for: both orders are handled.
+const readyWindows = new WeakSet();
+function showInFrame(frame, payload) {
+    if (!frame.getAttribute('src')) frame.src = './graphique.html?challenge=1';
+    frames.set(frame, { type: 'tradio-challenge', ...payload });
+    // The frame stays blank until its chart is ready, instead of showing a half-loaded page.
+    frame.classList.toggle('game-frame--loading', !readyWindows.has(frame.contentWindow));
+    if (readyWindows.has(frame.contentWindow)) frame.contentWindow.postMessage(frames.get(frame), window.location.origin);
+}
+window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin || event.data?.type !== 'tradio-challenge-ready') return;
+    readyWindows.add(event.source);
+    for (const [frame, payload] of frames) {
+        if (frame.contentWindow !== event.source) continue;
+        frame.classList.remove('game-frame--loading');
+        event.source.postMessage(payload, window.location.origin);
+    }
+});
+
 // ── Tabs ──
 const tabs = [...document.querySelectorAll('[data-game]')];
 const started = new Set();
@@ -142,7 +165,7 @@ for (const tab of tabs) tab.addEventListener('click', () => showGame(tab.dataset
 // ── Guess the next move ──
 const GUESS_KEY = 'tradio-guess-score';
 const GUESS_PAIRS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'LINK', 'AVAX', 'LTC'];
-const GUESS_INTERVALS = [['15m', 15, '15 minutes'], ['1h', 60, '1 heure'], ['4h', 240, '4 heures']];
+const GUESS_INTERVALS = [['15m', 15, '15 minutes', '15min'], ['1h', 60, '1 heure', '1h'], ['4h', 240, '4 heures', '4h']];
 const GUESS_VISIBLE = 100;
 const GUESS_HIDDEN = 20;
 const guessChart = byId('guess-chart');
@@ -167,11 +190,13 @@ function renderGuessScore() {
 
 function renderGuess() {
     if (!guessRound) return;
-    const shown = guessRound.answered ? guessRound.candles : guessRound.candles.slice(0, GUESS_VISIBLE);
     const entry = guessRound.candles[GUESS_VISIBLE - 1][3];
-    drawChart(guessChart, shown, {
-        hiddenFrom: guessRound.answered ? GUESS_VISIBLE : null,
-        lines: guessRound.answered ? [{ price: entry, from: GUESS_VISIBLE - 1 }] : []
+    showInFrame(guessChart, {
+        round: guessRound.id,
+        interval: guessRound.interval,
+        candles: guessRound.answered ? guessRound.candles : guessRound.candles.slice(0, GUESS_VISIBLE),
+        revealFrom: guessRound.answered ? GUESS_VISIBLE : null,
+        lines: guessRound.answered ? [{ price: entry }] : []
     });
 }
 
@@ -184,7 +209,7 @@ async function newGuess() {
     guessStatus.textContent = 'Chargement du graphique…';
     try {
         const pair = GUESS_PAIRS[Math.floor(Math.random() * GUESS_PAIRS.length)];
-        const [interval, minutes, label] = GUESS_INTERVALS[Math.floor(Math.random() * GUESS_INTERVALS.length)];
+        const [interval, minutes, label, chartInterval] = GUESS_INTERVALS[Math.floor(Math.random() * GUESS_INTERVALS.length)];
         const from = Date.UTC(2021, 0, 1);
         const end = from + Math.random() * (Date.now() - 30 * 24 * 3600 * 1000 - from);
         const total = GUESS_VISIBLE + GUESS_HIDDEN;
@@ -193,10 +218,13 @@ async function newGuess() {
         const rows = await response.json();
         if (!Array.isArray(rows) || rows.length < total) throw new Error('Market data incomplete');
         const scale = 100 / Number(rows[0][1]);
+        // Volumes are kept as a share of the largest one, so they cannot give the asset away.
+        const topVolume = Math.max(...rows.map((row) => Number(row[5]))) || 1;
         guessRound = {
             pair: `${pair}/USD`, label, minutes, answered: false,
+            id: `guess-${Date.now()}`, interval: chartInterval,
             from: Number(rows[0][0]), to: Number(rows[rows.length - 1][0]),
-            candles: rows.map((row) => [1, 2, 3, 4].map((column) => Number(row[column]) * scale))
+            candles: rows.map((row) => [...[1, 2, 3, 4].map((column) => Number(row[column]) * scale), Number(row[5]) / topVolume * 1000])
         };
         renderGuess();
         guessStatus.textContent = 'À toi de jouer.';
@@ -267,7 +295,13 @@ function dailyLines() {
 function renderDaily() {
     if (!dailyView) return;
     const candles = dailyView.reveal ? [...dailyView.candles, ...dailyView.reveal.candles] : dailyView.candles;
-    drawChart(dailyChart, candles, { hiddenFrom: dailyView.reveal ? dailyView.candles.length : null, lines: dailyLines() });
+    showInFrame(dailyChart, {
+        round: `daily-${dailyView.day ?? ''}`,
+        interval: '15min',
+        candles,
+        revealFrom: dailyView.reveal ? dailyView.candles.length : null,
+        lines: dailyLines().map(({ price, tone: lineTone }) => ({ price, tone: lineTone }))
+    });
 }
 
 function showDaily(view) {
@@ -539,8 +573,7 @@ let resizeFrame = 0;
 window.addEventListener('resize', () => {
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(() => {
-        renderGuess();
-        renderDaily();
+        // The exercise charts live in their own frames and resize themselves.
         if (duel && duel.status !== 'waiting') renderDuel();
     });
 });

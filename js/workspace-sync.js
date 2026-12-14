@@ -3,7 +3,7 @@ import { supabase, SUPABASE_URL, SUPABASE_KEY } from './supabase.js';
 // Keeps the chart workspace (appearance, indicators, drawings, layout) in the user's account
 // so it follows them across devices. localStorage stays the working copy.
 // The symbol and interval of each chart and the custom colours travel inside the settings document.
-const KEYS = { settings: 'tradio-chart-settings-v2', drawings: 'tradio-chart-drawings', layout: 'tradio-chart-layout', view: 'tradio-chart-view', colors: 'tradio-chart-colors' };
+const KEYS = { settings: 'tradio-chart-settings-v2', drawings: 'tradio-chart-drawings', layout: 'tradio-chart-layout', view: 'tradio-chart-view', colors: 'tradio-chart-colors', alerts: 'tradio-price-alerts', watchlist: 'tradio-watchlist' };
 // When this browser last changed the workspace, and for which account: a change that could not be
 // sent (page closed, network down) must not be overwritten by the older copy of the account.
 const STAMP_KEY = 'tradio-chart-workspace-at';
@@ -36,7 +36,12 @@ const readLocal = () => {
     const settings = parse(KEYS.settings);
     const view = parse(KEYS.view);
     const colors = parse(KEYS.colors);
-    const extras = { ...(Array.isArray(view) ? { view } : {}), ...(Array.isArray(colors) ? { colors } : {}) };
+    const alerts = parse(KEYS.alerts);
+    const watchlist = parse(KEYS.watchlist);
+    const extras = {
+        ...(Array.isArray(view) ? { view } : {}), ...(Array.isArray(colors) ? { colors } : {}),
+        ...(Array.isArray(alerts) ? { alerts } : {}), ...(Array.isArray(watchlist) ? { watchlist } : {})
+    };
     return { settings: settings ? { ...settings, ...extras } : settings, drawings: parse(KEYS.drawings), layout: ['1', '2', '3', '4'].includes(layout) ? layout : null };
 };
 const stampOf = () => {
@@ -103,8 +108,10 @@ export const pullWorkspace = async () => {
             return false;
         }
         if (data.settings) {
-            const { view, colors, ...settings } = data.settings;
+            const { view, colors, alerts, watchlist, ...settings } = data.settings;
             store(KEYS.settings, JSON.stringify(settings));
+            if (Array.isArray(alerts)) store(KEYS.alerts, JSON.stringify(alerts));
+            if (Array.isArray(watchlist)) store(KEYS.watchlist, JSON.stringify(watchlist));
             if (Array.isArray(view)) store(KEYS.view, JSON.stringify(view));
             if (Array.isArray(colors)) store(KEYS.colors, JSON.stringify(colors));
         }

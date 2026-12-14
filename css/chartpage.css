@@ -1848,3 +1848,33 @@ html.solo-book .book-pane__head { right: 0; padding-right: 8px; }
 .hotkey-dialog__list { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; padding: 14px 16px; font-size: 13px; }
 .hotkey-dialog__key { min-width: 64px; min-height: 26px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-3); color: var(--text); font: inherit; font-size: 12px; font-weight: 650; text-align: center; cursor: pointer; }
 .hotkey-dialog__key--fixed { display: inline-grid; place-items: center; color: var(--muted); cursor: default; }
+
+/* Exercise mode: the chart embedded in the learning exercises keeps its tools, not the trading nor the navigation. */
+html.challenge .topbar, html.challenge .chart-quick, html.challenge .paper-panel, html.challenge .full-bar, html.challenge [data-chart-symbol-form] > [data-chart-symbol],
+html.challenge [data-chart-interval], html.challenge [data-history-note], html.challenge [data-live-badge], html.challenge [data-replay], html.challenge [data-replay-bar],
+html.challenge [data-chart-footprint], html.challenge [data-chart-compare], html.challenge [data-chart-engine], html.challenge details.chart-menu:has([data-template-list]),
+html.challenge .trade-toasts { display: none !important; }
+html.challenge .chart-section { padding: 0; }
+html.challenge, html.challenge body { background: transparent; }
+
+/* Watchlist and price alerts */
+.watch-panel { min-width: 300px; max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.watch-panel__toggle { width: 100%; justify-content: center; margin-bottom: 4px; }
+.watch-row { display: grid; grid-template-columns: 1fr auto 64px 22px; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; font-size: 12px; }
+.watch-row:hover, .watch-row.is-current { background: rgba(139, 92, 246, 0.12); }
+.watch-row__symbol { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; padding: 0; }
+.watch-row__price { font-variant-numeric: tabular-nums; text-align: right; }
+.watch-row__change { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+.watch-row__change.is-positive { color: var(--up); }
+.watch-row__change.is-negative { color: var(--down); }
+.watch-row__remove { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0; }
+.watch-row__remove:hover { color: var(--down); }
+.alert-form { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.alert-form .chart-input { flex: 1 1 110px; min-width: 0; }
+.chart-menu__note { margin: 6px 2px 0; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.chart-menu__note.is-negative { color: var(--down); }
+.chart-menu__empty { margin: 4px 2px; font-size: 12px; color: var(--muted); }
+html.challenge [data-watch-menu], html.challenge [data-alert-menu] { display: none !important; }
+@media (max-width: 640px) {
+  .watch-panel { position: fixed; left: 8px; right: 8px; top: 96px; min-width: 0; max-height: 60vh; }
+}

@@ -5,6 +5,7 @@ import { createLiquidations } from './liquidations.js';
 import { createOrderBook, loadLiquidationEstimate } from './order-book.js';
 import { OPTION_CURRENCIES, loadOptionChain, computeGex } from './options-data.js';
 import { createFootprint, BIG_TRADE_FLOOR } from './footprint.js';
+import { readAlerts, addAlert, removeAlert, checkAlerts, startAlertPolling, readWatchlist, isWatched, toggleWatched, loadQuote, notificationsState, askNotifications } from './price-alerts.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
@@ -825,6 +826,20 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let closeOnlySeries = false;
 
     // A pane opened in its own browser window shows that pane alone and never saves settings.
+    // Exercise mode: the page is embedded in the learning exercises, which hand it anonymous candles.
+    // The chart keeps its zoom, its drawing tools and its indicators, but loads nothing and trades nothing.
+    const CHALLENGE_HIDDEN = ['footprint', 'bigTrades', 'orderBook', 'orderflow', 'gex', 'delta', 'cvd', 'openInterest', 'funding', 'longShort', 'liquidations'];
+    const challenge = container.id === 'market-chart' && new URLSearchParams(window.location.search).has('challenge')
+        ? { base: 946857600, step: 3600, round: null, from: null, lines: [], timer: null }
+        : null;
+    if (challenge) {
+        symbol = 'EXERCICE';
+        onViewChange = onLimitOrder = onSymbolChange = null;
+        // Tools fed by a live crypto market have nothing to show on anonymous candles.
+        for (const key of CHALLENGE_HIDDEN) if (settings.indicators[key]) settings.indicators[key].enabled = false;
+        document.documentElement.classList.add('challenge');
+    }
+    const challengeNumber = (time) => Math.round((time - challenge.base) / challenge.step) + 1;
     const solo = container.id === 'market-chart' ? new URLSearchParams(window.location.search).get('solo') : null;
     if (solo === 'flow') settings.indicators.orderflow.enabled = true;
     if (solo === 'book') settings.indicators.orderBook.enabled = true;
@@ -842,7 +857,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         return button;
     };
     const persist = () => {
-        if (!solo) saveSettings(settings);
+        if (!solo && !challenge) saveSettings(settings);
     };
     let undoStack = [];
     let redoStack = [];
@@ -959,9 +974,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             },
             grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
             crosshair: { mode: crosshair === 'magnet' ? CrosshairMode.Magnet : CrosshairMode.Normal },
-            localization: { timeFormatter: (time) => formatsOf(zoneOf())[inSeconds() ? 'fullSeconds' : 'full'].format(new Date(time * 1000)) },
+            localization: { timeFormatter: (time) => (challenge ? `Bougie ${challengeNumber(time)}` : formatsOf(zoneOf())[inSeconds() ? 'fullSeconds' : 'full'].format(new Date(time * 1000))) },
             timeScale: {
-                tickMarkFormatter: (time, kind) => (kind >= 3 && inSeconds() ? formatsOf(zoneOf()).seconds : formatsOf(zoneOf()).ticks[Math.min(kind, 3)]).format(new Date(time * 1000)),
+                tickMarkFormatter: (time, kind) => (challenge ? String(challengeNumber(time)) : (kind >= 3 && inSeconds() ? formatsOf(zoneOf()).seconds : formatsOf(zoneOf()).ticks[Math.min(kind, 3)]).format(new Date(time * 1000))),
                 tickKindOf: (time, previous) => {
                     if (previous == null) return 2;
                     const current = wallClock(time);
@@ -1591,6 +1606,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const renderIndicatorList = () => {
         indicatorList.replaceChildren();
         for (const [key, definition] of Object.entries(INDICATOR_DEFS)) {
+            if (challenge && CHALLENGE_HIDDEN.includes(key)) continue;
             const row = document.createElement('div');
             row.className = 'chart-menu__row';
             const label = document.createElement('label');
@@ -1701,6 +1717,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
     const startLive = (source) => {
         stopLive();
+        if (challenge) return;
         const stamp = ++liveStamp;
         const base = cryptoBase(symbol);
         if (source === 'binance' && base && BINANCE_INTERVALS[interval]) {
@@ -1862,6 +1879,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
 
     const loadCandles = async () => {
+        if (challenge) return;
         // Candles in seconds only exist for cryptos: another symbol goes back to one minute.
         const fellBack = (INTERVAL_SECONDS[interval] ?? 60) < 60 && !cryptoBase(symbol);
         if (fellBack) {
@@ -1981,8 +1999,74 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
 
     // Older candles are fetched page by page, back to the first one the data source has.
+    // Candles of an exercise: [open, high, low, close, volume], without dates. A new round replaces the chart;
+    // the same round with more candles plays the hidden part one candle at a time, like the replay.
+    const receiveChallenge = (data) => {
+        const rows = (Array.isArray(data.candles) ? data.candles : [])
+            .filter((row) => Array.isArray(row) && row.length >= 4 && row.slice(0, 4).every((value) => Number.isFinite(value) && value > 0))
+            .slice(0, 3000);
+        if (rows.length < 2) return;
+        window.clearInterval(challenge.timer);
+        challenge.timer = null;
+        challenge.lines = (Array.isArray(data.lines) ? data.lines : [])
+            .filter((line) => Number.isFinite(line?.price))
+            .slice(0, 6)
+            .map((line) => ({ price: line.price, tone: line.tone === 'up' || line.tone === 'down' ? line.tone : 'flat' }));
+        const fresh = data.round !== challenge.round;
+        if (fresh) {
+            challenge.round = data.round;
+            challenge.step = INTERVAL_SECONDS[data.interval] ? INTERVAL_SECONDS[data.interval] : 3600;
+            interval = INTERVAL_SECONDS[data.interval] ? data.interval : '1h';
+            drawingsBySymbol[symbol] = [];
+            saveDrawings();
+            select(null);
+        }
+        const revealFrom = Number.isInteger(data.revealFrom) && data.revealFrom > 0 && data.revealFrom < rows.length ? data.revealFrom : null;
+        const before = fresh ? 0 : candles.length;
+        challenge.from = revealFrom;
+        allCandles = rows.map((row, index) => ({
+            time: challenge.base + index * challenge.step,
+            open: row[0], high: row[1], low: row[2], close: row[3],
+            volume: Number.isFinite(row[4]) && row[4] > 0 ? row[4] : 0
+        }));
+        historyComplete = true;
+        closeOnlySeries = false;
+        setStatus('');
+        if (fresh || revealFrom == null || before >= rows.length || before < revealFrom) {
+            showCandles(allCandles);
+            if (fresh) {
+                chart.priceScale('right').applyOptions({ autoScale: true });
+                showRecent();
+            }
+            return;
+        }
+        // The engine follows new candles when the last one is on screen. Otherwise the view is brought back
+        // to the last visible candle first, at the same zoom, so the reveal is not played off screen.
+        const range = chart.timeScale().getVisibleLogicalRange();
+        if (range && (range.to < before - 1 || range.from > before - 1)) {
+            chart.timeScale().setVisibleLogicalRange({ from: before + 1 - (range.to - range.from), to: before + 1 });
+        }
+        let shown = before;
+        challenge.timer = window.setInterval(() => {
+            shown += 1;
+            candles = allCandles.slice(0, shown);
+            updateMain(candles.at(-1));
+            renderIndicators();
+            if (shown >= allCandles.length) {
+                window.clearInterval(challenge.timer);
+                challenge.timer = null;
+            }
+        }, 140);
+    };
+    if (challenge) {
+        window.addEventListener('message', (event) => {
+            if (event.origin !== window.location.origin || event.source !== window.parent) return;
+            if (event.data?.type === 'tradio-challenge') receiveChallenge(event.data);
+        });
+        window.parent.postMessage({ type: 'tradio-challenge-ready' }, window.location.origin);
+    }
     const loadOlder = async () => {
-        if (loadingOlder || historyComplete || replay || allCandles.length === 0) return false;
+        if (challenge || loadingOlder || historyComplete || replay || allCandles.length === 0) return false;
         loadingOlder = true;
         const historyNote = container.querySelector('[data-history-note]');
         if (historyNote) historyNote.textContent = 'Chargement de l’historique…';
@@ -2073,10 +2157,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             if (position.stop_loss_price != null) addTradeLine({ kind: 'sl', owner: position, price: Number(position.stop_loss_price), color: down, title: 'SL' });
         }
         for (const order of orders.filter((item) => item.symbol === symbol)) {
-            addTradeLine({ kind: 'order', side: order.side ?? 'long', owner: order, price: Number(order.limit_price), color: '#8b5cf6', title: `${order.side === 'short' ? 'Sell' : 'Buy'} limit` });
+            addTradeLine({ kind: 'order', side: order.side ?? 'long', owner: order, price: Number(order.limit_price), color: '#8b5cf6', title: `${order.side === 'short' ? 'Sell' : 'Buy'} ${order.order_type === 'stop' ? 'stop' : 'limit'}` });
         }
         if (draft?.symbol === symbol && draft.limit > 0) {
-            addTradeLine({ kind: 'limit', side: draft.side ?? 'long', owner: 'draft', price: draft.limit, color: '#8b5cf6', title: `${draft.side === 'short' ? 'Sell' : 'Buy'} ${draft.isLimit ? 'limit' : 'marché'} · glisser = TP/SL` });
+            addTradeLine({ kind: 'limit', side: draft.side ?? 'long', owner: 'draft', price: draft.limit, color: '#8b5cf6', title: `${draft.side === 'short' ? 'Sell' : 'Buy'} ${draft.orderType === 'stop' ? 'stop' : draft.isLimit ? 'limit' : 'marché'} · glisser = TP/SL` });
             if (draft.tp > 0) addTradeLine({ kind: 'tp', owner: 'draft', price: draft.tp, color: up, title: 'TP (ordre)' });
             if (draft.sl > 0) addTradeLine({ kind: 'sl', owner: 'draft', price: draft.sl, color: down, title: 'SL (ordre)' });
         }
@@ -2620,9 +2704,20 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             }]);
             const last = candles.at(-1)?.close;
             if (onLimitOrder && !closeOnlySeries && last > 0 && point.price > 0) {
-                // Below the market an order buys, above it sells: both wait for the price to come to them.
-                const side = point.price < last ? 'long' : 'short';
-                entries.push([`${side === 'short' ? 'Sell' : 'Buy'} limit à ${formatQuote(point.price)}`, () => onLimitOrder(side, roundPrice(point.price), symbol)]);
+                // Below the market a limit order buys and a stop order sells; above it, the reverse.
+                const below = point.price < last;
+                entries.push([`${below ? 'Buy' : 'Sell'} limit à ${formatQuote(point.price)}`, () => onLimitOrder(below ? 'long' : 'short', roundPrice(point.price), symbol)]);
+                entries.push([`${below ? 'Sell' : 'Buy'} stop à ${formatQuote(point.price)}`, () => onLimitOrder(below ? 'short' : 'long', roundPrice(point.price), symbol, 'stop')]);
+            }
+            if (!challenge && last > 0 && point.price > 0) {
+                entries.push([`🔔 Alerte de prix à ${formatQuote(point.price)}`, () => {
+                    try {
+                        addAlert(symbol, roundPrice(point.price), last);
+                        askNotifications();
+                    } catch (error) {
+                        setStatus(error.message);
+                    }
+                }]);
             }
         }
         entries.push(['Afficher tout l’historique chargé', () => chart.timeScale().fitContent()]);
@@ -3824,6 +3919,71 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
 
     // ── Point of control and value area as they build up during the session ──
     let developingCache = { key: '', start: 0, values: [] };
+    // Price alerts of this symbol: a dashed amber line with a bell at their level.
+    const drawAlerts = (width) => {
+        const mine = readAlerts().filter((alert) => alert.symbol === symbol);
+        if (mine.length === 0 || candles.length === 0) return;
+        const { plotWidth, plotHeight } = plotArea(width);
+        clipPlot(plotWidth, plotHeight);
+        context.font = '11px Inter, system-ui, sans-serif';
+        context.textAlign = 'left';
+        for (const alert of mine) {
+            const y = candleSeries.priceToCoordinate(alert.price);
+            if (y == null) continue;
+            context.strokeStyle = '#f59e0b';
+            context.lineWidth = 1;
+            context.setLineDash([2, 4]);
+            context.beginPath();
+            context.moveTo(0, Math.round(y) + 0.5);
+            context.lineTo(plotWidth, Math.round(y) + 0.5);
+            context.stroke();
+            const label = `🔔 ${alert.direction === 'above' ? '≥' : '≤'} ${formatQuote(alert.price)}`;
+            const labelWidth = context.measureText(label).width + 10;
+            context.fillStyle = 'rgba(245, 158, 11, 0.9)';
+            context.fillRect(8, y - 16, labelWidth, 15);
+            context.fillStyle = '#111827';
+            context.fillText(label, 13, y - 5);
+        }
+        context.setLineDash([]);
+        context.restore();
+    };
+    // Exercise mode: the part revealed after the answer is shaded, and the entry, stop and target are drawn as levels.
+    const drawChallenge = (width) => {
+        if (candles.length === 0) return;
+        const { plotWidth, plotHeight } = plotArea(width);
+        clipPlot(plotWidth, plotHeight);
+        const startX = challenge.from != null && candles.length >= challenge.from ? candleX(challenge.from - 0.5) : null;
+        if (startX != null) {
+            context.fillStyle = 'rgba(148, 163, 184, 0.09)';
+            context.fillRect(startX, 0, plotWidth - startX, plotHeight);
+            context.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+            context.setLineDash([3, 3]);
+            context.lineWidth = 1;
+            context.beginPath();
+            context.moveTo(Math.round(startX) + 0.5, 0);
+            context.lineTo(Math.round(startX) + 0.5, plotHeight);
+            context.stroke();
+        }
+        const tones = { up: '#22c55e', down: '#ef4444', flat: '#94a3b8' };
+        const lineStart = Math.max(0, candleX((challenge.from ?? candles.length) - 1) ?? 0);
+        context.font = '11px Inter, system-ui, sans-serif';
+        context.textAlign = 'right';
+        for (const line of challenge.lines) {
+            const y = candleSeries.priceToCoordinate(line.price);
+            if (y == null) continue;
+            context.strokeStyle = context.fillStyle = tones[line.tone];
+            context.setLineDash([6, 4]);
+            context.lineWidth = 1.4;
+            context.beginPath();
+            context.moveTo(lineStart, Math.round(y) + 0.5);
+            context.lineTo(plotWidth, Math.round(y) + 0.5);
+            context.stroke();
+            context.fillText(formatQuote(line.price), plotWidth - 6, y - 5);
+        }
+        context.setLineDash([]);
+        context.textAlign = 'left';
+        context.restore();
+    };
     const drawDevelopingVa = (width) => {
         const config = settings.indicators.developingVa;
         if ((INTERVAL_SECONDS[interval] ?? 86400) >= 86400) return overlayNote('POC / VA en cours : choisis une unité de temps inférieure à 1 jour', width, 122);
@@ -4855,6 +5015,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         if (bookPane.hidden === settings.indicators.orderBook.enabled) bookPane.hidden = !settings.indicators.orderBook.enabled;
         if (settings.indicators.orderBook.enabled) drawBook();
+        if (challenge) drawChallenge(width);
+        else drawAlerts(width);
         if (settings.indicators.developingVa.enabled) drawDevelopingVa(width);
         if (settings.indicators.barStats.enabled) {
             context.textAlign = 'left';
@@ -4897,6 +5059,132 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         onViewChange?.();
         loadCandles();
     };
+    // ── Watchlist and price alerts (toolbar menus) ──
+    const watchMenu = container.querySelector('[data-watch-menu]');
+    const watchPanel = container.querySelector('[data-watch-panel]');
+    const alertMenu = container.querySelector('[data-alert-menu]');
+    const alertPanel = container.querySelector('[data-alert-panel]');
+    const menuElement = (tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text != null) node.textContent = text;
+        if (tag === 'button') node.type = 'button';
+        return node;
+    };
+    const watchPercent = (value) => (value == null ? '' : `${value > 0 ? '+' : ''}${value.toFixed(2).replace('.', ',')} %`);
+    const refreshWatchQuotes = () => {
+        for (const row of watchPanel?.querySelectorAll('.watch-row') ?? []) {
+            const item = row.dataset.symbol;
+            loadQuote(item).then((quote) => {
+                row.querySelector('.watch-row__price').textContent = formatQuote(quote.price);
+                const change = row.querySelector('.watch-row__change');
+                change.textContent = watchPercent(quote.change);
+                change.classList.toggle('is-positive', quote.change > 0);
+                change.classList.toggle('is-negative', quote.change < 0);
+                checkAlerts({ [item]: quote.price });
+            }).catch(() => {
+                row.querySelector('.watch-row__price').textContent = '—';
+            });
+        }
+    };
+    const renderWatch = () => {
+        if (!watchPanel) return;
+        const toggle = menuElement('button', 'chart-tool watch-panel__toggle', isWatched(symbol) ? `★ Retirer ${symbol} de la liste` : `☆ Ajouter ${symbol} à la liste`);
+        toggle.addEventListener('click', () => toggleWatched(symbol));
+        const rows = readWatchlist().map((item) => {
+            const row = menuElement('div', `watch-row${item === symbol ? ' is-current' : ''}`);
+            row.dataset.symbol = item;
+            const name = menuElement('button', 'watch-row__symbol', item);
+            name.title = `Afficher ${item}`;
+            name.addEventListener('click', () => {
+                watchMenu.open = false;
+                changeSymbol(item);
+            });
+            const remove = menuElement('button', 'watch-row__remove', '×');
+            remove.title = 'Retirer de la liste';
+            remove.setAttribute('aria-label', `Retirer ${item} de la liste`);
+            remove.addEventListener('click', () => toggleWatched(item));
+            row.append(name, menuElement('span', 'watch-row__price', '…'), menuElement('span', 'watch-row__change'), remove);
+            for (const node of [name, row.children[1]]) node.dataset.noTranslate = '';
+            return row;
+        });
+        watchPanel.replaceChildren(toggle, ...(rows.length ? rows : [menuElement('p', 'chart-menu__empty', 'Ta liste est vide.')]),
+            menuElement('p', 'chart-menu__note', 'Cryptos actualisées toutes les 15 s, autres actifs toutes les 2 min.'));
+        refreshWatchQuotes();
+    };
+    const renderAlerts = () => {
+        if (!alertPanel) return;
+        const last = allCandles.at(-1)?.close;
+        const form = menuElement('form', 'alert-form');
+        const input = menuElement('input', 'chart-input');
+        input.type = 'number';
+        input.step = 'any';
+        input.min = '0';
+        input.required = true;
+        input.value = last > 0 ? String(roundPrice(last)) : '';
+        input.setAttribute('aria-label', `Prix de l’alerte sur ${symbol}`);
+        const create = menuElement('button', 'chart-tool', `Créer l’alerte sur ${symbol}`);
+        create.type = 'submit';
+        const error = menuElement('p', 'chart-menu__note is-negative');
+        error.hidden = true;
+        form.append(input, create, error);
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            try {
+                addAlert(symbol, Number(input.value), allCandles.at(-1)?.close);
+                askNotifications().then(() => alertMenu.open && renderAlerts());
+            } catch (caught) {
+                error.textContent = caught.message;
+                error.hidden = false;
+            }
+        });
+        const rows = readAlerts().map((alert) => {
+            const row = menuElement('div', 'watch-row');
+            const name = menuElement('button', 'watch-row__symbol', alert.symbol);
+            name.dataset.noTranslate = '';
+            name.addEventListener('click', () => {
+                alertMenu.open = false;
+                changeSymbol(alert.symbol);
+            });
+            const level = menuElement('span', 'watch-row__price', `${alert.direction === 'above' ? '≥' : '≤'} ${formatQuote(alert.price)}`);
+            level.dataset.noTranslate = '';
+            const remove = menuElement('button', 'watch-row__remove', '×');
+            remove.title = 'Supprimer l’alerte';
+            remove.setAttribute('aria-label', 'Supprimer l’alerte');
+            remove.addEventListener('click', () => removeAlert(alert.id));
+            row.append(name, level, menuElement('span', 'watch-row__change'), remove);
+            return row;
+        });
+        const state = notificationsState();
+        const notice = state === 'default'
+            ? menuElement('button', 'chart-tool', 'Activer les notifications du navigateur')
+            : menuElement('p', 'chart-menu__note', state === 'granted'
+                ? 'Notifications du navigateur activées.'
+                : 'Notifications du navigateur indisponibles : l’alerte s’affiche seulement sur la page, avec un son.');
+        if (state === 'default') notice.addEventListener('click', () => askNotifications().then(renderAlerts));
+        alertPanel.replaceChildren(form, ...(rows.length ? rows : [menuElement('p', 'chart-menu__empty', 'Aucune alerte. Clic droit sur le graphique pour en poser une à un prix.')]), notice,
+            menuElement('p', 'chart-menu__note', 'Vérifiées tant qu’une page Graphiques est ouverte : en continu pour les actifs affichés, toutes les 20 s pour les cryptos.'));
+    };
+    let watchTimer = null;
+    watchMenu?.addEventListener('toggle', () => {
+        window.clearInterval(watchTimer);
+        if (!watchMenu.open) return;
+        renderWatch();
+        watchTimer = window.setInterval(refreshWatchQuotes, 15000);
+    });
+    alertMenu?.addEventListener('toggle', () => alertMenu.open && renderAlerts());
+    window.addEventListener('tradio-lists-change', () => {
+        if (watchMenu?.open) renderWatch();
+        if (alertMenu?.open) renderAlerts();
+    });
+    // The price of the chart on screen is checked against the alerts as it moves.
+    if (!challenge) {
+        startAlertPolling();
+        window.setInterval(() => {
+            const last = allCandles.at(-1)?.close;
+            if (!replay && !closeOnlySeries && last > 0) checkAlerts({ [symbol]: last });
+        }, 1500);
+    }
     container.querySelector('[data-chart-symbol-form]').addEventListener('submit', (event) => event.preventDefault());
     container.querySelector('[data-chart-symbol]').addEventListener('click', () => openSymbolSearch({ current: symbol, onPick: changeSymbol }));
     footprintButton?.addEventListener('click', () => setIndicatorEnabled('footprint', !settings.indicators.footprint.enabled));

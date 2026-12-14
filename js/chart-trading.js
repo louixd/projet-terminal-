@@ -61,7 +61,8 @@ const syncDraft = () => {
     marketChart.setDraft({
         symbol: symbolInput.value.trim().toUpperCase(),
         side: orderSide,
-        isLimit: orderType === 'limit',
+        isLimit: orderType !== 'market',
+        orderType,
         limit: Number(limitPriceInput.value),
         tp: Number(takeProfitInput.value),
         sl: Number(stopLossInput.value)
@@ -94,7 +95,10 @@ try {
         }));
     }
 } catch {}
+// Embedded in an exercise, the page must not overwrite the layout and the view saved for the real chart.
+const exerciseMode = new URLSearchParams(window.location.search).has('challenge');
 function saveView() {
+    if (exerciseMode) return;
     try {
         localStorage.setItem(VIEW_KEY, JSON.stringify([marketChart, ...extraCharts.map((item) => item.chart)].map((chart) => ({ symbol: chart.symbol, interval: chart.interval }))));
         scheduleWorkspacePush();
@@ -124,6 +128,11 @@ function showToast(title, text, tone) {
     toastHost.append(toast);
     window.setTimeout(() => toast.remove(), 12000);
 }
+// A price alert reached while the page is open.
+window.addEventListener('tradio-alert', (event) => {
+    const { alert, price } = event.detail;
+    showToast(`Alerte de prix · ${alert.symbol}`, `${alert.direction === 'above' ? 'Au-dessus de' : 'Sous'} ${formatCurrency.format(alert.price)} · cours ${formatCurrency.format(price)}`, alert.direction === 'above' ? 'up' : 'down');
+});
 let knownPositions = null;
 const closedByUser = new Set();
 function notifyClosedPositions(portfolio) {
@@ -159,8 +168,11 @@ const bracketsHandler = (position, levels) => {
     }, { disabled: false }).finally(() => loadPortfolio().catch(() => {}));
 };
 
-// Right-click on the chart: a limit order at that price, with the quantity and leverage of the ticket.
-const limitOrderHandler = (side, price, symbol) => {
+// The name of a resting order, as traders write it: buy limit, sell stop…
+const orderLabel = (side, type) => `${side === 'short' ? 'Sell' : 'Buy'} ${type === 'stop' ? 'stop' : 'limit'}`;
+
+// Right-click on the chart: a limit or stop order at that price, with the quantity and leverage of the ticket.
+const limitOrderHandler = (side, price, symbol, type = 'limit') => {
     if (!isAuthenticated && !replayAccount) {
         openLoginPrompt();
         return;
@@ -170,6 +182,7 @@ const limitOrderHandler = (side, price, symbol) => {
         quantity: quantityInput.value,
         leverage: leverageInput.value,
         limit_price: price, take_profit: null, stop_loss: null,
+        ...(type === 'stop' ? { order_type: 'stop' } : {}),
         ...(activeAccount && !replayAccount ? { account_id: activeAccount } : {})
     }, { disabled: false });
 };
@@ -184,6 +197,7 @@ const orderMoveHandler = async (order, price) => {
     await submitTrade({
         action: 'order', side: order.side, symbol: order.symbol,
         quantity: order.quantity, leverage: order.leverage, limit_price: price,
+        ...(order.order_type === 'stop' ? { order_type: 'stop' } : {}),
         take_profit: order.take_profit_price ?? null, stop_loss: order.stop_loss_price ?? null,
         ...(activeAccount && !replayAccount ? { account_id: activeAccount } : {})
     }, { disabled: false });
@@ -257,7 +271,7 @@ const showPositions = () => {
     }
 };
 const applyLayout = (count) => {
-    const layout = [1, 2, 3, 4].includes(count) ? count : 1;
+    const layout = !exerciseMode && [1, 2, 3, 4].includes(count) ? count : 1;
     while (extraCharts.length < layout - 1) {
         const element = document.createElement('div');
         element.className = 'market-chart';
@@ -273,6 +287,7 @@ const applyLayout = (count) => {
     });
     chartPanel.dataset.layout = String(layout);
     document.querySelectorAll('[data-layout]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.layout) === layout)));
+    if (exerciseMode) return;
     try {
         localStorage.setItem(LAYOUT_KEY, String(layout));
         scheduleWorkspacePush();
@@ -294,21 +309,30 @@ function setOrderMode(side, type) {
     orderType = type;
     sideButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.side === side)));
     typeButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.orderType === type)));
-    const isLimit = type === 'limit';
+    const isLimit = type !== 'market';
+    const isStop = type === 'stop';
     limitPriceInput.readOnly = !isLimit;
     limitPriceInput.required = isLimit;
     if (!isLimit && currentPrice() && marketChart.symbol === symbolInput.value.trim().toUpperCase()) {
         limitPriceInput.value = currentPrice().toFixed(2);
     }
     panelTitle.textContent = side === 'long' ? 'Long · achat' : 'Short · vente à découvert';
-    limitCaption.textContent = isLimit
+    limitCaption.textContent = isStop
+        ? (side === 'long' ? 'Buy stop · prix de déclenchement, au-dessus du cours (USD)' : 'Sell stop · prix de déclenchement, en dessous du cours (USD)')
+        : isLimit
         ? (side === 'long' ? 'Buy limit · prix maximum d’achat (USD)' : 'Sell limit · prix minimum de vente (USD)')
         : 'Prix d’entrée estimé (dernier cours, USD)';
-    buyButton.textContent = isLimit
+    buyButton.textContent = isStop
+        ? (side === 'long' ? 'Placer le buy stop' : 'Placer le sell stop')
+        : isLimit
         ? (side === 'long' ? 'Placer le buy limit' : 'Placer le sell limit')
         : (side === 'long' ? 'Acheter au marché (long)' : 'Vendre au marché (short)');
     buyButton.className = `paper-button ${side === 'long' ? 'paper-button--buy' : 'paper-button--sell'}`;
-    orderHint.textContent = isLimit
+    orderHint.textContent = isStop
+        ? (side === 'long'
+            ? 'Buy stop : l’ordre achète au marché dès que le cours monte jusqu’à ton prix, pour suivre une cassure. La marge est réservée en attendant.'
+            : 'Sell stop : l’ordre ouvre un short au marché dès que le cours descend jusqu’à ton prix. La marge est réservée en attendant.')
+        : isLimit
         ? (side === 'long'
             ? 'Buy limit : l’ordre s’exécute quand le cours descend à ta limite ou en dessous. La marge est réservée en attendant.'
             : 'Sell limit : l’ordre ouvre un short quand le cours monte à ta limite ou au-dessus. La marge est réservée en attendant.')
@@ -533,7 +557,7 @@ function renderPendingOrders(orders) {
         const row = makeElement('li', 'paper-position');
         const details = makeElement('div', 'paper-position__details');
         details.append(
-            makeElement('strong', 'paper-position__symbol', `${order.symbol} · ${order.side === 'short' ? 'sell limit (short)' : 'buy limit (long)'} · ${order.leverage}×`),
+            makeElement('strong', 'paper-position__symbol', `${order.symbol} · ${orderLabel(order.side, order.order_type).toLowerCase()} (${order.side === 'short' ? 'short' : 'long'}) · ${order.leverage}×`),
             makeElement('span', '', `${formatQuantity.format(Number(order.quantity))} unité(s) à ${formatCurrency.format(Number(order.limit_price))}`),
             makeElement('span', '', `Marge réservée : ${formatCurrency.format(Number(order.reserved_margin))}`)
         );
@@ -886,10 +910,11 @@ function submitReplayTrade(order, button) {
             if (symbol !== marketChart.symbol) throw new Error(`En replay, les ordres portent sur le symbole rejoué (${marketChart.symbol}).`);
             result = replayAccount.placeOrder({
                 symbol, side: order.side, quantity: Number(order.quantity), leverage: Number(order.leverage),
-                limitPrice: number(order.limit_price), takeProfit: number(order.take_profit), stopLoss: number(order.stop_loss)
+                limitPrice: number(order.limit_price), takeProfit: number(order.take_profit), stopLoss: number(order.stop_loss),
+                orderType: order.order_type === 'stop' ? 'stop' : 'limit'
             }, price);
             text = result.status === 'pending'
-                ? `${result.side === 'short' ? 'Sell' : 'Buy'} limit ${symbol} en attente à ${formatCurrency.format(result.limit_price)}.`
+                ? `${orderLabel(result.side, result.order_type)} ${symbol} en attente à ${formatCurrency.format(result.limit_price)}.`
                 : `${result.side === 'short' ? 'Short' : 'Long'} ${symbol} ouvert à ${formatCurrency.format(result.price)}.`;
         } else if (order.action === 'set_brackets') {
             replayAccount.setBrackets(order.position_id, number(order.take_profit), number(order.stop_loss));
@@ -991,7 +1016,7 @@ async function submitTrade(order, button) {
         if (order.action === 'order') {
             const sideLabel = executedOrder.side === 'short' ? 'Short' : 'Long';
             resultMessage = executedOrder.status === 'pending'
-                ? `${executedOrder.side === 'short' ? 'Sell' : 'Buy'} limit ${executedOrder.symbol} en attente à ${formatCurrency.format(Number(executedOrder.limit_price))}.`
+                ? `${orderLabel(executedOrder.side, executedOrder.order_type)} ${executedOrder.symbol} en attente à ${formatCurrency.format(Number(executedOrder.limit_price))}.`
                 : `${sideLabel} ${executedOrder.symbol} ouvert à ${formatCurrency.format(Number(executedOrder.price))}.`;
         } else if (order.action === 'sell_limit') {
             if (executedOrder.status === 'cancelled') {
@@ -1071,7 +1096,8 @@ orderForm.addEventListener('submit', (event) => {
         symbol: symbolInput.value,
         quantity: quantityInput.value,
         leverage: leverageInput.value,
-        limit_price: orderType === 'limit' ? limitPriceInput.value : null,
+        limit_price: orderType !== 'market' ? limitPriceInput.value : null,
+        ...(orderType === 'stop' ? { order_type: 'stop' } : {}),
         take_profit: takeProfitInput.value || null,
         stop_loss: stopLossInput.value || null,
         ...(activeAccount && !replayAccount ? { account_id: activeAccount } : {})
@@ -1205,7 +1231,7 @@ const saveHotkeys = () => {
 const keyName = (key) => (key === '' ? '—' : key === ' ' ? 'Espace' : key.length === 1 ? key.toUpperCase() : key);
 let capturing = null;
 document.addEventListener('keydown', (event) => {
-    if (capturing || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    if (exerciseMode || capturing || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     if (event.target.closest?.('input, select, textarea, dialog, [contenteditable]')) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const action = HOTKEY_ACTIONS.find(([id]) => hotkeys[id] !== '' && hotkeys[id] === key);

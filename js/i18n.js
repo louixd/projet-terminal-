@@ -771,6 +771,7 @@ const ROWS = [
     ['Meilleure série', 'Best streak', 'Mejor racha'],
     ['Le prix sera-t-il plus haut ou plus bas 20 bougies plus tard ?', 'Will the price be higher or lower 20 candles later?', '¿El precio estará más alto o más bajo 20 velas después?'],
     ['Graphique masqué', 'Masked chart', 'Gráfico oculto'],
+    ['Analyse avant de répondre : zoome, déplace le graphique, trace tes niveaux et ajoute tes indicateurs, comme en replay.', 'Analyse before you answer: zoom, move the chart, draw your levels and add your indicators, as in replay.', 'Analiza antes de responder: haz zoom, mueve el gráfico, traza tus niveles y añade tus indicadores, como en el replay.'],
     ['Chargement du graphique…', 'Loading the chart…', 'Cargando el gráfico…'],
     ['Plus haut', 'Higher', 'Más alto'],
     ['Plus bas', 'Lower', 'Más bajo'],
@@ -856,7 +857,53 @@ const ROWS = [
     ['Jours pour réussir (médiane)', 'Days to pass (median)', 'Días para pasar (mediana)'],
     ['Simulation : chaque journée rejoue au hasard une de tes vraies journées du compte démo, en % du compte, 4 000 fois par ligne. « × 2 » veut dire des positions deux fois plus grosses que d’habitude. La limite de perte n’est contrôlée qu’en fin de journée, donc le risque réel est un peu plus élevé. Tes résultats passés ne garantissent rien.', 'Simulation: each day replays one of your real demo account days at random, in % of the account, 4,000 times per row. “× 2” means positions twice as large as usual. The loss limit is only checked at the end of the day, so the real risk is a little higher. Your past results guarantee nothing.', 'Simulación: cada día repite al azar uno de tus días reales de la cuenta demo, en % de la cuenta, 4000 veces por fila. «× 2» significa posiciones el doble de grandes de lo habitual. El límite de pérdida solo se comprueba al final del día, así que el riesgo real es algo mayor. Tus resultados pasados no garantizan nada.'],
     ['Impossible de charger tes trades du compte démo.', 'Unable to load your demo account trades.', 'No se pudieron cargar tus operaciones de la cuenta demo.'],
-    ['Avec tes résultats actuels, aucune taille de position ne passe l’évaluation dans la simulation.', 'With your current results, no position size passes the evaluation in the simulation.', 'Con tus resultados actuales, ningún tamaño de posición pasa la evaluación en la simulación.']
+    ['Avec tes résultats actuels, aucune taille de position ne passe l’évaluation dans la simulation.', 'With your current results, no position size passes the evaluation in the simulation.', 'Con tus resultados actuales, ningún tamaño de posición pasa la evaluación en la simulación.'],
+    ['Stop d’entrée : acheter au-dessus ou vendre en dessous du cours, pour jouer une cassure', 'Stop entry: buy above or sell below the price, to trade a breakout', 'Stop de entrada: comprar por encima o vender por debajo del precio, para operar una ruptura'],
+    ['Buy stop · prix de déclenchement, au-dessus du cours (USD)', 'Buy stop · trigger price, above the market (USD)', 'Buy stop · precio de activación, por encima del precio (USD)'],
+    ['Sell stop · prix de déclenchement, en dessous du cours (USD)', 'Sell stop · trigger price, below the market (USD)', 'Sell stop · precio de activación, por debajo del precio (USD)'],
+    ['Placer le buy stop', 'Place buy stop', 'Colocar buy stop'],
+    ['Placer le sell stop', 'Place sell stop', 'Colocar sell stop'],
+    ['Buy stop : l’ordre achète au marché dès que le cours monte jusqu’à ton prix, pour suivre une cassure. La marge est réservée en attendant.', 'Buy stop: the order buys at market as soon as the price rises to your level, to follow a breakout. The margin is reserved meanwhile.', 'Buy stop: la orden compra a mercado en cuanto el precio sube hasta tu nivel, para seguir una ruptura. El margen queda reservado mientras tanto.'],
+    ['Sell stop : l’ordre ouvre un short au marché dès que le cours descend jusqu’à ton prix. La marge est réservée en attendant.', 'Sell stop: the order opens a short at market as soon as the price falls to your level. The margin is reserved meanwhile.', 'Sell stop: la orden abre un corto a mercado en cuanto el precio baja hasta tu nivel. El margen queda reservado mientras tanto.'],
+    ['Type d’ordre invalide : un ordre stop demande un prix de déclenchement.', 'Invalid order type: a stop order needs a trigger price.', 'Tipo de orden no válido: una orden stop necesita un precio de activación.'],
+    ['☆ Liste', '☆ Watchlist', '☆ Lista'],
+    ['🔔 Alertes', '🔔 Alerts', '🔔 Alertas'],
+    ['Liste de surveillance', 'Watchlist', 'Lista de seguimiento'],
+    ['Alertes de prix', 'Price alerts', 'Alertas de precio'],
+    ['Retirer de la liste', 'Remove from the list', 'Quitar de la lista'],
+    ['Ta liste est vide.', 'Your list is empty.', 'Tu lista está vacía.'],
+    ['Cryptos actualisées toutes les 15 s, autres actifs toutes les 2 min.', 'Cryptos refreshed every 15 s, other assets every 2 min.', 'Criptos actualizadas cada 15 s, otros activos cada 2 min.'],
+    ['Supprimer l’alerte', 'Delete the alert', 'Eliminar la alerta'],
+    ['Activer les notifications du navigateur', 'Turn on browser notifications', 'Activar las notificaciones del navegador'],
+    ['Notifications du navigateur activées.', 'Browser notifications are on.', 'Notificaciones del navegador activadas.'],
+    ['Notifications du navigateur indisponibles : l’alerte s’affiche seulement sur la page, avec un son.', 'Browser notifications unavailable: the alert only shows on the page, with a sound.', 'Notificaciones del navegador no disponibles: la alerta solo aparece en la página, con un sonido.'],
+    ['Aucune alerte. Clic droit sur le graphique pour en poser une à un prix.', 'No alerts. Right-click the chart to set one at a price.', 'Sin alertas. Clic derecho en el gráfico para poner una a un precio.'],
+    ['Vérifiées tant qu’une page Graphiques est ouverte : en continu pour les actifs affichés, toutes les 20 s pour les cryptos.', 'Checked while a Charts page is open: continuously for the assets on screen, every 20 s for cryptos.', 'Se comprueban mientras haya una página de Gráficos abierta: en continuo para los activos mostrados, cada 20 s para las criptos.'],
+    ['Prix d’alerte invalide.', 'Invalid alert price.', 'Precio de alerta no válido.'],
+    ['50 alertes au maximum : supprime-en une d’abord.', '50 alerts at most: delete one first.', '50 alertas como máximo: elimina una primero.'],
+    ['Actualités', 'News', 'Noticias'],
+    ['Thème des actualités', 'News topic', 'Tema de las noticias'],
+    ['Crypto', 'Crypto', 'Cripto'],
+    ['Titres en anglais, publiés par Cointelegraph, Decrypt, MarketWatch et Investing.com. Chaque lien ouvre l’article sur le site de sa source.', 'Headlines in English, published by Cointelegraph, Decrypt, MarketWatch and Investing.com. Each link opens the article on its source’s site.', 'Titulares en inglés, publicados por Cointelegraph, Decrypt, MarketWatch e Investing.com. Cada enlace abre el artículo en el sitio de su fuente.'],
+    ['Calendrier économique · cette semaine', 'Economic calendar · this week', 'Calendario económico · esta semana'],
+    ['Importance des annonces', 'Importance of the releases', 'Importancia de los anuncios'],
+    ['Heure', 'Time', 'Hora'],
+    ['Devise', 'Currency', 'Divisa'],
+    ['Annonce', 'Release', 'Anuncio'],
+    ['Impact', 'Impact', 'Impacto'],
+    ['Prévision', 'Forecast', 'Previsión'],
+    ['Précédent', 'Previous', 'Anterior'],
+    ['Impact fort', 'High impact', 'Impacto alto'],
+    ['Moyen et fort', 'Medium and high', 'Medio y alto'],
+    ['Fort', 'High', 'Alto'],
+    ['Moyen', 'Medium', 'Medio'],
+    ['Faible', 'Low', 'Bajo'],
+    ['Férié', 'Holiday', 'Festivo'],
+    ['Aucune actualité disponible pour le moment.', 'No news available right now.', 'No hay noticias disponibles por ahora.'],
+    ['Aucune annonce de ce niveau cette semaine.', 'No release of this level this week.', 'Ningún anuncio de este nivel esta semana.'],
+    ['Calendrier indisponible pour le moment.', 'Calendar unavailable right now.', 'Calendario no disponible por ahora.'],
+    ['Le calendrier n’a pas pu être chargé : réessaie dans quelques minutes.', 'The calendar could not be loaded: try again in a few minutes.', 'No se pudo cargar el calendario: vuelve a intentarlo en unos minutos.'],
+    ['Heures affichées dans ton fuseau horaire. Source : Forex Factory, mis à jour toutes les 30 minutes.', 'Times shown in your time zone. Source: Forex Factory, updated every 30 minutes.', 'Horas mostradas en tu zona horaria. Fuente: Forex Factory, actualizado cada 30 minutos.'],
 ];
 
 // Patterns for texts that contain values: [regex per language source, builder per language]
@@ -1017,6 +1064,62 @@ const PATTERNS = [
         // Legend of an indicator: its name, then a summary that reads the same in every language.
         match: [/^(.+?) (\d+ min · (?:cryptos?|criptos)|± \d+)$/, /^(.+?) (\d+ min · (?:cryptos?|criptos)|± \d+)$/, /^(.+?) (\d+ min · (?:cryptos?|criptos)|± \d+)$/],
         build: [(name, summary) => `${lookup.get(name)?.[0] ?? name} ${summary.replace(/cryptos?|criptos/, 'cryptos')}`, (name, summary) => `${lookup.get(name)?.[1] ?? name} ${summary.replace(/cryptos?|criptos/, 'crypto')}`, (name, summary) => `${lookup.get(name)?.[2] ?? name} ${summary.replace(/cryptos?|criptos/, 'criptos')}`]
+    },
+    {
+        match: [/^(Buy|Sell) stop à (.+)$/, /^(Buy|Sell) stop at (.+)$/, /^(Buy|Sell) stop a (.+)$/],
+        build: [(s, a) => `${s} stop à ${a}`, (s, a) => `${s} stop at ${a}`, (s, a) => `${s} stop a ${a}`]
+    },
+    {
+        match: [/^(Buy|Sell) stop (\S+) en attente à (.+)\.$/, /^(Buy|Sell) stop (\S+) pending at (.+)\.$/, /^(Buy|Sell) stop (\S+) pendiente a (.+)\.$/],
+        build: [(s, a, p) => `${s} stop ${a} en attente à ${p}.`, (s, a, p) => `${s} stop ${a} pending at ${p}.`, (s, a, p) => `${s} stop ${a} pendiente a ${p}.`]
+    },
+    {
+        match: [/^🔔 Alerte de prix à (.+)$/, /^🔔 Price alert at (.+)$/, /^🔔 Alerta de precio a (.+)$/],
+        build: [(a) => `🔔 Alerte de prix à ${a}`, (a) => `🔔 Price alert at ${a}`, (a) => `🔔 Alerta de precio a ${a}`]
+    },
+    {
+        match: [/^★ Retirer (\S+) de la liste$/, /^★ Remove (\S+) from the list$/, /^★ Quitar (\S+) de la lista$/],
+        build: [(a) => `★ Retirer ${a} de la liste`, (a) => `★ Remove ${a} from the list`, (a) => `★ Quitar ${a} de la lista`]
+    },
+    {
+        match: [/^☆ Ajouter (\S+) à la liste$/, /^☆ Add (\S+) to the list$/, /^☆ Añadir (\S+) a la lista$/],
+        build: [(a) => `☆ Ajouter ${a} à la liste`, (a) => `☆ Add ${a} to the list`, (a) => `☆ Añadir ${a} a la lista`]
+    },
+    {
+        match: [/^Retirer (\S+) de la liste$/, /^Remove (\S+) from the list$/, /^Quitar (\S+) de la lista$/],
+        build: [(a) => `Retirer ${a} de la liste`, (a) => `Remove ${a} from the list`, (a) => `Quitar ${a} de la lista`]
+    },
+    {
+        match: [/^Afficher (\S+\/\S+|[A-Z0-9.:-]+)$/, /^Show (\S+\/\S+|[A-Z0-9.:-]+)$/, /^Mostrar (\S+\/\S+|[A-Z0-9.:-]+)$/],
+        build: [(a) => `Afficher ${a}`, (a) => `Show ${a}`, (a) => `Mostrar ${a}`]
+    },
+    {
+        match: [/^Prix de l’alerte sur (\S+)$/, /^Alert price on (\S+)$/, /^Precio de la alerta en (\S+)$/],
+        build: [(a) => `Prix de l’alerte sur ${a}`, (a) => `Alert price on ${a}`, (a) => `Precio de la alerta en ${a}`]
+    },
+    {
+        match: [/^Créer l’alerte sur (\S+)$/, /^Create the alert on (\S+)$/, /^Crear la alerta en (\S+)$/],
+        build: [(a) => `Créer l’alerte sur ${a}`, (a) => `Create the alert on ${a}`, (a) => `Crear la alerta en ${a}`]
+    },
+    {
+        match: [/^Alerte de prix · (\S+)$/, /^Price alert · (\S+)$/, /^Alerta de precio · (\S+)$/],
+        build: [(a) => `Alerte de prix · ${a}`, (a) => `Price alert · ${a}`, (a) => `Alerta de precio · ${a}`]
+    },
+    {
+        match: [/^Au-dessus de (.+) · cours (.+)$/, /^Above (.+) · price (.+)$/, /^Por encima de (.+) · precio (.+)$/],
+        build: [(a, b) => `Au-dessus de ${a} · cours ${b}`, (a, b) => `Above ${a} · price ${b}`, (a, b) => `Por encima de ${a} · precio ${b}`]
+    },
+    {
+        match: [/^Sous (.+) · cours (.+)$/, /^Below (.+) · price (.+)$/, /^Por debajo de (.+) · precio (.+)$/],
+        build: [(a, b) => `Sous ${a} · cours ${b}`, (a, b) => `Below ${a} · price ${b}`, (a, b) => `Por debajo de ${a} · precio ${b}`]
+    },
+    {
+        match: [/^il y a (\d+) min$/, /^(\d+) min ago$/, /^hace (\d+) min$/],
+        build: [(a) => `il y a ${a} min`, (a) => `${a} min ago`, (a) => `hace ${a} min`]
+    },
+    {
+        match: [/^il y a (\d+) h$/, /^(\d+) h ago$/, /^hace (\d+) h$/],
+        build: [(a) => `il y a ${a} h`, (a) => `${a} h ago`, (a) => `hace ${a} h`]
     }
 ];
 

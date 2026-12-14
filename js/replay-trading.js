@@ -83,17 +83,19 @@ export const createReplayAccount = () => {
         setClock(time) {
             clock = time;
         },
-        placeOrder({ symbol, side, quantity, leverage, limitPrice, takeProfit, stopLoss }, price) {
+        placeOrder({ symbol, side, quantity, leverage, limitPrice, takeProfit, stopLoss, orderType = 'limit' }, price) {
             if (!(quantity > 0) || !(leverage >= 1 && leverage <= 10) || !(price > 0) || !['long', 'short'].includes(side)) throw new Error('Ordre simulé invalide');
             const order = { symbol, side, quantity: round(quantity, 6), leverage, takeProfit, stopLoss };
             const direction = directionOf(side);
-            if (limitPrice == null || direction * (price - limitPrice) <= 0) return open(order, price);
+            // A limit order waits for a better price, a stop order for the price to break through its level.
+            const stop = orderType === 'stop';
+            if (limitPrice == null || (stop ? direction * (price - limitPrice) >= 0 : direction * (price - limitPrice) <= 0)) return open(order, price);
             if (!bracketsValid(side, limitPrice, takeProfit, stopLoss)) throw new Error(BRACKET_ERROR);
             const reserved = round(order.quantity * limitPrice / leverage);
             if (cash < reserved) throw new Error('Liquidités virtuelles insuffisantes');
             cash = round(cash - reserved);
-            pending.push({ id: id(), ...order, limit_price: limitPrice, take_profit_price: takeProfit ?? null, stop_loss_price: stopLoss ?? null, reserved_margin: reserved, created_at: stamp() });
-            return { status: 'pending', side, symbol, limit_price: limitPrice };
+            pending.push({ id: id(), ...order, limit_price: limitPrice, take_profit_price: takeProfit ?? null, stop_loss_price: stopLoss ?? null, reserved_margin: reserved, order_type: stop ? 'stop' : 'limit', created_at: stamp() });
+            return { status: 'pending', side, symbol, limit_price: limitPrice, order_type: stop ? 'stop' : 'limit' };
         },
         cancelOrder(orderId) {
             const order = pending.find((item) => item.id === orderId);
@@ -123,7 +125,10 @@ export const createReplayAccount = () => {
         onCandle(symbol, candle) {
             clock = candle.time;
             for (const order of pending.filter((item) => item.symbol === symbol)) {
-                const touched = order.side === 'short' ? candle.high >= order.limit_price : candle.low <= order.limit_price;
+                const buying = order.side !== 'short';
+                const touched = order.order_type === 'stop'
+                    ? (buying ? candle.high >= order.limit_price : candle.low <= order.limit_price)
+                    : (buying ? candle.low <= order.limit_price : candle.high >= order.limit_price);
                 if (!touched) continue;
                 pending = pending.filter((item) => item !== order);
                 try {
