@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.record-depth]
 verify_jwt = false
+
+[functions.market-news]
+verify_jwt = false

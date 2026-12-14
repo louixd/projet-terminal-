@@ -68,6 +68,11 @@ Deno.serve(async (request) => {
       const limitPrice = parseOptionalPrice(action === 'buy' ? body.max_price : body.limit_price);
       const takeProfit = parseOptionalPrice(body.take_profit);
       const stopLoss = parseOptionalPrice(body.stop_loss);
+      // A stop entry order needs a trigger price; without order_type the order is a limit order as before.
+      const orderType = body.order_type == null ? 'limit' : body.order_type;
+      if ((orderType !== 'limit' && orderType !== 'stop') || (orderType === 'stop' && limitPrice == null)) {
+        return jsonResponse({ error: 'Type d’ordre invalide : un ordre stop demande un prix de déclenchement.' }, 400);
+      }
       if (!/^[A-Z0-9][A-Z0-9./-]{0,19}$/.test(symbol)
         || (side !== 'long' && side !== 'short')
         || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000
@@ -93,7 +98,9 @@ Deno.serve(async (request) => {
         p_stop_loss: stopLoss,
         p_current_price: price,
         // Null targets the demo account; otherwise the order goes to one of the user's prop accounts.
-        p_account_id: body.account_id ?? null
+        p_account_id: body.account_id ?? null,
+        // Only sent for stop orders, so limit and market orders keep working with an older database.
+        ...(orderType === 'stop' ? { p_order_type: 'stop' } : {})
       });
       if (error) {
         return jsonResponse({ error: error.message }, error.code === '23514' ? 409 : 400);
