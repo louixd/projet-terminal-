@@ -175,6 +175,7 @@ export const INDICATOR_DEFS = {
     },
     footprint: {
         label: 'Order flow · Footprint (achats × ventes par prix)',
+        short: 'Footprint',
         enabled: false,
         summary: (values) => `${values.history} min · cryptos`,
         params: [
@@ -187,11 +188,50 @@ export const INDICATOR_DEFS = {
             color('buyColor', 'Achats agressifs', '#34d399'),
             color('sellColor', 'Ventes agressives', '#f87171'),
             color('pocColor', 'Couleur du POC', '#facc15'),
+            toggle('showRangePoc', 'Tracer le POC des bougies affichées (ligne)', true),
+            number('fontSize', 'Taille du texte en pixels (0 = automatique)', 0, 0, 22),
+            toggle('customText', 'Utiliser une couleur de texte personnalisée', false),
+            color('textColor', 'Couleur du texte', '#ffffff'),
             number('opacity', 'Opacité du fond des bougies', 0.88, 0.3, 1, 0.02)
+        ]
+    },
+    bigTrades: {
+        label: 'Order flow · Bulles des gros ordres sur le graphique (cryptos)',
+        short: 'Bulles gros ordres',
+        enabled: false,
+        summary: (values) => (Number(values.min) > 0 ? `≥ ${Math.round(values.min / 1000)} k$` : 'auto'),
+        params: [
+            number('min', 'Taille minimale d’un ordre en USD (0 = automatique)', 100000, 0, 100000000, 10000),
+            number('huge', 'Très gros ordre en USD (bulle cerclée, 0 = aucun)', 1000000, 0, 1000000000, 50000),
+            number('count', 'Nombre de bulles en mode automatique', 120, 10, 600, 10),
+            number('history', 'Historique des transactions chargé (minutes)', 120, 10, 720, 10),
+            number('scale', 'Taille des bulles (%)', 100, 25, 400, 5),
+            number('opacity', 'Opacité', 0.5, 0.1, 1, 0.05),
+            toggle('showLabels', 'Afficher le montant dans les grosses bulles', true),
+            color('buyColor', 'Achats agressifs', '#34d399'),
+            color('sellColor', 'Ventes agressives', '#f87171')
+        ]
+    },
+    orderBook: {
+        label: 'Order flow · Carnet d’ordres (panneau à côté du graphique, cryptos)',
+        short: 'Carnet d’ordres',
+        enabled: false,
+        summary: (values) => `± ${values.rows}`,
+        params: [
+            number('rows', 'Niveaux affichés de chaque côté', 18, 5, 40),
+            number('group', 'Palier de prix (0 = automatique)', 0, 0, 100000, 0.0001),
+            select('unit', 'Unité des tailles', 'usd', [
+                { value: 'usd', label: 'Dollars' },
+                { value: 'base', label: 'Quantité de l’actif' }
+            ]),
+            number('width', 'Largeur du panneau (px)', 250, 180, 420, 10),
+            color('bidColor', 'Ordres d’achat', '#34d399'),
+            color('askColor', 'Ordres de vente', '#f87171')
         ]
     },
     orderflow: {
         label: 'Order flow · Carte de liquidité (fenêtre séparée)',
+        short: 'Carte de liquidité',
         enabled: false,
         summary: (values) => `${values.duration} min · cryptos`,
         params: [
@@ -211,6 +251,7 @@ export const INDICATOR_DEFS = {
     },
     liquidations: {
         label: 'Liquidations en direct (contrats perpétuels)',
+        short: 'Liquidations',
         enabled: false,
         summary: (values) => `≥ ${Math.round(values.minSize / 1000)} k$ · cryptos`,
         params: [
@@ -222,6 +263,7 @@ export const INDICATOR_DEFS = {
     },
     gex: {
         label: 'Options · GEX (panneau à côté du graphique, BTC et ETH)',
+        short: 'GEX',
         enabled: false,
         summary: (values) => GEX_SCOPE_LABELS[values.expiry] ?? '',
         params: [
@@ -290,6 +332,7 @@ export const INDICATOR_DEFS = {
     },
     sessions: {
         label: 'Sessions (Asie, Londres, New York)',
+        short: 'Sessions',
         enabled: false,
         summary: () => 'heure de New York',
         params: [
@@ -311,6 +354,7 @@ export const INDICATOR_DEFS = {
     },
     delta: {
         label: 'Order flow · Delta par bougie (cryptos)',
+        short: 'Delta',
         enabled: false,
         pane: true,
         summary: () => '',
@@ -318,6 +362,7 @@ export const INDICATOR_DEFS = {
     },
     cvd: {
         label: 'Order flow · Delta cumulé, CVD (cryptos)',
+        short: 'CVD',
         enabled: false,
         pane: true,
         summary: () => '',
@@ -329,6 +374,7 @@ export const INDICATOR_DEFS = {
     },
     openInterest: {
         label: 'Order flow · Open interest (futures Binance)',
+        short: 'Open interest',
         enabled: false,
         pane: true,
         summary: () => '',
@@ -336,6 +382,7 @@ export const INDICATOR_DEFS = {
     },
     funding: {
         label: 'Order flow · Taux de financement en % (futures Binance)',
+        short: 'Financement',
         enabled: false,
         pane: true,
         summary: () => '',
@@ -343,6 +390,7 @@ export const INDICATOR_DEFS = {
     },
     longShort: {
         label: 'Order flow · Ratio long / short des comptes (futures Binance)',
+        short: 'Ratio long / short',
         enabled: false,
         pane: true,
         summary: () => '',
@@ -350,6 +398,7 @@ export const INDICATOR_DEFS = {
     },
     obv: {
         label: 'OBV (volume cumulé selon le sens)',
+        short: 'OBV',
         enabled: false,
         pane: true,
         summary: () => '',
@@ -357,6 +406,7 @@ export const INDICATOR_DEFS = {
     },
     levels: {
         label: 'Niveaux automatiques (veille, jour, semaine)',
+        short: 'Niveaux auto',
         enabled: false,
         summary: () => '',
         params: [

@@ -4,7 +4,7 @@ import { scheduleWorkspacePush } from './workspace-sync.js';
 import { createLiquidations } from './liquidations.js';
 import { createOrderBook, loadLiquidationEstimate } from './order-book.js';
 import { OPTION_CURRENCIES, loadOptionChain, computeGex } from './options-data.js';
-import { createFootprint } from './footprint.js';
+import { createFootprint, BIG_TRADE_FLOOR } from './footprint.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
 import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
@@ -321,6 +321,23 @@ const alignToCandles = (candles, points) => {
     }
     return aligned;
 };
+// Large orders between two times: those worth at least `min`, or the `limit` largest when min is 0. Largest first.
+const selectBigTrades = (sorted, fromTime, toTime, min, limit) => {
+    let low = 0;
+    let high = sorted.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (sorted[middle][0] < fromTime) low = middle + 1;
+        else high = middle;
+    }
+    const picked = [];
+    for (let index = low; index < sorted.length && sorted[index][0] < toTime; index += 1) {
+        if (sorted[index][2] >= min) picked.push(sorted[index]);
+    }
+    picked.sort((a, b) => b[2] - a[2]);
+    return picked.slice(0, limit);
+};
+
 // Candles shorter than a minute: Binance serves one-second candles, the 5 and 15 second ones are grouped from them.
 const SECOND_GROUPS = { '1s': 1, '5s': 5, '15s': 15 };
 const groupCandles = (list, size) => {
@@ -637,9 +654,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let footShown = 0;
     // One trade feed serves both the footprint and the bubbles of the liquidity map.
     const syncFootprint = () => {
-        const { footprint: cells, orderflow: bubbles } = settings.indicators;
+        const { footprint: cells, orderflow: bubbles, bigTrades: orders } = settings.indicators;
         footprintButton?.setAttribute('aria-pressed', String(cells.enabled));
-        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled || flowRecording ? Math.max(10, Number(bubbles.history) || 120) : 0);
+        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled || flowRecording ? Math.max(10, Number(bubbles.history) || 120) : 0, orders.enabled ? Math.max(10, Number(orders.history) || 120) : 0);
         const base = wanted > 0 && !replay ? cryptoBase(symbol) : null;
         if (!base) {
             if (footprint.base) footprint.stop();
@@ -660,7 +677,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (!base) {
             if (liquidations.base) liquidations.stop();
         } else if (liquidations.base !== base) liquidations.start(base);
-        const bookBase = map.enabled || flowRecording ? crypto : null;
+        const bookBase = map.enabled || flowRecording || settings.indicators.orderBook.enabled ? crypto : null;
         if (!bookBase) {
             if (book.base) book.stop();
         } else if (book.base !== bookBase || book.range !== map.range / 100) book.start(bookBase, map.range / 100);
@@ -1410,10 +1427,16 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             swatch.className = 'chart-legend__swatch';
             swatch.style.background = config.color ?? config.upColor ?? settings.chart.up;
             const name = document.createElement('span');
-            name.textContent = `${definition.label} ${definition.summary(config)}`.trim();
+            name.className = 'chart-legend__name';
+            name.textContent = definition.short ?? definition.label;
+            row.title = definition.label;
+            const summary = document.createElement('span');
+            summary.className = 'chart-legend__summary';
+            summary.textContent = definition.summary(config);
             row.append(
                 swatch,
                 name,
+                summary,
                 iconButton('⚙', `Paramètres : ${definition.label}`, () => openIndicatorSettings(key)),
                 iconButton('×', `Retirer : ${definition.label}`, () => setIndicatorEnabled(key, false))
             );
@@ -2908,13 +2931,14 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (referenceY == null || stepY == null) return null;
         const pixelsPerStep = Math.abs(referenceY - stepY);
         const detailed = spacing >= 44;
+        const footFont = Math.max(0, Math.min(22, Number(config.fontSize) || 0));
         // Between the two: coloured rows with the delta of each row.
         const numbered = !detailed && spacing >= 24;
         let multiple = config.tick > 0 ? Math.max(1, Math.round(config.tick / step)) : 1;
         if (!(config.tick > 0)) {
             for (const candidate of FOOT_MULTIPLES) {
                 multiple = candidate;
-                if (pixelsPerStep * candidate >= (detailed ? 13 : numbered ? 10 : 4)) break;
+                if (pixelsPerStep * candidate >= (detailed ? Math.max(13, footFont + 3) : numbered ? Math.max(10, footFont + 2) : 4)) break;
             }
         }
         const key = [version, candles.length, range.from.toFixed(2), range.to.toFixed(2), referenceY.toFixed(1), pixelsPerStep.toFixed(5), width, height, multiple, JSON.stringify(config), settings.chart.background, settings.chart.up, settings.chart.down].join('|');
@@ -2934,7 +2958,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             g.clip();
             const seconds = INTERVAL_SECONDS[interval] ?? 60;
             const rowSize = step * multiple;
-            const textColor = getComputedStyle(chartHost).color;
+            const textColor = config.customText ? config.textColor : getComputedStyle(chartHost).color;
+            const rangeVolume = new Map();
             const items = [];
             let peakSide = 0;
             let peakTotal = 0;
@@ -2959,6 +2984,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     highRow = Math.max(highRow, row);
                     peakSide = Math.max(peakSide, bought, sold);
                     peakTotal = Math.max(peakTotal, bought + sold);
+                    rangeVolume.set(row, (rangeVolume.get(row) ?? 0) + bought + sold);
                     if (bought + sold > pocVolume) {
                         pocVolume = bought + sold;
                         pocRow = row;
@@ -2986,7 +3012,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                         g.fillRect(left, top, cellWidth, rowHeight);
                         if (numbered && rowHeight >= 8) {
                             const delta = bought - sold;
-                            g.font = `${Math.max(8, Math.min(10, rowHeight - 1))}px Inter, system-ui, sans-serif`;
+                            g.font = `${footFont || Math.max(8, Math.min(10, rowHeight - 1))}px Inter, system-ui, sans-serif`;
                             g.fillStyle = textColor;
                             g.textAlign = 'center';
                             g.fillText(`${delta < 0 ? '−' : ''}${footVolume(Math.abs(delta))}`, x, top + rowHeight / 2 + 3.5);
@@ -3001,7 +3027,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                             const above = rows.get(row + 1)?.[0];
                             const buyImbalance = config.showImbalance && bought > 0 && below !== undefined && bought >= config.imbalance * below;
                             const sellImbalance = config.showImbalance && sold > 0 && above !== undefined && sold >= config.imbalance * above;
-                            const size = Math.max(8, Math.min(11, rowHeight - 1, Math.floor(half / 2.3)));
+                            // A chosen size still shrinks on narrow candles, so the two columns never run into each other.
+                            const size = footFont ? Math.max(8, Math.min(footFont, Math.floor(half / 1.9))) : Math.max(8, Math.min(11, rowHeight - 1, Math.floor(half / 2.3)));
                             const baseline = top + rowHeight / 2 + size * 0.36;
                             g.font = `${sellImbalance ? '700 ' : ''}${size}px Inter, system-ui, sans-serif`;
                             g.fillStyle = sellImbalance ? config.sellColor : textColor;
@@ -3015,8 +3042,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     }
                     if (config.showPoc && row === pocRow) {
                         g.strokeStyle = config.pocColor;
-                        g.lineWidth = 1;
-                        g.strokeRect(left + 0.5, top + 0.5, cellWidth - 1, Math.max(1, rowHeight - 1));
+                        g.lineWidth = 2;
+                        g.strokeRect(left + 1, top + 1, cellWidth - 2, Math.max(1, rowHeight - 2));
                     }
                 }
                 if (spacing >= 6) {
@@ -3033,13 +3060,44 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 }
                 if (config.showTotals && spacing >= 44) {
                     const delta = buy - sell;
-                    g.font = '700 10px Inter, system-ui, sans-serif';
+                    const totalSize = footFont || 10;
+                    g.font = `700 ${totalSize}px Inter, system-ui, sans-serif`;
                     g.textAlign = 'center';
                     g.fillStyle = delta >= 0 ? config.buyColor : config.sellColor;
-                    g.fillText(`Δ ${delta >= 0 ? '+' : '−'}${footVolume(Math.abs(delta))}`, x, columnBottom + 13);
-                    g.font = '10px Inter, system-ui, sans-serif';
+                    g.fillText(`Δ ${delta >= 0 ? '+' : '−'}${footVolume(Math.abs(delta))}`, x, columnBottom + totalSize + 3);
+                    g.font = `${totalSize}px Inter, system-ui, sans-serif`;
                     g.fillStyle = textColor;
-                    g.fillText(`Vol ${footVolume(buy + sell)}`, x, columnBottom + 25);
+                    g.fillText(`Vol ${footVolume(buy + sell)}`, x, columnBottom + totalSize * 2 + 5);
+                }
+            }
+            // POC of everything on screen: the price row with the most volume across the visible candles.
+            if (config.showRangePoc && items.length > 1) {
+                let best = null;
+                let bestVolume = 0;
+                for (const [row, volume] of rangeVolume) {
+                    if (volume > bestVolume) {
+                        bestVolume = volume;
+                        best = row;
+                    }
+                }
+                const y = best == null ? null : yOf(best + 0.5);
+                if (y != null) {
+                    g.strokeStyle = config.pocColor;
+                    g.lineWidth = 1.5;
+                    g.setLineDash([6, 4]);
+                    g.beginPath();
+                    g.moveTo(0, y);
+                    g.lineTo(plotWidth, y);
+                    g.stroke();
+                    g.setLineDash([]);
+                    const label = `POC ${formatQuote((best + 0.5) * rowSize)}`;
+                    g.font = '700 11px Inter, system-ui, sans-serif';
+                    g.textAlign = 'left';
+                    const labelWidth = g.measureText(label).width + 10;
+                    g.fillStyle = config.pocColor;
+                    g.fillRect(4, y - 16, labelWidth, 15);
+                    g.fillStyle = '#111827';
+                    g.fillText(label, 9, y - 5);
                 }
             }
             g.restore();
@@ -3226,6 +3284,189 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             }
         });
         context.restore();
+        return null;
+    };
+
+    // ── Large aggressive orders as bubbles on the price chart ──
+    let bigCache = { key: '', list: [] };
+    const drawBigTrades = (width) => {
+        const config = settings.indicators.bigTrades;
+        if (replay) return overlayNote('Bulles : indisponibles pendant le replay', width, 106);
+        if (!cryptoBase(symbol)) return overlayNote('Bulles : disponibles uniquement sur les cryptos (transactions gratuites)', width, 106);
+        const visible = visibleIndexes();
+        if (!visible) return null;
+        const { from, loading, version } = footprint.state;
+        if (from == null) return overlayNote('Bulles : chargement des transactions…', width, 106);
+        const seconds = INTERVAL_SECONDS[interval] ?? 60;
+        const [first, last] = visible;
+        const start = candles[first].time;
+        const end = candles[last].time + seconds;
+        const min = Math.max(0, Number(config.min) || 0);
+        const key = [version, start, end, min, config.count].join('|');
+        if (key !== bigCache.key) {
+            bigCache = { key, list: selectBigTrades(footprint.bigTrades(), start, end, min, min > 0 ? 600 : Math.max(10, Number(config.count) || 120)) };
+        }
+        const list = bigCache.list;
+        const { plotWidth, plotHeight } = plotArea(width);
+        if (list.length === 0) {
+            return overlayNote(loading ? 'Bulles : chargement de l’historique des transactions…' : end <= from ? 'Bulles : aucune transaction chargée sur cette période' : 'Bulles : aucun ordre de cette taille sur la période affichée', width, 106);
+        }
+        const spacing = chart.timeScale().options().barSpacing;
+        // Sizes follow the order itself, not the busiest order on screen: ×10 in dollars adds the same radius everywhere.
+        const reference = Math.max(BIG_TRADE_FLOOR, min > 0 ? min : list[list.length - 1][2]);
+        const huge = Math.max(0, Number(config.huge) || 0);
+        const scale = Math.max(0.25, (Number(config.scale) || 100) / 100);
+        clipPlot(plotWidth, plotHeight);
+        context.textAlign = 'center';
+        context.lineWidth = 1;
+        let index = first;
+        const ordered = list.length > 1 ? [...list].sort((a, b) => a[0] - b[0]) : list;
+        const placed = [];
+        for (const trade of ordered) {
+            while (index < last && candles[index + 1].time <= trade[0]) index += 1;
+            const base = candleX(index);
+            const y = candleSeries.priceToCoordinate(trade[1]);
+            if (base == null || y == null) continue;
+            const inside = Math.max(0, Math.min(0.999, (trade[0] - candles[index].time) / seconds));
+            placed.push({ x: base + (inside - 0.5) * spacing, y, usd: trade[2], sell: trade[3] === 1, radius: Math.min(32, 5 + 8 * Math.log10(Math.max(1, trade[2] / reference))) * scale });
+        }
+        // Largest first, so a small bubble is never hidden under a big one.
+        placed.sort((a, b) => b.radius - a.radius);
+        for (const bubble of placed) {
+            const tone = bubble.sell ? config.sellColor : config.buyColor;
+            context.beginPath();
+            context.arc(bubble.x, bubble.y, bubble.radius, 0, Math.PI * 2);
+            context.fillStyle = hexToRgba(tone, config.opacity);
+            context.fill();
+            context.strokeStyle = tone;
+            context.stroke();
+            if (huge > 0 && bubble.usd >= huge) {
+                context.beginPath();
+                context.arc(bubble.x, bubble.y, bubble.radius + 3, 0, Math.PI * 2);
+                context.lineWidth = 2;
+                context.stroke();
+                context.lineWidth = 1;
+            }
+        }
+        if (config.showLabels) {
+            context.font = '700 10px Inter, system-ui, sans-serif';
+            context.fillStyle = '#ffffff';
+            for (const bubble of placed) {
+                if (bubble.radius < 10) continue;
+                context.fillText(flowMoney(bubble.usd), bubble.x, bubble.y + 3.5);
+            }
+        }
+        context.restore();
+        if (loading) overlayNote('Bulles : chargement de l’historique des transactions…', width, 106);
+        return null;
+    };
+
+    // ── Order book ladder, in its own pane beside the chart ──
+    const bookPane = document.createElement('aside');
+    bookPane.className = 'book-pane';
+    bookPane.hidden = true;
+    bookPane.setAttribute('aria-label', 'Carnet d’ordres');
+    const bookHead = document.createElement('div');
+    bookHead.className = 'book-pane__head';
+    for (const title of ['Prix', 'Taille', 'Cumul']) {
+        const cell = document.createElement('span');
+        cell.textContent = title;
+        bookHead.append(cell);
+    }
+    const bookCanvas = document.createElement('canvas');
+    const bookClose = document.createElement('button');
+    bookClose.type = 'button';
+    bookClose.className = 'gex-pane__close';
+    bookClose.textContent = '×';
+    bookClose.title = 'Masquer le carnet d’ordres';
+    bookClose.setAttribute('aria-label', 'Masquer le carnet d’ordres');
+    bookClose.addEventListener('click', () => setIndicatorEnabled('orderBook', false));
+    bookPane.append(bookHead, bookCanvas, bookClose);
+    chartHost.parentElement.after(bookPane);
+    let bookKey = '';
+    const bookAmount = (level, unit) => {
+        if (unit === 'usd') return flowMoneyShort(level.usd);
+        const value = level.quantity;
+        return (value >= 1000 ? `${(value / 1000).toFixed(1)} k` : value >= 10 ? value.toFixed(1) : value.toFixed(3)).replace('.', ',');
+    };
+    const flowMoneyShort = (value) => (value >= 1e6 ? `${(value / 1e6).toFixed(2)} M` : value >= 1e3 ? `${(value / 1e3).toFixed(value >= 1e5 ? 0 : 1)} k` : String(Math.round(value))).replace('.', ',');
+    const drawBook = () => {
+        const config = settings.indicators.orderBook;
+        const wanted = `${Math.max(180, Number(config.width) || 250)}px`;
+        if (bookPane.style.width !== wanted) bookPane.style.width = wanted;
+        const paneWidth = bookCanvas.clientWidth;
+        const paneHeight = bookCanvas.clientHeight;
+        if (!paneWidth || !paneHeight) return;
+        const ratio = window.devicePixelRatio || 1;
+        const crypto = replay ? null : cryptoBase(symbol);
+        const key = [book.state.version, book.state.status, paneWidth, paneHeight, ratio, JSON.stringify(config), symbol, crypto, settings.chart.background].join('|');
+        if (key === bookKey) return;
+        bookKey = key;
+        if (bookCanvas.width !== Math.round(paneWidth * ratio) || bookCanvas.height !== Math.round(paneHeight * ratio)) {
+            bookCanvas.width = Math.round(paneWidth * ratio);
+            bookCanvas.height = Math.round(paneHeight * ratio);
+        }
+        const g = bookCanvas.getContext('2d');
+        g.setTransform(ratio, 0, 0, ratio, 0, 0);
+        g.clearRect(0, 0, paneWidth, paneHeight);
+        const text = getComputedStyle(chartHost).color;
+        const note = (message) => {
+            g.font = '11px Inter, system-ui, sans-serif';
+            g.fillStyle = '#aaa1b3';
+            g.textAlign = 'center';
+            g.fillText(message, paneWidth / 2, paneHeight / 2);
+        };
+        if (replay) return note('Carnet indisponible en replay');
+        if (!crypto) return note('Carnet : cryptos uniquement');
+        const middle = 28;
+        const rows = Math.max(1, Math.min(Number(config.rows) || 18, Math.floor((paneHeight - middle) / 2 / 13)));
+        const ladder = book.ladder(Math.max(0, Number(config.group) || 0), rows);
+        if (!ladder) return note('Carnet : connexion…');
+        const rowHeight = Math.min(22, (paneHeight - middle) / 2 / rows);
+        const centre = paneHeight / 2;
+        const size = Math.max(9, Math.min(12, Math.floor(rowHeight - 3)));
+        const measure = (level) => (config.unit === 'usd' ? level.usd : level.quantity);
+        let peak = 0;
+        let total = 0;
+        for (const side of [ladder.bids, ladder.asks]) {
+            let running = 0;
+            for (const level of side) {
+                running += measure(level);
+                level.running = running;
+                if (measure(level) > peak) peak = measure(level);
+            }
+            if (running > total) total = running;
+        }
+        const drawSide = (levels, tone, direction) => {
+            levels.forEach((level, order) => {
+                const top = direction < 0 ? centre - middle / 2 - (order + 1) * rowHeight : centre + middle / 2 + order * rowHeight;
+                g.fillStyle = hexToRgba(tone, 0.1);
+                g.fillRect(paneWidth * (1 - level.running / total), top, paneWidth * (level.running / total), rowHeight - 1);
+                g.fillStyle = hexToRgba(tone, 0.34);
+                g.fillRect(paneWidth * (1 - measure(level) / peak), top, paneWidth * (measure(level) / peak), rowHeight - 1);
+                const baseline = top + rowHeight / 2 + size * 0.36;
+                g.font = `${size}px Inter, system-ui, sans-serif`;
+                g.textAlign = 'left';
+                g.fillStyle = tone;
+                g.fillText(formatQuote(level.price), 8, baseline);
+                g.textAlign = 'right';
+                g.fillStyle = text;
+                g.fillText(bookAmount(level, config.unit), paneWidth * 0.68, baseline);
+                g.fillStyle = '#aaa1b3';
+                g.fillText(bookAmount({ usd: level.running, quantity: level.running }, config.unit), paneWidth - 8, baseline);
+            });
+        };
+        drawSide(ladder.asks, config.askColor, -1);
+        drawSide(ladder.bids, config.bidColor, 1);
+        const spread = ladder.ask - ladder.bid;
+        g.font = '700 13px Inter, system-ui, sans-serif';
+        g.textAlign = 'left';
+        g.fillStyle = text;
+        g.fillText(formatQuote((ladder.bid + ladder.ask) / 2), 8, centre + 5);
+        g.font = '11px Inter, system-ui, sans-serif';
+        g.textAlign = 'right';
+        g.fillStyle = '#aaa1b3';
+        g.fillText(`↕ ${formatQuote(spread)} · ${((spread / ladder.bid) * 100).toFixed(3).replace('.', ',')} %`, paneWidth - 8, centre + 4);
         return null;
     };
 
@@ -4161,6 +4402,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             }
         }
         if (settings.indicators.footprint.enabled) drawFootprint(width, height);
+        if (settings.indicators.bigTrades.enabled) {
+            context.font = '11px Inter, system-ui, sans-serif';
+            context.textAlign = 'left';
+            drawBigTrades(width);
+        }
+        if (bookPane.hidden === settings.indicators.orderBook.enabled) bookPane.hidden = !settings.indicators.orderBook.enabled;
+        if (settings.indicators.orderBook.enabled) drawBook();
         drawBollingerFill();
         drawCustomBands();
         if (settings.indicators.volumeProfile.enabled) drawVolumeProfile(width, height);
@@ -4316,6 +4564,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         for (const menu of container.querySelectorAll('.chart-menu[open]')) {
             if (!menu.contains(event.target) && !event.target.closest('dialog')) menu.open = false;
         }
+    });
+
+    container.querySelector('[data-more-menu]')?.addEventListener('click', (event) => {
+        if (event.target.closest('button')) event.currentTarget.open = false;
     });
 
     symbolLabel.textContent = symbol;

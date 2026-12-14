@@ -7,6 +7,9 @@ const KEEP_MINUTES = 24 * 60;
 const MAX_REQUESTS = 400;
 const REQUEST_PAUSE = 120;
 const KEEP_SECONDS = 12 * 3600;
+// Aggressive orders worth at least this much are kept one by one for the bubbles of the chart.
+export const BIG_TRADE_FLOOR = 10000;
+const MAX_BIG_TRADES = 40000;
 
 const niceStep = (raw) => {
     const power = 10 ** Math.floor(Math.log10(raw));
@@ -23,12 +26,31 @@ export const createFootprint = () => {
     let dirty = false;
     // minutes: minute number → Map(fine price index → [bought, sold]) in base-asset units.
     // seconds: second → [bought (USD), sold (USD), quantity], the aggressive pressure of each second.
-    const state = { status: 'off', minutes: new Map(), step: 0, from: null, loading: false, version: 0, seconds: new Map() };
+    const state = { status: 'off', minutes: new Map(), step: 0, from: null, loading: false, version: 0, seconds: new Map(), trades: [] };
 
+    // One market order that sweeps several prices arrives as several trades with the same timestamp and side:
+    // they are merged back into a single order.
+    let group = null;
+    let unsorted = false;
+    const flushGroup = () => {
+        if (!group) return;
+        if (group.usd >= BIG_TRADE_FLOOR) {
+            state.trades.push([group.time / 1000, group.usd / group.quantity, group.usd, group.sell ? 1 : 0]);
+            unsorted = true;
+        }
+        group = null;
+    };
     const add = (trade) => {
         const price = Number(trade.p);
         const quantity = Number(trade.q);
         if (!(price > 0) || !(quantity > 0)) return;
+        const sell = Boolean(trade.m);
+        if (!group || group.time !== trade.T || group.sell !== sell) {
+            flushGroup();
+            group = { time: trade.T, sell, usd: 0, quantity: 0 };
+        }
+        group.usd += price * quantity;
+        group.quantity += quantity;
         if (!state.step) state.step = niceStep(price * 0.00004);
         const minute = Math.floor(trade.T / 60000);
         let levels = state.minutes.get(minute);
@@ -72,6 +94,9 @@ export const createFootprint = () => {
         state.from = null;
         state.loading = false;
         state.seconds = new Map();
+        state.trades = [];
+        group = null;
+        unsorted = false;
         state.version += 1;
     };
 
@@ -148,8 +173,17 @@ export const createFootprint = () => {
                 const floor = Math.floor(Date.now() / 1000) - KEEP_SECONDS;
                 for (const second of state.seconds.keys()) if (second < floor) state.seconds.delete(second);
             }
+            // The order being merged is complete once nothing has been added to it for a tick.
+            if (group && Date.now() - group.time > 300) {
+                flushGroup();
+                dirty = true;
+            }
             if (!dirty) return;
             dirty = false;
+            if (state.trades.length > MAX_BIG_TRADES) {
+                bigTrades();
+                state.trades.splice(0, state.trades.length - MAX_BIG_TRADES);
+            }
             const oldest = Math.floor(Date.now() / 60000) - KEEP_MINUTES;
             for (const minute of state.minutes.keys()) {
                 if (minute < oldest) state.minutes.delete(minute);
@@ -178,6 +212,15 @@ export const createFootprint = () => {
         return rows;
     };
 
+    // Large orders in time order: [time (s), average price, value (USD), 0 = aggressive buy / 1 = aggressive sale].
+    const bigTrades = () => {
+        if (unsorted) {
+            state.trades.sort((a, b) => a[0] - b[0]);
+            unsorted = false;
+        }
+        return state.trades;
+    };
+
     return {
         state,
         get base() {
@@ -188,6 +231,7 @@ export const createFootprint = () => {
         },
         start,
         stop,
-        candleRows
+        candleRows,
+        bigTrades
     };
 };

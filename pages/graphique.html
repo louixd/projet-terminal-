@@ -24,17 +24,7 @@
         <a class="topbar__link" href="./profile.html">Mon profil</a>
         <a class="topbar__link" href="../index.html">Accueil</a>
       </nav>
-      <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
-      <span id="account-label" class="topbar__label">Compte démo</span>
-    </header>
-
-    <section class="chart-section" aria-label="Graphique de marché">
-      <div class="chart-actions" aria-label="Actions de trading">
-        <div id="chart-quick" class="chart-quick" aria-label="Ordre rapide">
-          <button id="open-sell-panel" class="chart-quick__button chart-quick__button--sell" type="button" title="Vendre / Short"><strong data-quick-bid>—</strong><span>Vendre</span></button>
-          <span class="chart-quick__spread" data-quick-spread title="Écart achat / vente"></span>
-          <button id="open-buy-panel" class="chart-quick__button chart-quick__button--buy" type="button" title="Acheter / Long"><strong data-quick-ask>—</strong><span>Acheter</span></button>
-        </div>
+      <div class="topbar__tools" role="group" aria-label="Actions du graphique">
         <button id="open-history" class="chart-tool" type="button">Historique</button>
         <button id="open-options" class="chart-tool" type="button" title="Flux d’options, GEX et volatilité implicite (BTC et ETH)">Options</button>
         <div class="chart-layout" role="group" aria-label="Disposition des graphiques">
@@ -43,9 +33,20 @@
           <button class="chart-tool" type="button" data-layout="3" title="Trois graphiques" aria-label="Trois graphiques"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M11 6v16M17 6v16"/></svg></button>
           <button class="chart-tool" type="button" data-layout="4" title="Quatre graphiques" aria-label="Quatre graphiques"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M14 6v16M5 14h18"/></svg></button>
         </div>
-        <span class="chart-actions__hint">Glisse l’entrée vers le haut (TP) ou le bas (SL) · double-clic sur un dessin pour le paramétrer · compte démo 100 000 $</span>
+        <button class="chart-tool" type="button" data-chart-help title="Glisse l’entrée vers le haut (TP) ou le bas (SL) · double-clic sur un dessin pour le paramétrer · compte démo 100 000 $" aria-label="Aide">?</button>
+        <button class="chart-tool" type="button" data-chart-full aria-pressed="false" title="Plein écran épuré (Maj + F)" aria-label="Plein écran épuré (Maj + F)"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 11V5h6M17 5h6v6M23 17v6h-6M11 23H5v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
+      <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+      <span id="account-label" class="topbar__label">Compte démo</span>
+    </header>
+
+    <section class="chart-section" aria-label="Graphique de marché">
       <div class="chart-workspace">
+        <div id="chart-quick" class="chart-quick" aria-label="Ordre rapide">
+          <button id="open-sell-panel" class="chart-quick__button chart-quick__button--sell" type="button" title="Vendre / Short"><strong data-quick-bid>—</strong><span>Vendre</span></button>
+          <span class="chart-quick__spread" data-quick-spread title="Écart achat / vente"></span>
+          <button id="open-buy-panel" class="chart-quick__button chart-quick__button--buy" type="button" title="Acheter / Long"><strong data-quick-ask>—</strong><span>Acheter</span></button>
+        </div>
         <div class="chart-panel">
           <div id="market-chart" class="market-chart">
             <div class="chart-toolbar" role="toolbar" aria-label="Outils du graphique">
@@ -92,13 +93,18 @@
                 <summary class="chart-tool">Indicateurs</summary>
                 <div class="chart-menu__panel chart-menu__panel--right" data-indicator-list></div>
               </details>
-              <button class="chart-tool" type="button" data-chart-compare title="Comparer avec un autre actif">⇄ Comparer</button>
               <button class="chart-tool" type="button" data-chart-footprint aria-pressed="false" title="Footprint : achats et ventes par niveau de prix dans chaque bougie (cryptos)">▦ Footprint</button>
-              <button class="chart-tool" type="button" data-chart-settings title="Apparence du graphique">⚙ Apparence</button>
-              <select class="chart-input" data-chart-engine aria-label="Moteur de graphique" title="Moteur de graphique">
-                <option value="tradio">Moteur : Tradio</option>
-                <option value="lightweight">Moteur : Lightweight</option>
-              </select>
+              <details class="chart-menu" data-more-menu>
+                <summary class="chart-tool" title="Plus d’options" aria-label="Plus d’options">⋯</summary>
+                <div class="chart-menu__panel chart-menu__panel--right chart-menu__panel--list">
+                  <button class="chart-tool" type="button" data-chart-compare title="Comparer avec un autre actif">⇄ Comparer</button>
+                  <button class="chart-tool" type="button" data-chart-settings title="Apparence du graphique">⚙ Apparence</button>
+                  <select class="chart-input" data-chart-engine aria-label="Moteur de graphique" title="Moteur de graphique">
+                    <option value="tradio">Moteur : Tradio</option>
+                    <option value="lightweight">Moteur : Lightweight</option>
+                  </select>
+                </div>
+              </details>
             </div>
             <div class="chart-replay" data-replay-bar hidden>
               <strong>Replay</strong>
@@ -329,5 +335,6 @@
   </main>
   <script type="module" src="../js/theme.js"></script>
   <script type="module" src="../js/chart-trading.js"></script>
+  <script type="module" src="../js/chart-focus.js"></script>
 </body>
 </html>

@@ -248,6 +248,35 @@ export const createOrderBook = () => {
         sampler = window.setInterval(sample, 1000);
     };
 
+    // The `rows` nearest price levels on each side, grouped by `group` (0 = automatic).
+    // Bids are rounded down and asks up, so the two sides never share a level.
+    const ladder = (group, rows) => {
+        if (!synced || bids.size === 0 || asks.size === 0) return null;
+        let bid = -Infinity;
+        let ask = Infinity;
+        for (const price of bids.keys()) if (price > bid) bid = price;
+        for (const price of asks.keys()) if (price < ask) ask = price;
+        if (bid >= ask) return null;
+        const size = group > 0 ? group : niceStep(((bid + ask) / 2) * 0.0002);
+        const collect = (side, keyOf, direction) => {
+            const levels = new Map();
+            for (const [price, quantity] of side) {
+                const key = keyOf(price);
+                const level = levels.get(key);
+                if (level) {
+                    level.quantity += quantity;
+                    level.usd += quantity * price;
+                } else levels.set(key, { price: key * size, quantity, usd: quantity * price });
+            }
+            return [...levels.entries()].sort((a, b) => (a[0] - b[0]) * direction).slice(0, rows).map((entry) => entry[1]);
+        };
+        return {
+            bid, ask, step: size,
+            bids: collect(bids, (price) => Math.floor(price / size + 1e-9), -1),
+            asks: collect(asks, (price) => Math.ceil(price / size - 1e-9), 1)
+        };
+    };
+
     return {
         state,
         get base() {
@@ -257,7 +286,8 @@ export const createOrderBook = () => {
             return range;
         },
         start,
-        stop
+        stop,
+        ladder
     };
 };
 

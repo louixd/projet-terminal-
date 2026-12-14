@@ -623,6 +623,47 @@ const ROWS = [
     ['Nom du modèle :', 'Template name:', 'Nombre de la plantilla:'],
     ['Chargement de l’historique…', 'Loading history…', 'Cargando el historial…'],
     ['Les bougies en secondes n’existent que pour les cryptos : retour à 1 minute.', 'Candles in seconds only exist for cryptos: back to 1 minute.', 'Las velas en segundos solo existen para las criptos: vuelta a 1 minuto.'],
+    // Bubbles of large orders, order book pane, footprint text
+    ['Order flow · Bulles des gros ordres sur le graphique (cryptos)', 'Order flow · Large order bubbles on the chart (crypto)', 'Order flow · Burbujas de órdenes grandes en el gráfico (criptos)'],
+    ['Très gros ordre en USD (bulle cerclée, 0 = aucun)', 'Very large order in USD (ringed bubble, 0 = none)', 'Orden muy grande en USD (burbuja con anillo, 0 = ninguna)'],
+    ['Taille minimale d’un ordre en USD (0 = automatique)', 'Minimum order size in USD (0 = automatic)', 'Tamaño mínimo de una orden en USD (0 = automático)'],
+    ['Nombre de bulles en mode automatique', 'Number of bubbles in automatic mode', 'Número de burbujas en modo automático'],
+    ['Historique des transactions chargé (minutes)', 'Trade history loaded (minutes)', 'Historial de transacciones cargado (minutos)'],
+    ['Taille des bulles (%)', 'Bubble size (%)', 'Tamaño de las burbujas (%)'],
+    ['Afficher le montant dans les grosses bulles', 'Show the amount inside large bubbles', 'Mostrar el importe en las burbujas grandes'],
+    ['Order flow · Carnet d’ordres (panneau à côté du graphique, cryptos)', 'Order flow · Order book (pane beside the chart, crypto)', 'Order flow · Libro de órdenes (panel junto al gráfico, criptos)'],
+    ['Niveaux affichés de chaque côté', 'Levels shown on each side', 'Niveles mostrados de cada lado'],
+    ['Unité des tailles', 'Size unit', 'Unidad de los tamaños'],
+    ['Dollars', 'Dollars', 'Dólares'],
+    ['Quantité de l’actif', 'Asset quantity', 'Cantidad del activo'],
+    ['Ordres d’achat', 'Buy orders', 'Órdenes de compra'],
+    ['Ordres de vente', 'Sell orders', 'Órdenes de venta'],
+    ['Masquer le carnet d’ordres', 'Hide the order book', 'Ocultar el libro de órdenes'],
+    ['Carnet d’ordres', 'Order book', 'Libro de órdenes'],
+    ['Taille', 'Size', 'Tamaño'],
+    ['Cumul', 'Total', 'Acumulado'],
+    ['Tracer le POC des bougies affichées (ligne)', 'Draw the POC of the candles on screen (line)', 'Trazar el POC de las velas en pantalla (línea)'],
+    ['Taille du texte en pixels (0 = automatique)', 'Text size in pixels (0 = automatic)', 'Tamaño del texto en píxeles (0 = automático)'],
+    ['Utiliser une couleur de texte personnalisée', 'Use a custom text colour', 'Usar un color de texto personalizado'],
+    ['Couleur du texte', 'Text colour', 'Color del texto'],
+    ['Largeur du panneau (px)', 'Pane width (px)', 'Ancho del panel (px)'],
+    // Compact chart page and clean full screen
+    ['Actions du graphique', 'Chart actions', 'Acciones del gráfico'],
+    ['Aide', 'Help', 'Ayuda'],
+    ['Plein écran', 'Full screen', 'Pantalla completa'],
+    ['Plein écran épuré (Maj + F)', 'Clean full screen (Shift + F)', 'Pantalla completa limpia (Mayús + F)'],
+    ['Quitter le plein écran (Maj + F)', 'Leave full screen (Shift + F)', 'Salir de pantalla completa (Mayús + F)'],
+    ['✕ Quitter', '✕ Exit', '✕ Salir'],
+    ['Barre d’outils', 'Toolbar', 'Barra de herramientas'],
+    ['Dessins', 'Drawings', 'Dibujos'],
+    ['Infos', 'Info', 'Info'],
+    ['Achat / vente', 'Buy / sell', 'Compra / venta'],
+    ['Plus d’options', 'More options', 'Más opciones'],
+    ['Bulles gros ordres', 'Big order bubbles', 'Burbujas de órdenes grandes'],
+    ['Liquidations', 'Liquidations', 'Liquidaciones'],
+    ['Financement', 'Funding', 'Financiación'],
+    ['Niveaux auto', 'Auto levels', 'Niveles auto'],
+    ['Sessions', 'Sessions', 'Sesiones'],
     // Market profile (TPO)
     ['Début de la séance (heure de New York)', 'Session start (New York time)', 'Inicio de la sesión (hora de Nueva York)'],
     ['Minuit', 'Midnight', 'Medianoche'],
@@ -924,6 +965,11 @@ const PATTERNS = [
     {
         match: [/^Ce fichier est trop gros : (\d+) caractères au maximum\.$/, /^This file is too large: (\d+) characters at most\.$/, /^Este archivo es demasiado grande: (\d+) caracteres como máximo\.$/],
         build: [(n) => `Ce fichier est trop gros : ${n} caractères au maximum.`, (n) => `This file is too large: ${n} characters at most.`, (n) => `Este archivo es demasiado grande: ${n} caracteres como máximo.`]
+    },
+    {
+        // Legend of an indicator: its name, then a summary that reads the same in every language.
+        match: [/^(.+?) (\d+ min · (?:cryptos?|criptos)|± \d+)$/, /^(.+?) (\d+ min · (?:cryptos?|criptos)|± \d+)$/, /^(.+?) (\d+ min · (?:cryptos?|criptos)|± \d+)$/],
+        build: [(name, summary) => `${lookup.get(name)?.[0] ?? name} ${summary.replace(/cryptos?|criptos/, 'cryptos')}`, (name, summary) => `${lookup.get(name)?.[1] ?? name} ${summary.replace(/cryptos?|criptos/, 'crypto')}`, (name, summary) => `${lookup.get(name)?.[2] ?? name} ${summary.replace(/cryptos?|criptos/, 'criptos')}`]
     }
 ];
 
