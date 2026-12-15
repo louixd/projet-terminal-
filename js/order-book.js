@@ -1,6 +1,7 @@
 // Order book of a crypto pair from Binance's free public data: a locally maintained book
 // (REST snapshot + diff stream) sampled into price buckets for the liquidity map.
 import { SUPABASE_URL, SUPABASE_KEY } from './supabase.js';
+import { openExtraBook } from './extra-books.js';
 
 const REST = 'https://api.binance.com/api/v3/depth';
 const STREAM = 'wss://data-stream.binance.vision/ws/';
@@ -191,7 +192,10 @@ export const createOrderBook = () => {
     let unsaved = 0;
     let lastKept = 0;
     // columns: one every few seconds — { time (s), step, prices, sizes (USD, bids positive, asks negative), max, bid, ask }
-    const state = { status: 'off', columns: [], bands: [], book: null, version: 0, since: null, history: 'off', longHistory: 'off' };
+    const state = { status: 'off', columns: [], bands: [], book: null, version: 0, since: null, history: 'off', longHistory: 'off', sources: [], extrasSince: null };
+    // Books of other exchanges added to Binance's, with the time they were first added.
+    let extras = [];
+    let extraNames = '';
     let bandsFrom = null;
     let bandsBusy = false;
     let bandsRetry = 0;
@@ -201,7 +205,8 @@ export const createOrderBook = () => {
 
     const flushMinute = () => {
         if (!base || minuteKey == null || minuteColumns.length === 0) return;
-        saveMinute({ id: `${base}|${range}|${minuteKey}`, base: `${base}|${range}`, minute: minuteKey, columns: minuteColumns });
+        const key = extraNames ? `${base}|${range}|${extraNames}` : `${base}|${range}`;
+        saveMinute({ id: `${key}|${minuteKey}`, base: key, minute: minuteKey, columns: minuteColumns });
         unsaved = 0;
     };
     const apply = (side, levels) => {
@@ -240,6 +245,38 @@ export const createOrderBook = () => {
         };
         collect(bids, 1);
         collect(asks, -1);
+        // Other exchanges: their prices are moved by the gap between their mid and Binance's (USD against USDT,
+        // a few hundredths of a percent), and a bid above Binance's mid or an ask below it is left out.
+        const sources = [{ label: 'Binance', reach: null }];
+        for (const extra of extras) {
+            const top = extra.top();
+            if (!top) continue;
+            const factor = mid / ((top.bid + top.ask) / 2);
+            let lowest = Infinity;
+            let highest = -Infinity;
+            const add = (side, sign) => {
+                for (const [price, size] of side) {
+                    const moved = price * factor;
+                    if (moved < mid * 0.9 || moved > mid * 1.1) {
+                        side.delete(price);
+                        continue;
+                    }
+                    if (sign > 0 ? moved >= mid : moved <= mid) continue;
+                    if (sign > 0) lowest = Math.min(lowest, moved);
+                    else highest = Math.max(highest, moved);
+                    if (moved < low || moved > high) continue;
+                    const key = Math.round(moved / step);
+                    buckets.set(key, (buckets.get(key) ?? 0) + sign * size * moved);
+                }
+            };
+            add(extra.bids, 1);
+            add(extra.asks, -1);
+            // How far from the price this exchange's book goes: beyond it, only the others count.
+            const reach = Math.min(1 - lowest / mid, highest / mid - 1);
+            sources.push({ label: extra.label, reach: reach < range ? reach : null });
+        }
+        state.sources = sources;
+        if (sources.length > 1 && state.extrasSince == null) state.extrasSince = Date.now() / 1000;
         const prices = new Float64Array(buckets.size);
         const sizes = new Float32Array(buckets.size);
         let max = 0;
@@ -282,12 +319,15 @@ export const createOrderBook = () => {
         }
         window.clearInterval(sampler);
         sampler = null;
+        for (const extra of extras) extra.close();
+        extras = [];
+        extraNames = '';
         base = null;
         synced = false;
         bids = new Map();
         asks = new Map();
         buffer = [];
-        Object.assign(state, { status: 'off', columns: [], bands: [], book: null, since: null, history: 'off', longHistory: 'off' });
+        Object.assign(state, { status: 'off', columns: [], bands: [], book: null, since: null, history: 'off', longHistory: 'off', sources: [], extrasSince: null });
         bandsFrom = null;
         bandsBusy = false;
         bandsRetry = 0;
@@ -297,14 +337,18 @@ export const createOrderBook = () => {
         state.version += 1;
     };
 
-    const start = (nextBase, nextRange) => {
+    const start = (nextBase, nextRange, nextExtras = []) => {
         stop();
         base = nextBase;
         range = nextRange;
+        extraNames = [...nextExtras].sort().join('+');
+        extras = [...nextExtras].sort().map((name) => openExtraBook(name, nextBase));
         const current = session;
         const pair = `${nextBase}USDT`;
         state.status = 'connecting';
-        loadMinutes(`${nextBase}|${nextRange}`).then((records) => {
+        // What this browser recorded is kept apart for each choice of exchanges, so the two are never mixed.
+        const storeKey = extraNames ? `${nextBase}|${nextRange}|${extraNames}` : `${nextBase}|${nextRange}`;
+        loadMinutes(storeKey).then((records) => {
             if (current !== session || records.length === 0) return;
             const stored = records.sort((first, second) => first.minute - second.minute).flatMap((record) => record.columns);
             const known = new Set(state.columns.filter((column) => !column.hold).map((column) => column.time));
@@ -498,6 +542,9 @@ export const createOrderBook = () => {
         get range() {
             return range;
         },
+        get extras() {
+            return extraNames;
+        },
         start,
         stop,
         ensureHistory,
@@ -506,51 +553,3 @@ export const createOrderBook = () => {
     };
 };
 
-// ── Estimated liquidation levels ──
-// An estimate, not exchange data: nobody publishes where positions would be liquidated.
-// Assumption: every rise of open interest on the Binance perpetual over the last ~41 hours opened as many
-// longs as shorts at that moment's price, spread over common leverages; a level disappears once price has crossed it.
-const LEVERAGES = [[5, 0.15], [10, 0.3], [25, 0.3], [50, 0.15], [100, 0.1]];
-const estimates = new Map();
-export const loadLiquidationEstimate = (base) => {
-    const cached = estimates.get(base);
-    if (cached && Date.now() - cached.time < 5 * 60 * 1000) return cached.promise;
-    const symbol = `${base}USDT`;
-    const read = async (url) => {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Binance ${response.status}`);
-        return response.json();
-    };
-    const promise = Promise.all([
-        read(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${symbol}&period=5m&limit=500`),
-        read(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=5m&limit=500`)
-    ]).then(([interest, klines]) => {
-        const candles = klines.map((row) => ({ time: row[0], high: Number(row[2]), low: Number(row[3]), close: Number(row[4]) }));
-        // Lowest low and highest high from each candle to now, to drop the levels already reached.
-        const lowAfter = new Array(candles.length + 1).fill(Infinity);
-        const highAfter = new Array(candles.length + 1).fill(-Infinity);
-        for (let index = candles.length - 1; index >= 0; index -= 1) {
-            lowAfter[index] = Math.min(lowAfter[index + 1], candles[index].low);
-            highAfter[index] = Math.max(highAfter[index + 1], candles[index].high);
-        }
-        const indexOf = new Map(candles.map((candle, index) => [candle.time, index]));
-        const levels = [];
-        for (let row = 1; row < interest.length; row += 1) {
-            const opened = Number(interest[row].sumOpenInterest) - Number(interest[row - 1].sumOpenInterest);
-            const index = indexOf.get(interest[row].timestamp);
-            if (!(opened > 0) || index == null) continue;
-            const price = candles[index].close;
-            for (const [leverage, weight] of LEVERAGES) {
-                const notional = opened * price * weight;
-                const long = price * (1 - 1 / leverage);
-                const short = price * (1 + 1 / leverage);
-                if (lowAfter[index + 1] > long) levels.push({ price: long, notional, side: 'long' });
-                if (highAfter[index + 1] < short) levels.push({ price: short, notional, side: 'short' });
-            }
-        }
-        return levels;
-    });
-    estimates.set(base, { time: Date.now(), promise });
-    promise.catch(() => estimates.delete(base));
-    return promise;
-};

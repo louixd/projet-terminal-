@@ -1,8 +1,8 @@
 import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
-import { createLiquidations } from './liquidations.js';
-import { createOrderBook, loadLiquidationEstimate } from './order-book.js';
+import { createLiquidations, RECORDED_BASES } from './liquidations.js';
+import { createOrderBook } from './order-book.js';
 import { OPTION_CURRENCIES, loadOptionChain, computeGex } from './options-data.js';
 import { createFootprint, BIG_TRADE_FLOOR } from './footprint.js';
 import { readAlerts, addAlert, removeAlert, checkAlerts, startAlertPolling, readWatchlist, isWatched, toggleWatched, loadQuote, notificationsState, askNotifications } from './price-alerts.js';
@@ -806,7 +806,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const bookBase = map.enabled || flowRecording || settings.indicators.orderBook.enabled ? crypto : null;
         if (!bookBase) {
             if (book.base) book.stop();
-        } else if (book.base !== bookBase || book.range !== map.depth / 100) book.start(bookBase, map.depth / 100);
+        } else {
+            // Other exchanges only feed the liquidity map: the order book pane stays on Binance alone.
+            const extras = map.enabled ? ['coinbase', 'bybit'].filter((name) => map[name]) : [];
+            if (book.base !== bookBase || book.range !== map.depth / 100 || book.extras !== [...extras].sort().join('+')) book.start(bookBase, map.depth / 100, extras);
+        }
     };
 
     let symbol = initialSymbol;
@@ -4463,7 +4467,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const heatContext = heatCanvas.getContext('2d');
     let heatKey = '';
     let heatBands = false;
-    let flowEstimate = { base: null, levels: null, loadedAt: 0 };
+    // Liquidity profile of the period on screen: average resting bids and asks per row of 2 pixels.
+    let heatProfile = null;
     let flowFailed = false;
     const clockFormats = new Map();
     const clockOf = (time, withSeconds = false) => {
@@ -4527,8 +4532,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const maxHalf = 0.4;
         const axisWidth = 64;
         const ladderWidth = config.showLadder ? 54 : 0;
-        const estimateWidth = config.showEstimate ? 52 : 0;
-        const heatWidth = Math.max(80, paneWidth - axisWidth - ladderWidth - estimateWidth);
+        const profileWidth = config.showProfile ? 60 : 0;
+        const heatWidth = Math.max(80, paneWidth - axisWidth - ladderWidth - profileWidth);
         const top = 4;
         const bottom = paneHeight - 20;
         const now = Date.now() / 1000;
@@ -4574,6 +4579,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const yOf = (price) => top + ((high - price) / (high - low)) * (bottom - top);
         flowLayout = { heatWidth, top, bottom, from, to, low, high, span, half, maxHalf, now };
         book.ensureHistory(from);
+        if (config.showLiquidations) liquidations.ensureHistory(from);
         book.ensureDays(from);
         flowLive.hidden = flowView.end == null && flowView.mid == null;
         const firstAt = (time) => {
@@ -4630,6 +4636,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             // A sample is kept on screen until the next one; a longer hole means the book was not being recorded.
             const hold = Math.max(8, (span / heatWidth) * 4);
             const paths = HEAT_LEVELS.map(() => new Path2D());
+            const profileRows = Math.ceil(paneHeight / 2);
+            const profileBids = new Float64Array(profileRows);
+            const profileAsks = new Float64Array(profileRows);
+            let profileSamples = 0;
             let pointer = firstVisible;
             let bandPointer = 0;
             for (let x = 0; x < heatWidth && scale > 0; x += 2) {
@@ -4645,15 +4655,22 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     bandsShown = true;
                 }
                 const halfStep = column.step / 2;
+                profileSamples += 1;
                 for (let row = 0; row < column.prices.length; row += 1) {
                     const price = column.prices[row];
                     if (price + halfStep < low || price - halfStep > high) continue;
-                    const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((Math.abs(column.sizes[row]) / scale) ** config.contrast * HEAT_LEVELS.length));
-                    if (level <= 0) continue;
                     const upper = yOf(price + halfStep);
-                    paths[level].rect(x, upper, 2, Math.max(1, yOf(price - halfStep) - upper));
+                    const lower = yOf(price - halfStep);
+                    // Every pixel column is the same length of time, so the profile is a time average.
+                    const target = column.sizes[row] > 0 ? profileBids : profileAsks;
+                    const amount = Math.abs(column.sizes[row]);
+                    for (let line = Math.max(0, Math.floor(upper / 2)); line <= Math.min(profileRows - 1, Math.floor(lower / 2)); line += 1) target[line] += amount;
+                    const level = Math.min(HEAT_LEVELS.length - 1, Math.floor((amount / scale) ** config.contrast * HEAT_LEVELS.length));
+                    if (level <= 0) continue;
+                    paths[level].rect(x, upper, 2, Math.max(1, lower - upper));
                 }
             }
+            heatProfile = profileSamples > 0 ? { bids: profileBids, asks: profileAsks, samples: profileSamples, since: from, until: Math.min(to, liveEdge) } : null;
             paths.forEach((shape, level) => {
                 heatContext.fillStyle = HEAT_LEVELS[level];
                 heatContext.fill(shape);
@@ -4835,43 +4852,48 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             write(flowTimeLabel(time, span), flowClamp(xOf(time), 2, heatWidth - 2), bottom + 14, '#aaa1b3', align);
         }
 
-        // Estimated liquidation levels: a model, kept in its own column so it cannot be mistaken for data.
-        if (config.showEstimate) {
+        // Liquidity profile: the orders that rested at each price on average over the period on screen,
+        // bids and asks side by side; the yellow mark is the price where the most liquidity stayed.
+        if (config.showProfile) {
             const left = heatWidth;
-            if (flowEstimate.base !== base) flowEstimate = { base, levels: null, loadedAt: 0 };
-            if (Date.now() - flowEstimate.loadedAt > 5 * 60 * 1000) {
-                const target = flowEstimate;
-                target.loadedAt = Date.now();
-                loadLiquidationEstimate(base).then((levels) => {
-                    target.levels = levels;
-                }).catch((error) => console.error('Unable to estimate the liquidation levels:', error));
-            }
             pen.fillStyle = 'rgba(11, 14, 20, 0.6)';
-            pen.fillRect(left, top, estimateWidth, bottom - top);
-            const rows = new Map();
-            let largest = 0;
-            for (const level of flowEstimate.levels ?? []) {
-                const y = yOf(level.price);
-                if (y < top || y > bottom) continue;
-                const row = Math.floor(y / 3);
-                const entry = rows.get(row) ?? { long: 0, short: 0 };
-                entry[level.side] += level.notional;
-                rows.set(row, entry);
-                largest = Math.max(largest, entry.long + entry.short);
+            pen.fillRect(left, top, profileWidth, bottom - top);
+            if (heatProfile) {
+                const first = Math.ceil(top / 2);
+                const last = Math.floor(bottom / 2) - 1;
+                let largest = 0;
+                let busiest = -1;
+                for (let line = first; line <= last; line += 1) {
+                    const total = heatProfile.bids[line] + heatProfile.asks[line];
+                    if (total > largest) {
+                        largest = total;
+                        busiest = line;
+                    }
+                }
+                const room = profileWidth - 6;
+                for (let line = first; line <= last && largest > 0; line += 1) {
+                    const bid = (heatProfile.bids[line] / largest) * room;
+                    const ask = (heatProfile.asks[line] / largest) * room;
+                    if (bid >= 0.5) {
+                        pen.fillStyle = hexToRgba(config.buyColor, 0.75);
+                        pen.fillRect(left + 3, line * 2, bid, 2);
+                    }
+                    if (ask >= 0.5) {
+                        pen.fillStyle = hexToRgba(config.sellColor, 0.75);
+                        pen.fillRect(left + 3 + bid, line * 2, ask, 2);
+                    }
+                }
+                if (busiest >= 0) {
+                    pen.fillStyle = '#facc15';
+                    pen.fillRect(left, busiest * 2, profileWidth, 2);
+                }
             }
-            for (const [row, entry] of rows) {
-                const long = (entry.long / largest) * (estimateWidth - 6);
-                pen.fillStyle = hexToRgba(config.longColor, 0.85);
-                pen.fillRect(left + 3, row * 3, long, 3);
-                pen.fillStyle = hexToRgba(config.shortColor, 0.85);
-                pen.fillRect(left + 3 + long, row * 3, (entry.short / largest) * (estimateWidth - 6), 3);
-            }
-            write(flowEstimate.levels ? 'Liq. est.' : 'calcul…', left + estimateWidth / 2, bottom + 14, '#facc15', 'center');
+            write('Profil', left + profileWidth / 2, bottom + 14, '#aaa1b3', 'center');
         }
 
         // Current book: resting bids and asks per price level.
         if (config.showLadder && current.max > 0) {
-            const left = heatWidth + estimateWidth;
+            const left = heatWidth + profileWidth;
             pen.fillStyle = 'rgba(11, 14, 20, 0.6)';
             pen.fillRect(left, top, ladderWidth, bottom - top);
             const halfStep = current.step / 2;
@@ -4914,6 +4936,14 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         else if (since > from + span * 0.02) notes.push(book.state.history === 'none' ? `carnet enregistré depuis ${clockOf(since)} (pas d’historique serveur pour cette crypto)` : `carnet enregistré depuis ${clockOf(since)}`);
         if (book.state.longHistory === 'loading' && from < Date.now() / 1000 - 86_400) notes.push('chargement de l’historique long…');
         if (book.state.longHistory === 'error') notes.push('historique long indisponible, nouvel essai dans 2 min');
+        // Which exchanges the heat adds up, from when, and how far each one reaches.
+        if (book.extras) {
+            const sources = book.state.sources ?? [];
+            const live = sources.map((source) => (source.reach != null ? `${source.label} jusqu’à ±${(source.reach * 100).toFixed(1).replace('.', ',')} %` : source.label)).join(' + ');
+            const missing = book.extras.split('+').filter((name) => !sources.some((source) => source.label.toLowerCase() === name));
+            const since = book.state.extrasSince;
+            notes.push(`carnet : ${live}${since ? ` depuis ${clockOf(since)} (avant : Binance seul)` : ''}${missing.length ? ` · ${missing.join(', ')} indisponible` : ''}`);
+        }
         if (threshold > 0) notes.push(`bulles ≥ ${flowMoney(threshold)}`);
         const note = notes.join(' · ');
         if (note) {
@@ -4931,6 +4961,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (!cryptoBase(symbol)) return overlayNote('Liquidations : disponibles uniquement sur les cryptos', width, 110);
         if (replay) return null;
         const { plotWidth, plotHeight } = plotArea(width);
+        // The recorded past is loaded as far back as the chart shows.
+        const shown = chart.timeScale().getVisibleLogicalRange();
+        const firstShown = candles[Math.max(0, Math.floor(shown?.from ?? 0))];
+        if (firstShown) liquidations.ensureHistory(Math.min(firstShown.time, Date.now() / 1000 - 3600));
         const { events, status } = liquidations.state;
         const hourAgo = Date.now() / 1000 - 3600;
         let longs = 0;
@@ -4969,7 +5003,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         context.restore();
         if (config.showTotals) {
-            const text = `Liquidations reçues sur 1 h (minimum) · longs ${flowMoney(longs)} · shorts ${flowMoney(shorts)}${status === 'live' ? '' : ' · connexion…'}${events.length ? '' : ' · en écoute depuis l’ouverture de la page'}`;
+            const recorded = RECORDED_BASES.includes(cryptoBase(symbol));
+            const text = `Liquidations sur 1 h (Binance + Bybit) · longs ${flowMoney(longs)} · shorts ${flowMoney(shorts)}${status === 'live' ? '' : ' · connexion…'}${recorded ? '' : ' · reçues depuis l’ouverture de la page (pas d’historique pour cette crypto)'}`;
             context.fillStyle = '#aaa1b3';
             context.fillText(text, 8, plotHeight - 8);
         }

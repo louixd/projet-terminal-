@@ -252,11 +252,13 @@ export const INDICATOR_DEFS = {
             number('bubbleMin', 'Taille minimale d’une bulle en USD (0 = automatique)', 0, 0, 100000000, 1000),
             color('buyColor', 'Achats agressifs', '#22e584'),
             color('sellColor', 'Ventes agressives', '#ff4d5e'),
+            toggle('coinbase', 'Ajouter le carnet de Coinbase (paire en USD, carnet complet)', false),
+            toggle('bybit', 'Ajouter le carnet de Bybit (spot, 1 000 niveaux de chaque côté)', false),
+            toggle('showProfile', 'Afficher le profil de liquidité de la période', true),
             toggle('showLadder', 'Afficher le carnet actuel à droite', true),
-            toggle('showLiquidations', 'Afficher les liquidations reçues (flux limité à une par seconde)', true),
+            toggle('showLiquidations', 'Afficher les liquidations réelles (Binance et Bybit)', true),
             color('longColor', 'Longs liquidés', '#fb923c'),
-            color('shortColor', 'Shorts liquidés', '#22d3ee'),
-            toggle('showEstimate', 'Afficher les niveaux de liquidation estimés (estimation, pas une donnée)', false)
+            color('shortColor', 'Shorts liquidés', '#22d3ee')
         ]
     },
     barStats: {
@@ -283,7 +285,7 @@ export const INDICATOR_DEFS = {
         ]
     },
     liquidations: {
-        label: 'Liquidations en direct (contrats perpétuels)',
+        label: 'Liquidations réelles (Binance et Bybit, contrats perpétuels)',
         short: 'Liquidations',
         enabled: false,
         summary: (values) => `≥ ${Math.round(values.minSize / 1000)} k$ · cryptos`,
