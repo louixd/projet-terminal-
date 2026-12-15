@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.market-news]
 verify_jwt = false
+
+[functions.depth-history]
+verify_jwt = false

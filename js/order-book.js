@@ -12,6 +12,72 @@ export const HISTORY_SECONDS = 48 * 3600;
 const SERVER_CHUNK = 6 * 3600;
 const SERVER_HOLD = 45;
 
+// Long history: Binance publishes each day, for its perpetual futures, the resting orders within ±0.2, 1, 2, 3, 4
+// and 5 % of the price. The depth-history function serves them per 5 minutes; the map shows them before the
+// period that was recorded level by level.
+export const LONG_HISTORY_DAYS = 120;
+const BAND_DAYS_PER_CALL = 4;
+const BAND_HOLD = 300;
+const niceBandStep = (raw) => {
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const ratio = raw / power;
+    return (ratio < 1.5 ? 1 : ratio < 3.5 ? 2 : ratio < 7.5 ? 5 : 10) * power;
+};
+
+// Pure: rows { day, p: 288 prices, d: 288 × 12 cumulative depths in thousands of USD } → map columns.
+// Each band (0–0.2 %, 0.2–1 %, 1–2 %… 4–5 % on each side) is spread evenly over its prices, then expressed per
+// price step of the live map (0.025 % of the price), so the colours of both periods can be compared.
+export const bandColumns = (rows, percentages) => {
+    const columns = [];
+    const sides = [
+        { sign: 1, order: [5, 4, 3, 2, 1, 0] },
+        { sign: -1, order: [6, 7, 8, 9, 10, 11] }
+    ];
+    for (const row of rows ?? []) {
+        const dayStart = Date.parse(`${row?.day}T00:00:00Z`) / 1000;
+        if (!Number.isFinite(dayStart) || !Array.isArray(row.p) || !Array.isArray(row.d)) continue;
+        for (let slot = 0; slot < row.p.length; slot += 1) {
+            const price = Number(row.p[slot]);
+            if (!(price > 0)) continue;
+            const depths = row.d.slice(slot * 12, slot * 12 + 12).map((value) => (value == null ? null : Number(value) * 1000));
+            if (depths.length !== 12 || depths.some((value) => !(value >= 0))) continue;
+            const step = niceBandStep(price * 0.001);
+            const liveStep = niceBandStep(price * 0.00025);
+            const levels = new Map();
+            for (const { sign, order } of sides) {
+                let previousDepth = 0;
+                let previousEdge = 0;
+                for (const index of order) {
+                    const edge = Math.abs(percentages[index]) / 100;
+                    const amount = Math.max(0, depths[index] - previousDepth);
+                    const near = price * (1 - sign * previousEdge);
+                    const far = price * (1 - sign * edge);
+                    const first = Math.ceil(Math.min(near, far) / step);
+                    const last = Math.floor(Math.max(near, far) / step);
+                    const count = Math.max(1, last - first + 1);
+                    for (let key = first; key <= Math.max(first, last); key += 1) {
+                        levels.set(key, (levels.get(key) ?? 0) + sign * (amount / count) * (liveStep / step));
+                    }
+                    previousDepth = depths[index];
+                    previousEdge = edge;
+                }
+            }
+            const prices = new Float64Array(levels.size);
+            const sizes = new Float32Array(levels.size);
+            let max = 0;
+            let position = 0;
+            for (const [key, value] of [...levels].sort((first, second) => first[0] - second[0])) {
+                prices[position] = key * step;
+                sizes[position] = value;
+                max = Math.max(max, Math.abs(value));
+                position += 1;
+            }
+            columns.push({ time: dayStart + slot * 300, step, prices, sizes, max, bid: price, ask: price, hold: BAND_HOLD, band: true });
+        }
+    }
+    return columns;
+};
+
 // Pure: turns the rows of the server history into map columns.
 export const serverColumns = (rows) => {
     const columns = [];
@@ -125,7 +191,10 @@ export const createOrderBook = () => {
     let unsaved = 0;
     let lastKept = 0;
     // columns: one every few seconds — { time (s), step, prices, sizes (USD, bids positive, asks negative), max, bid, ask }
-    const state = { status: 'off', columns: [], book: null, version: 0, since: null, history: 'off' };
+    const state = { status: 'off', columns: [], bands: [], book: null, version: 0, since: null, history: 'off', longHistory: 'off' };
+    let bandsFrom = null;
+    let bandsBusy = false;
+    let bandsRetry = 0;
     let serverFrom = null;
     let serverBusy = false;
     let serverRetry = 0;
@@ -218,7 +287,10 @@ export const createOrderBook = () => {
         bids = new Map();
         asks = new Map();
         buffer = [];
-        Object.assign(state, { status: 'off', columns: [], book: null, since: null, history: 'off' });
+        Object.assign(state, { status: 'off', columns: [], bands: [], book: null, since: null, history: 'off', longHistory: 'off' });
+        bandsFrom = null;
+        bandsBusy = false;
+        bandsRetry = 0;
         serverFrom = null;
         serverBusy = false;
         serverRetry = 0;
@@ -242,6 +314,9 @@ export const createOrderBook = () => {
         });
         serverFrom = Date.now() / 1000;
         state.history = SERVER_BASES.includes(nextBase) ? 'idle' : 'none';
+        // The archive of a day is published the next morning: the long history ends at midnight UTC.
+        bandsFrom = Math.floor(Date.now() / 86_400_000) * 86_400;
+        state.longHistory = SERVER_BASES.includes(nextBase) ? 'idle' : 'none';
 
         const connect = () => {
             if (current !== session) return;
@@ -344,6 +419,48 @@ export const createOrderBook = () => {
             });
     };
 
+    // Loads the long history back to `fromTime` (seconds), four days per call, newest first.
+    const ensureDays = (fromTime) => {
+        if (!base || bandsFrom == null || bandsBusy || state.longHistory === 'none' || Date.now() < bandsRetry) return;
+        const floor = Math.floor(Date.now() / 86_400_000) * 86_400 - LONG_HISTORY_DAYS * 86_400;
+        const target = Math.max(floor, Math.floor(fromTime / 86_400) * 86_400);
+        if (target >= bandsFrom) return;
+        const current = session;
+        const days = [];
+        for (let day = bandsFrom - 86_400; day >= target && days.length < BAND_DAYS_PER_CALL; day -= 86_400) {
+            days.push(new Date(day * 1000).toISOString().slice(0, 10));
+        }
+        const oldest = bandsFrom - days.length * 86_400;
+        bandsBusy = true;
+        state.longHistory = 'loading';
+        fetch(`${SUPABASE_URL}/functions/v1/depth-history`, {
+            method: 'POST',
+            headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ base, days })
+        })
+            .then((response) => {
+                if (!response.ok) throw new Error(`depth-history ${response.status}`);
+                return response.json();
+            })
+            .then((payload) => {
+                if (current !== session) return;
+                const added = bandColumns(payload.rows, payload.percentages);
+                state.bands = [...added, ...state.bands].sort((first, second) => first.time - second.time);
+                bandsFrom = oldest;
+                state.longHistory = 'idle';
+                state.version += 1;
+            })
+            .catch((error) => {
+                if (current !== session) return;
+                console.error('Unable to load the long order book history:', error);
+                bandsRetry = Date.now() + 2 * 60 * 1000;
+                state.longHistory = 'error';
+            })
+            .finally(() => {
+                if (current === session) bandsBusy = false;
+            });
+    };
+
     // The `rows` nearest price levels on each side, grouped by `group` (0 = automatic).
     // Bids are rounded down and asks up, so the two sides never share a level.
     const ladder = (group, rows) => {
@@ -384,6 +501,7 @@ export const createOrderBook = () => {
         start,
         stop,
         ensureHistory,
+        ensureDays,
         ladder
     };
 };

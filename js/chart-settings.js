@@ -242,7 +242,7 @@ export const INDICATOR_DEFS = {
         params: [
             number('duration', 'Durée affichée à l’ouverture (minutes)', 10, 1, 720),
             number('history', 'Historique des transactions chargé pour les bulles (minutes)', 120, 10, 480, 10),
-            number('range', 'Profondeur enregistrée (± % du cours)', 1.5, 0.2, 5, 0.1),
+            number('depth', 'Profondeur enregistrée en direct (± % du cours)', 4, 0.5, 5, 0.1),
             select('palette', 'Couleurs de la carte', 'classic', [
                 { value: 'classic', label: 'Bleu, orange, blanc (habituel en order flow)' },
                 { value: 'magma', label: 'Violet, orange, jaune' },

@@ -904,6 +904,13 @@ const ROWS = [
     ['Calendrier indisponible pour le moment.', 'Calendar unavailable right now.', 'Calendario no disponible por ahora.'],
     ['Le calendrier n’a pas pu être chargé : réessaie dans quelques minutes.', 'The calendar could not be loaded: try again in a few minutes.', 'No se pudo cargar el calendario: vuelve a intentarlo en unos minutos.'],
     ['Heures affichées dans ton fuseau horaire. Source : Forex Factory, mis à jour toutes les 30 minutes.', 'Times shown in your time zone. Source: Forex Factory, updated every 30 minutes.', 'Horas mostradas en tu zona horaria. Fuente: Forex Factory, actualizado cada 30 minutos.'],
+    ['Profondeur enregistrée en direct (± % du cours)', 'Depth recorded live (± % of the price)', 'Profundidad registrada en directo (± % del precio)'],
+    ['Période affichée', 'Displayed period', 'Periodo mostrado'],
+    ['10 min', '10 min', '10 min'],
+    ['1 j', '1 d', '1 d'],
+    ['7 j', '7 d', '7 d'],
+    ['30 j', '30 d', '30 d'],
+    ['90 j', '90 d', '90 d'],
 ];
 
 // Patterns for texts that contain values: [regex per language source, builder per language]

@@ -806,7 +806,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const bookBase = map.enabled || flowRecording || settings.indicators.orderBook.enabled ? crypto : null;
         if (!bookBase) {
             if (book.base) book.stop();
-        } else if (book.base !== bookBase || book.range !== map.range / 100) book.start(bookBase, map.range / 100);
+        } else if (book.base !== bookBase || book.range !== map.depth / 100) book.start(bookBase, map.depth / 100);
     };
 
     let symbol = initialSymbol;
@@ -4289,7 +4289,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const HEAT_SCALES = Object.fromEntries(Object.entries(HEAT_PALETTES).map(([name, stops]) => [name, heatLevelsOf(stops)]));
     // The map lives in its own floating window: it can be moved, resized, and zoomed on its own.
     const FLOW_BOX_KEY = 'tradio-flow-window';
-    const FLOW_MAX_SPAN = 48 * 3600;
+    // The window can go back over the whole long history (see LONG_HISTORY_DAYS in order-book.js).
+    const FLOW_MAX_SPAN = 120 * 86_400;
+    const FLOW_PERIODS = [[600, '10 min'], [3600, '1 h'], [6 * 3600, '6 h'], [86_400, '1 j'], [7 * 86_400, '7 j'], [30 * 86_400, '30 j'], [90 * 86_400, '90 j']];
     const flowClamp = (value, low, high) => Math.min(high, Math.max(low, value));
     const flowPane = document.createElement('section');
     flowPane.className = 'flow-window';
@@ -4312,6 +4314,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     flowLive.textContent = 'Direct';
     flowLive.title = 'Revenir au direct et recentrer sur le prix';
     flowLive.hidden = true;
+    const flowPeriod = document.createElement('select');
+    flowPeriod.className = 'flow-window__period';
+    flowPeriod.title = 'Période affichée';
+    flowPeriod.setAttribute('aria-label', 'Période affichée');
+    flowPeriod.append(new Option('Période', ''), ...FLOW_PERIODS.map(([seconds, label]) => new Option(label, String(seconds))));
     const flowClose = document.createElement('button');
     flowClose.type = 'button';
     flowClose.className = 'flow-window__button flow-window__button--close';
@@ -4319,7 +4326,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     flowClose.title = 'Fermer la carte de liquidité';
     flowClose.setAttribute('aria-label', 'Fermer la carte de liquidité');
     flowClose.addEventListener('click', () => setIndicatorEnabled('orderflow', false));
-    flowBar.append(flowTitle, flowName, flowPrice, flowLive, popButton('flow-window__button flow-window__button--close', 'flow', 1100, 700), flowClose);
+    flowBar.append(flowTitle, flowName, flowPrice, flowPeriod, flowLive, popButton('flow-window__button flow-window__button--close', 'flow', 1100, 700), flowClose);
     const flowBody = document.createElement('div');
     flowBody.className = 'flow-window__body';
     const flowCanvas = document.createElement('canvas');
@@ -4335,8 +4342,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         } catch {
             box = null;
         }
-        const width = flowClamp(Number(box?.width) || 660, 320, Math.max(320, window.innerWidth - 16));
-        const height = flowClamp(Number(box?.height) || 460, 240, Math.max(240, window.innerHeight - 16));
+        const width = flowClamp(Number(box?.width) || 960, 320, Math.max(320, window.innerWidth - 16));
+        const height = flowClamp(Number(box?.height) || 620, 240, Math.max(240, window.innerHeight - 16));
         const left = flowClamp(Number.isFinite(box?.left) ? box.left : window.innerWidth - width - 24, 0, Math.max(0, window.innerWidth - 80));
         const top = flowClamp(Number.isFinite(box?.top) ? box.top : 96, 0, Math.max(0, window.innerHeight - 40));
         Object.assign(flowPane.style, { width: `${width}px`, height: `${height}px`, left: `${left}px`, top: `${top}px` });
@@ -4387,6 +4394,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         flowAutoMid = null;
     };
     flowLive.addEventListener('click', resetFlowView);
+    flowPeriod.addEventListener('change', () => {
+        const seconds = Number(flowPeriod.value);
+        flowPeriod.value = '';
+        if (!(seconds > 0)) return;
+        Object.assign(flowView, { span: seconds, end: null, mid: null, half: null });
+        flowAutoMid = null;
+    });
     flowCanvas.addEventListener('dblclick', resetFlowView);
     flowCanvas.addEventListener('wheel', (event) => {
         if (!flowLayout) return;
@@ -4448,6 +4462,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const heatCanvas = document.createElement('canvas');
     const heatContext = heatCanvas.getContext('2d');
     let heatKey = '';
+    let heatBands = false;
     let flowEstimate = { base: null, levels: null, loadedAt: 0 };
     let flowFailed = false;
     const clockFormats = new Map();
@@ -4455,6 +4470,16 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const zone = settings.chart.timezone === 'utc' ? 'UTC' : settings.chart.timezone === 'local' ? undefined : 'America/New_York';
         const key = `${zone}|${withSeconds}`;
         if (!clockFormats.has(key)) clockFormats.set(key, new Intl.DateTimeFormat('fr-FR', { timeZone: zone, hour: '2-digit', minute: '2-digit', ...(withSeconds ? { second: '2-digit' } : {}) }));
+        return clockFormats.get(key).format(new Date(time * 1000));
+    };
+    // Over several days the hour alone is not enough: the axis shows the date.
+    const flowTimeLabel = (time, span) => {
+        if (span < 12 * 3600) return clockOf(time, span < 900);
+        const zone = settings.chart.timezone === 'utc' ? 'UTC' : settings.chart.timezone === 'local' ? undefined : 'America/New_York';
+        const key = `date|${zone}|${span >= 3 * 86_400}`;
+        if (!clockFormats.has(key)) {
+            clockFormats.set(key, new Intl.DateTimeFormat('fr-FR', { timeZone: zone, day: 'numeric', month: 'short', ...(span >= 3 * 86_400 ? {} : { hour: '2-digit', minute: '2-digit' }) }));
+        }
         return clockFormats.get(key).format(new Date(time * 1000));
     };
     const flowTick = (raw) => {
@@ -4492,19 +4517,14 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         };
         if (!base) return idle('Disponible uniquement sur les cryptos');
         if (replay) return idle('Indisponible en mode replay');
-        const { columns, book: current, status, since } = book.state;
+        const { columns, bands, book: current, status, since } = book.state;
         if (!current) return idle(status === 'error' ? 'Carnet indisponible, nouvel essai en cours…' : 'Connexion au carnet d’ordres…');
         flowPane.dataset.bid = String(current.bid);
         flowPane.dataset.ask = String(current.ask);
 
         // Own scales: nothing here depends on the zoom of the chart.
         const mid = (current.bid + current.ask) / 2;
-        const maxHalf = Math.max(0.002, (Number(config.range) || 1.5) / 100) * 1.1;
-        const half = flowClamp(flowView.half ?? Math.min(maxHalf, 0.004), 0.0002, maxHalf);
-        if (flowAutoMid == null || Math.abs(mid - flowAutoMid) > flowAutoMid * half * 0.55) flowAutoMid = mid;
-        const center = flowView.mid ?? flowAutoMid;
-        const low = center * (1 - half);
-        const high = center * (1 + half);
+        const maxHalf = 0.4;
         const axisWidth = 64;
         const ladderWidth = config.showLadder ? 54 : 0;
         const estimateWidth = config.showEstimate ? 52 : 0;
@@ -4519,10 +4539,42 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const to = flowView.end ?? liveEdge + span * 0.06;
         const HEAT_LEVELS = HEAT_SCALES[config.palette] ?? HEAT_SCALES.classic;
         const from = to - span;
+        // Like Bookmap, the live map keeps the current price in the middle and follows it at each update.
+        // Over long periods the price axis widens so the prices of the whole period stay on screen around it.
+        let autoCenter = null;
+        let autoHalf = 0.004;
+        if (flowView.end != null || span > 6 * 3600) {
+            let lowest = Infinity;
+            let highest = -Infinity;
+            for (const list of [columns, bands]) {
+                const jump = Math.max(1, Math.floor(list.length / 4000));
+                for (let index = 0; index < list.length; index += jump) {
+                    const item = list[index];
+                    if (item.time < from || item.time > to) continue;
+                    lowest = Math.min(lowest, item.bid);
+                    highest = Math.max(highest, item.ask);
+                }
+            }
+            if (highest > 0 && lowest < highest * 2) {
+                if (flowView.end != null) {
+                    autoCenter = (lowest + highest) / 2;
+                    autoHalf = Math.max(0.004, ((highest - lowest) / 2 / autoCenter) * 1.08);
+                } else {
+                    autoHalf = Math.max(0.004, Math.max(highest / mid - 1, 1 - lowest / mid) * 1.06);
+                }
+            }
+        }
+        const half = flowClamp(flowView.half ?? Math.min(maxHalf, autoHalf), 0.0002, maxHalf);
+        // Snapped to a price step so the heat is not redrawn for moves smaller than one level.
+        flowAutoMid = current.step > 0 ? Math.round(mid / current.step) * current.step : mid;
+        const center = flowView.mid ?? autoCenter ?? flowAutoMid;
+        const low = center * (1 - half);
+        const high = center * (1 + half);
         const xOf = (time) => ((time - from) / span) * heatWidth;
         const yOf = (price) => top + ((high - price) / (high - low)) * (bottom - top);
         flowLayout = { heatWidth, top, bottom, from, to, low, high, span, half, maxHalf, now };
         book.ensureHistory(from);
+        book.ensureDays(from);
         flowLive.hidden = flowView.end == null && flowView.mid == null;
         const firstAt = (time) => {
             let start = 0;
@@ -4537,9 +4589,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const firstVisible = Math.max(0, firstAt(from) - 1);
 
         // Heat of the resting orders: redrawn only when the book or the view changes.
+        let bandsShown = heatBands;
         const key = [book.state.version, heatWidth, paneHeight, span, flowView.end ?? 'live', low, high, config.contrast, config.palette, ratio].join('|');
         if (key !== heatKey) {
             heatKey = key;
+            bandsShown = false;
             heatCanvas.width = Math.round(heatWidth * ratio);
             heatCanvas.height = Math.round(paneHeight * ratio);
             heatContext.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -4560,6 +4614,15 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     sampled.push(Math.abs(column.sizes[row]));
                 }
             }
+            const bandJump = Math.max(1, Math.floor(bands.length / 4000));
+            for (let index = 0; index < bands.length; index += bandJump) {
+                const column = bands[index];
+                if (column.time < from || column.time > to) continue;
+                for (let row = 0; row < column.prices.length; row += 1) {
+                    if (column.prices[row] < low || column.prices[row] > high) continue;
+                    sampled.push(Math.abs(column.sizes[row]));
+                }
+            }
             if (sampled.length > 0) {
                 sampled.sort((first, second) => first - second);
                 scale = sampled[Math.min(sampled.length - 1, Math.floor(sampled.length * 0.99))];
@@ -4568,11 +4631,19 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const hold = Math.max(8, (span / heatWidth) * 4);
             const paths = HEAT_LEVELS.map(() => new Path2D());
             let pointer = firstVisible;
+            let bandPointer = 0;
             for (let x = 0; x < heatWidth && scale > 0; x += 2) {
                 const time = from + ((x + 1) / heatWidth) * span;
+                if (time > liveEdge + 1) continue;
                 while (pointer < columns.length - 1 && columns[pointer + 1].time <= time) pointer += 1;
-                const column = columns[pointer];
-                if (!column || time > liveEdge + 1 || column.time > time + 1 || time - column.time > Math.max(hold, column.hold ?? 0)) continue;
+                let column = columns[pointer];
+                // What was recorded level by level wins; before it, the long history in bands.
+                if (!column || column.time > time + 1 || time - column.time > Math.max(hold, column.hold ?? 0)) {
+                    while (bandPointer < bands.length - 1 && bands[bandPointer + 1].time <= time) bandPointer += 1;
+                    column = bands[bandPointer];
+                    if (!column || column.time > time + 1 || time - column.time > column.hold) continue;
+                    bandsShown = true;
+                }
                 const halfStep = column.step / 2;
                 for (let row = 0; row < column.prices.length; row += 1) {
                     const price = column.prices[row];
@@ -4587,6 +4658,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 heatContext.fillStyle = HEAT_LEVELS[level];
                 heatContext.fill(shape);
             });
+            heatBands = bandsShown;
         }
         pen.fillStyle = HEAT_LEVELS[0];
         pen.fillRect(0, top, heatWidth, bottom - top);
@@ -4615,6 +4687,35 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             pen.lineWidth = 1;
             pen.stroke();
         }
+
+        // Price of the long history, where nothing finer was recorded.
+        const fineNear = (time) => {
+            let start = 0;
+            let end = columns.length;
+            while (start < end) {
+                const middle = (start + end) >> 1;
+                if (columns[middle].time < time - 60) start = middle + 1;
+                else end = middle;
+            }
+            return start < columns.length && columns[start].time <= time + 60;
+        };
+        const bandStride = Math.max(1, Math.floor(bands.length / heatWidth / 4));
+        pen.beginPath();
+        let previousBand = -Infinity;
+        for (let index = 0; index < bands.length; index += bandStride) {
+            const column = bands[index];
+            if (column.time < from - 300 || column.time > to) continue;
+            if (fineNear(column.time)) {
+                previousBand = -Infinity;
+                continue;
+            }
+            if (column.time - previousBand > 900 * bandStride) pen.moveTo(xOf(column.time), yOf(column.bid));
+            else pen.lineTo(xOf(column.time), yOf(column.bid));
+            previousBand = column.time;
+        }
+        pen.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        pen.lineWidth = 1;
+        pen.stroke();
 
         // Aggressive trades grouped over a few seconds: traded price line, then one bubble per group.
         const grouping = Math.max(1, Math.round(span / 300));
@@ -4731,7 +4832,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         for (let tick = 0; tick <= ticks; tick += 1) {
             const time = from + (tick / ticks) * span;
             const align = tick === 0 ? 'left' : tick === ticks ? 'right' : 'center';
-            write(clockOf(time, span < 900), flowClamp(xOf(time), 2, heatWidth - 2), bottom + 14, '#aaa1b3', align);
+            write(flowTimeLabel(time, span), flowClamp(xOf(time), 2, heatWidth - 2), bottom + 14, '#aaa1b3', align);
         }
 
         // Estimated liquidation levels: a model, kept in its own column so it cannot be mistaken for data.
@@ -4809,7 +4910,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const notes = [];
         if (status !== 'live') notes.push('reconnexion…');
         if (book.state.history === 'loading') notes.push('chargement de l’historique du carnet…');
+        else if (heatBands) notes.push(`détail par niveau depuis ${flowTimeLabel(since, span)} · avant : carnet des futures Binance par tranches de ±0,2 à 5 %, toutes les 5 min`);
         else if (since > from + span * 0.02) notes.push(book.state.history === 'none' ? `carnet enregistré depuis ${clockOf(since)} (pas d’historique serveur pour cette crypto)` : `carnet enregistré depuis ${clockOf(since)}`);
+        if (book.state.longHistory === 'loading' && from < Date.now() / 1000 - 86_400) notes.push('chargement de l’historique long…');
+        if (book.state.longHistory === 'error') notes.push('historique long indisponible, nouvel essai dans 2 min');
         if (threshold > 0) notes.push(`bulles ≥ ${flowMoney(threshold)}`);
         const note = notes.join(' · ');
         if (note) {
