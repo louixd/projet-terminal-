@@ -47,6 +47,7 @@ let orderType = 'market';
 const formatCurrency = new Intl.NumberFormat('fr-FR', {
     style: 'currency',
     currency: 'USD',
+    currencyDisplay: 'narrowSymbol',
     maximumFractionDigits: 2
 });
 const formatQuantity = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 });

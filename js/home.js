@@ -8,9 +8,10 @@ const accountIcon = document.getElementById('account-icon');
 const accountEditIndicator = document.getElementById('account-edit-indicator');
 const leaderboardList = document.getElementById('leaderboard-list');
 const leaderboardPeriodButtons = document.querySelectorAll('.card-10__filter-btn[data-period]');
-const leaderboardCurrency = new Intl.NumberFormat('en-US', {
+const leaderboardCurrency = new Intl.NumberFormat('fr-FR', {
     style: 'currency',
     currency: 'USD',
+    currencyDisplay: 'narrowSymbol',
     maximumFractionDigits: 2
 });
 let leaderboardRequestId = 0;

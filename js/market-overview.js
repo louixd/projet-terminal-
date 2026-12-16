@@ -20,7 +20,7 @@ const SENTIMENT_LABELS = { 'Extreme Fear': 'Peur extrême', Fear: 'Peur', Neutra
 
 const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 2 });
 const points = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const price = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: value < 1 ? 5 : value < 10 ? 4 : 2 }).format(value);
+const price = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: value < 1 ? 5 : value < 10 ? 4 : 2 }).format(value);
 const percent = (value, digits = 2) => `${value > 0 ? '+' : ''}${value.toFixed(digits).replace('.', ',')} %`;
 const tone = (value) => (value >= 0 ? 'is-positive' : 'is-negative');
 const chartUrl = (symbol) => `./graphique.html?symbol=${encodeURIComponent(symbol)}`;

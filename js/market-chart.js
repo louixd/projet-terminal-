@@ -2,6 +2,7 @@ import { supabase } from './supabase.js';
 import { openSymbolSearch } from './symbol-search.js';
 import { scheduleWorkspacePush } from './workspace-sync.js';
 import { createLiquidations, RECORDED_BASES } from './liquidations.js';
+import { setIcon } from './icons.js';
 import { createOrderBook } from './order-book.js';
 import { OPTION_CURRENCIES, loadOptionChain, computeGex } from './options-data.js';
 import { createFootprint, BIG_TRADE_FLOOR } from './footprint.js';
@@ -713,7 +714,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const toggle = document.createElement('button');
         toggle.type = 'button';
         toggle.className = 'chart-ohlc__toggle';
-        toggle.textContent = settings.legendCollapsed ? '▸' : '▾';
+        setIcon(toggle, settings.legendCollapsed ? 'right' : 'down');
         toggle.title = settings.legendCollapsed ? 'Afficher les indicateurs' : 'Replier les indicateurs';
         toggle.setAttribute('aria-label', toggle.title);
         toggle.setAttribute('aria-expanded', String(!settings.legendCollapsed));
@@ -974,7 +975,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         chart.applyOptions({
             layout: {
                 background: gradient ? { type: 'gradient', topColor: background, bottomColor: backgroundBottom } : { type: 'solid', color: background },
-                textColor: light ? '#1f2937' : '#aaa1b3'
+                textColor: light ? '#1f2937' : '#a0a5b0'
             },
             grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
             crosshair: { mode: crosshair === 'magnet' ? CrosshairMode.Magnet : CrosshairMode.Normal },
@@ -993,6 +994,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         });
         chart.priceScale('right').applyOptions({ mode: { normal: 0, log: 1, percent: 2 }[scale] ?? 0 });
         container.style.setProperty('--chart-background', background);
+        // The header sits on the chart, whose background is chosen apart from the site theme.
+        const [red, green, blue] = [1, 3, 5].map((index) => Number.parseInt(background.slice(index, index + 2), 16) || 0);
+        container.dataset.chartTone = red * 0.299 + green * 0.587 + blue * 0.114 > 140 ? 'light' : 'dark';
 
         const replaced = type === 'bars' || type === 'line' || type === 'area';
         const clear = 'rgba(0, 0, 0, 0)';
@@ -1057,7 +1061,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             rsiGuides.forEach((line) => paneSeries.rsi[0].removePriceLine(line));
             paneSeries.rsi[0].applyOptions({ color: rsi.color, lineWidth: rsi.width });
             paneSeries.rsi[0].setData(relativeStrength(candles, rsi.period));
-            rsiGuides = [rsi.overbought, 50, rsi.oversold].map((price) => paneSeries.rsi[0].createPriceLine({ price, color: hexToRgba(rsi.levelColor ?? '#aaa1b3', 0.45), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false }));
+            rsiGuides = [rsi.overbought, 50, rsi.oversold].map((price) => paneSeries.rsi[0].createPriceLine({ price, color: hexToRgba(rsi.levelColor ?? '#a0a5b0', 0.45), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false }));
         }
         if (paneSeries.macd) {
             const values = macdValues(candles, macd.fast, macd.slow, macd.signal);
@@ -1202,11 +1206,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
     };
 
-    const iconButton = (text, label, onClick) => {
+    const iconButton = (icon, label, onClick) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'chart-icon-button';
-        button.textContent = text;
+        setIcon(button, icon);
         button.title = label;
         button.setAttribute('aria-label', label);
         button.addEventListener('click', onClick);
@@ -1549,7 +1553,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const swatch = document.createElement('span');
             swatch.className = 'chart-legend__swatch';
             swatch.style.background = '#f59e0b';
-            row.append(swatch, compareText, iconButton('×', `Retirer la comparaison avec ${compare.symbol}`, () => setCompare('')));
+            row.append(swatch, compareText, iconButton('close', `Retirer la comparaison avec ${compare.symbol}`, () => setCompare('')));
             legend.append(row);
         }
         for (const entry of settings.customIndicators) {
@@ -1566,13 +1570,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             if (result?.error) {
                 const warning = document.createElement('span');
                 warning.className = 'chart-legend__error';
-                warning.textContent = '⚠ erreur';
+                warning.textContent = 'erreur';
                 warning.title = result.error;
                 row.append(warning);
             }
             row.append(
-                iconButton('⚙', `Paramètres : ${entry.name}`, () => openCustomSettings(entry)),
-                iconButton('×', `Retirer : ${entry.name}`, () => {
+                iconButton('gear', `Paramètres : ${entry.name}`, () => openCustomSettings(entry)),
+                iconButton('close', `Retirer : ${entry.name}`, () => {
                     entry.enabled = false;
                     persist();
                     scheduleCustom(true);
@@ -1600,8 +1604,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 swatch,
                 name,
                 summary,
-                iconButton('⚙', `Paramètres : ${definition.label}`, () => openIndicatorSettings(key)),
-                iconButton('×', `Retirer : ${definition.label}`, () => setIndicatorEnabled(key, false))
+                iconButton('gear', `Paramètres : ${definition.label}`, () => openIndicatorSettings(key)),
+                iconButton('close', `Retirer : ${definition.label}`, () => setIndicatorEnabled(key, false))
             );
             legend.append(row);
         }
@@ -1619,7 +1623,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             checkbox.checked = settings.indicators[key].enabled;
             checkbox.addEventListener('change', () => setIndicatorEnabled(key, checkbox.checked));
             label.append(checkbox, ` ${definition.label}`);
-            row.append(label, iconButton('⚙', `Paramètres : ${definition.label}`, () => openIndicatorSettings(key)));
+            row.append(label, iconButton('gear', `Paramètres : ${definition.label}`, () => openIndicatorSettings(key)));
             indicatorList.append(row);
         }
         const heading = document.createElement('p');
@@ -1642,7 +1646,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const text = document.createElement('span');
             text.textContent = ` ${entry.name}`;
             label.append(checkbox, text);
-            row.append(label, iconButton('⚙', `Paramètres : ${entry.name}`, () => openCustomSettings(entry)), iconButton('✎', `Modifier le code : ${entry.name}`, () => openCustomEditor(entry)));
+            row.append(label, iconButton('gear', `Paramètres : ${entry.name}`, () => openCustomSettings(entry)), iconButton('edit', `Modifier le code : ${entry.name}`, () => openCustomEditor(entry)));
             indicatorList.append(row);
         }
         const create = document.createElement('button');
@@ -1683,8 +1687,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const setLiveBadge = (state) => {
         liveBadge.dataset.state = state;
         liveBadge.textContent = state === 'polling' && closeOnlySeries
-            ? '● Clôtures quotidiennes'
-            : { live: '● Temps réel', polling: '● Actualisé toutes les 2 min', replay: '● Replay', off: '○ Hors ligne' }[state] ?? '';
+            ? 'Clôtures quotidiennes'
+            : { live: 'Temps réel', polling: 'Actualisé toutes les 2 min', replay: 'Replay', off: 'Hors ligne' }[state] ?? '';
     };
     // One-second candles of the 5 or 15 second candle being built, so the live stream can complete it.
     let liveSeconds = { time: 0, map: new Map() };
@@ -1771,7 +1775,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const updateReplayUi = () => {
         replayBar.hidden = !replay && !replayPicking;
         replayButton.setAttribute('aria-pressed', String(Boolean(replay) || replayPicking));
-        replayPlayButton.textContent = replay?.timer ? '⏸ Pause' : '▶ Lecture';
+        setIcon(replayPlayButton, replay?.timer ? 'pause' : 'play', replay?.timer ? 'Pause' : 'Lecture');
         replayPlayButton.disabled = !replay;
         container.querySelector('[data-replay-step]').disabled = !replay;
         replayInfo.textContent = replay
@@ -2714,7 +2718,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 entries.push([`${below ? 'Sell' : 'Buy'} stop à ${formatQuote(point.price)}`, () => onLimitOrder(below ? 'short' : 'long', roundPrice(point.price), symbol, 'stop')]);
             }
             if (!challenge && last > 0 && point.price > 0) {
-                entries.push([`🔔 Alerte de prix à ${formatQuote(point.price)}`, () => {
+                entries.push([`Alerte de prix à ${formatQuote(point.price)}`, () => {
                     try {
                         addAlert(symbol, roundPrice(point.price), last);
                         askNotifications();
@@ -2959,7 +2963,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.fillRect(left, a.y, right - left, b.y - a.y);
         context.fillStyle = hexToRgba(style.lossColor, style.fillOpacity);
         context.fillRect(left, a.y, right - left, stopY - a.y);
-        context.strokeStyle = '#aaa1b3';
+        context.strokeStyle = '#a0a5b0';
         context.lineWidth = 1;
         strokeLine({ x: left, y: a.y }, { x: right, y: a.y }, { style: 'solid' });
         const middle = (left + right) / 2;
@@ -3023,7 +3027,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             context.font = `${style.size}px Inter, system-ui, sans-serif`;
             const text = style.text || ' ';
             if (style.background) {
-                context.fillStyle = 'rgba(21, 17, 27, 0.8)';
+                context.fillStyle = 'rgba(16, 18, 22, 0.8)';
                 context.fillRect(a.x - 4, a.y - style.size - 2, context.measureText(text).width + 8, style.size + 8);
             }
             context.fillStyle = style.color;
@@ -3114,7 +3118,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             }
         }
         if (isSelected) {
-            context.fillStyle = '#15111b';
+            context.fillStyle = '#101216';
             context.strokeStyle = '#a78bfa';
             context.lineWidth = 2;
             for (const handle of handlesOf(shape)) {
@@ -3156,7 +3160,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const drawFootprint = (width, height) => {
         const config = settings.indicators.footprint;
         const notice = (text) => {
-            context.fillStyle = '#aaa1b3';
+            context.fillStyle = '#a0a5b0';
             context.fillText(text, width / 2 - context.measureText(text).width / 2, 46);
         };
         if (replay) return notice('Footprint : indisponible pendant le replay');
@@ -3355,7 +3359,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     // ── Shared helpers of the overlays below ──
     const plotArea = (width) => ({ plotWidth: width - (chart.priceScale('right').width() || 0), plotHeight: chart.panes()[0]?.getHeight?.() ?? chartHost.clientHeight });
     const overlayNote = (text, width, y) => {
-        context.fillStyle = '#aaa1b3';
+        context.fillStyle = '#a0a5b0';
         context.fillText(text, width / 2 - context.measureText(text).width / 2, y);
     };
     const visibleIndexes = () => {
@@ -3386,13 +3390,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const text = `Session : ${current.name} · ${current.key === 'off' ? 'Asie dans' : 'fin dans'} ${Math.floor(left / 3600)} h ${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}`;
             const textWidth = context.measureText(text).width;
             const x = plotWidth - textWidth - 12;
-            context.fillStyle = 'rgba(21, 17, 27, 0.78)';
+            context.fillStyle = 'rgba(16, 18, 22, 0.78)';
             context.fillRect(x - 20, 6, textWidth + 28, 19);
-            context.fillStyle = colors[current.key] ?? '#aaa1b3';
+            context.fillStyle = colors[current.key] ?? '#a0a5b0';
             context.beginPath();
             context.arc(x - 9, 15.5, 4, 0, Math.PI * 2);
             context.fill();
-            context.fillStyle = '#e9e4f0';
+            context.fillStyle = '#e6e8ed';
             context.fillText(text, x, 19.5);
         }
         if (!config.showBands && !config.showRange) return;
@@ -3500,7 +3504,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     context.fillStyle = hexToRgba(config.downColor, alpha);
                     context.fillRect(x + upWidth, top, downWidth, barHeight);
                 });
-                context.strokeStyle = hexToRgba('#aaa1b3', 0.35);
+                context.strokeStyle = hexToRgba('#a0a5b0', 0.35);
                 context.lineWidth = 1;
                 strokeLine({ x, y: 0 }, { x, y: plotHeight }, { style: 'dotted' });
                 const pocY = candleSeries.priceToCoordinate(profile.poc);
@@ -3515,7 +3519,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const nextRight = next ? candleX(next.last) : null;
             const end = next && nextRight != null ? nextRight + half : plotWidth;
             if (end <= start || start > plotWidth || end < 0) return;
-            for (const [name, level, tone] of [['POC', profile.poc, config.pocColor], ['VAH', profile.vah, '#aaa1b3'], ['VAL', profile.val, '#aaa1b3']]) {
+            for (const [name, level, tone] of [['POC', profile.poc, config.pocColor], ['VAH', profile.vah, '#a0a5b0'], ['VAL', profile.val, '#a0a5b0']]) {
                 const y = candleSeries.priceToCoordinate(level);
                 if (y == null) continue;
                 context.strokeStyle = hexToRgba(tone, 0.85);
@@ -3632,13 +3636,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.restore();
         context.textAlign = 'left';
         if (min > 0 && limits.factor < 1) {
-            context.fillStyle = '#aaa1b3';
+            context.fillStyle = '#a0a5b0';
             context.fillText(`Bulles ≥ ${flowMoney(min)} (seuil adapté à cette crypto)`, 8, plotHeight - 22);
         }
         if (bigAlertNote && Date.now() < bigAlertNote.until) {
             context.font = '700 12px Inter, system-ui, sans-serif';
             context.fillStyle = '#fde68a';
-            context.fillText(`⚠ ${bigAlertNote.text}`, width / 2 - context.measureText(`⚠ ${bigAlertNote.text}`).width / 2, 124);
+            context.fillText(bigAlertNote.text, width / 2 - context.measureText(bigAlertNote.text).width / 2, 124);
             context.font = '11px Inter, system-ui, sans-serif';
         }
         if (loading) overlayNote('Bulles : chargement de l’historique des transactions…', width, 106);
@@ -3745,7 +3749,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const text = getComputedStyle(chartHost).color;
         const note = (message) => {
             g.font = '11px Inter, system-ui, sans-serif';
-            g.fillStyle = '#aaa1b3';
+            g.fillStyle = '#a0a5b0';
             g.textAlign = 'center';
             g.fillText(message, paneWidth / 2, paneHeight / 2);
         };
@@ -3801,7 +3805,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 g.fillStyle = wall ? '#ffffff' : text;
                 g.fillText(bookAmount(level, config.unit), paneWidth * 0.68, baseline);
                 g.font = `${size}px Inter, system-ui, sans-serif`;
-                g.fillStyle = '#aaa1b3';
+                g.fillStyle = '#a0a5b0';
                 g.fillText(bookAmount({ usd: level.running, quantity: level.running }, config.unit), paneWidth - 8, baseline);
             });
         };
@@ -3814,15 +3818,15 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         g.fillText(formatQuote(mid), 8, centre + 5);
         g.font = '11px Inter, system-ui, sans-serif';
         g.textAlign = 'right';
-        g.fillStyle = '#aaa1b3';
-        g.fillText(`↕ ${formatQuote(spread)} · ${((spread / ladder.bid) * 100).toFixed(3).replace('.', ',')} %`, paneWidth - 8, centre + 4);
+        g.fillStyle = '#a0a5b0';
+        g.fillText(`Écart ${formatQuote(spread)} · ${((spread / ladder.bid) * 100).toFixed(3).replace('.', ',')} %`, paneWidth - 8, centre + 4);
         if (tapeHeight > 0) {
             const floor = limits ? limits.min || scaledThreshold(100000, limits.factor) : null;
-            g.fillStyle = hexToRgba('#aaa1b3', 0.25);
+            g.fillStyle = hexToRgba('#a0a5b0', 0.25);
             g.fillRect(0, ladderHeight, paneWidth, 1);
             g.font = '10px Inter, system-ui, sans-serif';
             g.textAlign = 'left';
-            g.fillStyle = '#aaa1b3';
+            g.fillStyle = '#a0a5b0';
             g.fillText(floor == null ? 'Transactions : chargement…' : `Transactions ≥ ${flowMoney(floor)}`, 8, ladderHeight + 13);
             if (floor != null) {
                 const all = footprint.bigTrades();
@@ -3835,7 +3839,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     const tone = trade[3] === 1 ? config.askColor : config.bidColor;
                     g.font = '11px Inter, system-ui, sans-serif';
                     g.textAlign = 'left';
-                    g.fillStyle = '#aaa1b3';
+                    g.fillStyle = '#a0a5b0';
                     g.fillText(clockOf(trade[0], true), 8, baseline);
                     g.fillStyle = tone;
                     g.textAlign = 'right';
@@ -3846,7 +3850,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 }
                 if (line === 0) {
                     g.textAlign = 'left';
-                    g.fillStyle = '#aaa1b3';
+                    g.fillStyle = '#a0a5b0';
                     g.fillText(footprint.state.loading ? 'chargement…' : 'aucune pour le moment', 8, ladderHeight + 28);
                 }
             }
@@ -3874,11 +3878,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         context.beginPath();
         context.rect(0, top, plotWidth, plotHeight - top);
         context.clip();
-        context.fillStyle = hexToRgba(settings.chart.background ?? '#15111b', 0.86);
+        context.fillStyle = hexToRgba(settings.chart.background ?? '#101216', 0.86);
         context.fillRect(0, top, plotWidth, plotHeight - top);
         context.font = `${size}px Inter, system-ui, sans-serif`;
         context.textAlign = 'left';
-        context.fillStyle = '#aaa1b3';
+        context.fillStyle = '#a0a5b0';
         labels.forEach((label, row) => context.fillText(label, 4, top + (row + 1) * rowHeight - 2));
         const spacing = chart.timeScale().options().barSpacing;
         if (spacing < size * 3.4) {
@@ -3907,10 +3911,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             }
             const price = candle.close || 1;
             const cells = [
-                [statNumber(candle.volume ?? 0), '#d6d0dd'],
-                delta == null ? ['—', '#aaa1b3'] : [statNumber(delta), delta >= 0 ? config.upColor : config.downColor],
-                extremes ? [statNumber(extremes.max / price), config.upColor] : ['—', '#aaa1b3'],
-                extremes ? [statNumber(extremes.min / price), config.downColor] : ['—', '#aaa1b3']
+                [statNumber(candle.volume ?? 0), '#d2d5dc'],
+                delta == null ? ['—', '#a0a5b0'] : [statNumber(delta), delta >= 0 ? config.upColor : config.downColor],
+                extremes ? [statNumber(extremes.max / price), config.upColor] : ['—', '#a0a5b0'],
+                extremes ? [statNumber(extremes.min / price), config.downColor] : ['—', '#a0a5b0']
             ];
             cells.forEach(([value, tone], row) => {
                 context.fillStyle = tone;
@@ -3941,7 +3945,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             context.moveTo(0, Math.round(y) + 0.5);
             context.lineTo(plotWidth, Math.round(y) + 0.5);
             context.stroke();
-            const label = `🔔 ${alert.direction === 'above' ? '≥' : '≤'} ${formatQuote(alert.price)}`;
+            const label = `Alerte ${alert.direction === 'above' ? '≥' : '≤'} ${formatQuote(alert.price)}`;
             const labelWidth = context.measureText(label).width + 10;
             context.fillStyle = 'rgba(245, 158, 11, 0.9)';
             context.fillRect(8, y - 16, labelWidth, 15);
@@ -4111,7 +4115,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                         context.fillRect(x, top, Math.max(1, slots.length * column), Math.max(1, height - 1));
                     }
                 });
-                context.strokeStyle = hexToRgba('#aaa1b3', 0.35);
+                context.strokeStyle = hexToRgba('#a0a5b0', 0.35);
                 context.lineWidth = 1;
                 strokeLine({ x, y: 0 }, { x, y: plotHeight }, { style: 'dotted' });
                 if (config.showInitial) {
@@ -4189,13 +4193,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         pen.clearRect(0, 0, paneWidth, paneHeight);
         pen.font = '11px Inter, system-ui, sans-serif';
         const base = cryptoBase(symbol);
-        const write = (text, x, y, tone = '#aaa1b3', align = 'left') => {
+        const write = (text, x, y, tone = '#a0a5b0', align = 'left') => {
             pen.fillStyle = tone;
             pen.textAlign = align;
             pen.fillText(text, x, y);
             pen.textAlign = 'left';
         };
-        write(`GEX · ${base ?? symbol}`, 8, 16, '#e9e4f0');
+        write(`GEX · ${base ?? symbol}`, 8, 16, '#e6e8ed');
         if (!OPTION_CURRENCIES.includes(base)) return write('BTC et ETH uniquement (options Deribit)', 8, 36);
         if (gexState.currency !== base || gexState.scope !== config.expiry) gexState = { currency: base, scope: config.expiry, data: null, loadedAt: 0, loading: false, failed: false };
         if (!gexState.loading && Date.now() - gexState.loadedAt > 60000) {
@@ -4244,7 +4248,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         pen.lineTo(centre, plotHeight);
         pen.stroke();
         const levels = [
-            [candles.at(-1)?.close ?? null, '#e9e4f0', 'Cours', 'left'],
+            [candles.at(-1)?.close ?? null, '#e6e8ed', 'Cours', 'left'],
             [gex.flip, config.flipColor, `Bascule ${gex.flip == null ? '' : formatQuote(gex.flip)}`, 'left'],
             [gex.callWall, config.callColor, `Mur de calls ${gex.callWall == null ? '' : formatQuote(gex.callWall)}`, 'right'],
             [gex.putWall, config.putColor, `Mur de puts ${gex.putWall == null ? '' : formatQuote(gex.putWall)}`, 'left']
@@ -4506,7 +4510,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         pen.setTransform(ratio, 0, 0, ratio, 0, 0);
         pen.clearRect(0, 0, paneWidth, paneHeight);
         pen.font = '11px Inter, system-ui, sans-serif';
-        const write = (text, x, y, tone = '#aaa1b3', align = 'left') => {
+        const write = (text, x, y, tone = '#a0a5b0', align = 'left') => {
             pen.fillStyle = tone;
             pen.textAlign = align;
             pen.fillText(text, x, y);
@@ -4849,7 +4853,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         for (let tick = 0; tick <= ticks; tick += 1) {
             const time = from + (tick / ticks) * span;
             const align = tick === 0 ? 'left' : tick === ticks ? 'right' : 'center';
-            write(flowTimeLabel(time, span), flowClamp(xOf(time), 2, heatWidth - 2), bottom + 14, '#aaa1b3', align);
+            write(flowTimeLabel(time, span), flowClamp(xOf(time), 2, heatWidth - 2), bottom + 14, '#a0a5b0', align);
         }
 
         // Liquidity profile: the orders that rested at each price on average over the period on screen,
@@ -4888,7 +4892,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     pen.fillRect(left, busiest * 2, profileWidth, 2);
                 }
             }
-            write('Profil', left + profileWidth / 2, bottom + 14, '#aaa1b3', 'center');
+            write('Profil', left + profileWidth / 2, bottom + 14, '#a0a5b0', 'center');
         }
 
         // Current book: resting bids and asks per price level.
@@ -4905,7 +4909,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 pen.fillStyle = hexToRgba(current.sizes[row] > 0 ? config.buyColor : config.sellColor, 0.8);
                 pen.fillRect(left + 2, upper, (Math.abs(current.sizes[row]) / current.max) * (ladderWidth - 4), Math.max(1, lower - upper - 0.5));
             }
-            write('Carnet', left + ladderWidth / 2, bottom + 14, '#aaa1b3', 'center');
+            write('Carnet', left + ladderWidth / 2, bottom + 14, '#a0a5b0', 'center');
         }
 
         // Price axis, with the current price in a tag.
@@ -4916,10 +4920,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             if (y < top + 8 || y > bottom - 4) continue;
             pen.fillStyle = 'rgba(255, 255, 255, 0.07)';
             pen.fillRect(0, Math.round(y), heatWidth, 1);
-            write(formatQuote(price), paneWidth - 4, y + 4, '#aaa1b3', 'right');
+            write(formatQuote(price), paneWidth - 4, y + 4, '#a0a5b0', 'right');
         }
         if (priceY >= top && priceY <= bottom) {
-            pen.fillStyle = '#e9e4f0';
+            pen.fillStyle = '#e6e8ed';
             pen.fillRect(axisLeft, priceY - 9, axisWidth, 18);
             pen.font = '700 11px Inter, system-ui, sans-serif';
             write(formatQuote(lastPrice), paneWidth - 4, priceY + 4, '#0b0e14', 'right');
@@ -5005,7 +5009,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         if (config.showTotals) {
             const recorded = RECORDED_BASES.includes(cryptoBase(symbol));
             const text = `Liquidations sur 1 h (Binance + Bybit) · longs ${flowMoney(longs)} · shorts ${flowMoney(shorts)}${status === 'live' ? '' : ' · connexion…'}${recorded ? '' : ' · reçues depuis l’ouverture de la page (pas d’historique pour cette crypto)'}`;
-            context.fillStyle = '#aaa1b3';
+            context.fillStyle = '#a0a5b0';
             context.fillText(text, 8, plotHeight - 8);
         }
         return null;
@@ -5062,7 +5066,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 if (position.take_profit_price == null) tag.append(tagButton('+ TP', 'Ajouter un take profit : objectif de gain, à 1 % du cours, à glisser ensuite', 'trade-tag__button--tp', () => addLevel(position, 'tp')));
                 if (position.stop_loss_price == null) tag.append(tagButton('+ SL', 'Ajouter un stop loss : limite de perte, à 1 % du cours, à glisser ensuite', 'trade-tag__button--sl', () => addLevel(position, 'sl')));
                 const armed = closeArmed.id === position.id;
-                tag.append(tagButton(armed ? 'Confirmer la fermeture' : '✕ Fermer', 'Fermer cette position au prix du marché', `trade-tag__button--close${armed ? ' is-armed' : ''}`, () => {
+                tag.append(tagButton(armed ? 'Confirmer la fermeture' : 'Fermer', 'Fermer cette position au prix du marché', `trade-tag__button--close${armed ? ' is-armed' : ''}`, () => {
                     if (closeArmed.id === position.id) {
                         window.clearTimeout(closeArmed.timer);
                         closeArmed = { id: null, timer: null };
@@ -5074,7 +5078,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                     renderTradeTags();
                 }));
             } else if (line.kind === 'tp' || line.kind === 'sl') {
-                tag.append(tagButton('✕', line.kind === 'tp' ? 'Retirer le take profit' : 'Retirer le stop loss', 'trade-tag__button--remove', () => setLevel(position, line.kind, null)));
+                tag.append(tagButton('×', line.kind === 'tp' ? 'Retirer le take profit' : 'Retirer le stop loss', 'trade-tag__button--remove', () => setLevel(position, line.kind, null)));
             } else {
                 continue;
             }
@@ -5110,7 +5114,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 const reward = direction * ((line.kind === 'tp' ? price : Number(other)) - entry);
                 const risk = direction * (entry - (line.kind === 'tp' ? Number(other) : price));
                 const ratio = other != null && reward > 0 && risk > 0 ? ` · R/R ${(reward / risk).toFixed(2).replace('.', ',')}` : '';
-                label = `⇕ ${line.kind === 'tp' ? 'Take profit' : 'Stop loss'} · ${formatQuote(price)} · ${signedMoney(result)}${ratio}`;
+                label = `${line.kind === 'tp' ? 'Take profit' : 'Stop loss'} · ${formatQuote(price)} · ${signedMoney(result)}${ratio}`;
             }
             if (text.textContent !== label) text.textContent = label;
         }
@@ -5228,7 +5232,8 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
     const renderWatch = () => {
         if (!watchPanel) return;
-        const toggle = menuElement('button', 'chart-tool watch-panel__toggle', isWatched(symbol) ? `★ Retirer ${symbol} de la liste` : `☆ Ajouter ${symbol} à la liste`);
+        const toggle = menuElement('button', 'chart-tool watch-panel__toggle', null);
+        setIcon(toggle, isWatched(symbol) ? 'starFilled' : 'star', isWatched(symbol) ? `Retirer ${symbol} de la liste` : `Ajouter ${symbol} à la liste`);
         toggle.addEventListener('click', () => toggleWatched(symbol));
         const rows = readWatchlist().map((item) => {
             const row = menuElement('div', `watch-row${item === symbol ? ' is-current' : ''}`);
@@ -5545,7 +5550,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 renderIndicatorList();
                 applyInterval(template.interval);
             });
-            row.append(apply, iconButton('×', `Supprimer le modèle ${name}`, () => {
+            row.append(apply, iconButton('close', `Supprimer le modèle ${name}`, () => {
                 delete settings.templates[name];
                 persist();
                 renderTemplates();

@@ -13,7 +13,7 @@ function applyTheme(theme) {
         document.head.append(themeColor);
     }
 
-    themeColor.content = theme === 'light' ? '#f1eef5' : '#15111b';
+    themeColor.content = theme === 'light' ? '#f1f2f5' : '#101216';
 }
 
 export function getTheme() {

@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Jeux de trading sur de vrais graphiques : devine la suite, défi du jour et duels en temps réel, sans argent réel.">
-  <meta name="theme-color" content="#15111b">
-  <title>Jeux — Tradio</title>
+  <meta name="description" content="Exercices de trading sur de vrais graphiques : devine la suite, défi du jour et duels en temps réel, sans argent réel.">
+  <meta name="theme-color" content="#101216">
+  <title>Entraînement — Tradio</title>
   <script src="../js/theme-init.js"></script>
   <link rel="stylesheet" href="../css/app.css">
 </head>
@@ -17,7 +17,7 @@
       <a class="app-bar__link" href="./marches.html">Marchés</a>
       <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
       <a class="app-bar__link" href="./propfirm.html">Prop firms</a>
-      <a class="app-bar__link" href="./jeux.html" aria-current="page">Jeux</a>
+      <a class="app-bar__link" href="./jeux.html" aria-current="page">Entraînement</a>
       <a class="app-bar__link" href="./profile.html">Mon profil</a>
     </nav>
     <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
@@ -26,10 +26,10 @@
   <main class="page">
     <div class="page__header">
       <div>
-        <h1>Jeux</h1>
+        <h1>Entraînement</h1>
         <p>De vrais graphiques, aucun argent réel.</p>
       </div>
-      <div class="tabs" role="tablist" aria-label="Jeux">
+      <div class="tabs" role="tablist" aria-label="Exercices">
         <button class="tab" type="button" role="tab" data-game="guess" aria-selected="true">Devine la suite</button>
         <button class="tab" type="button" role="tab" data-game="daily" aria-selected="false">Défi du jour</button>
         <button class="tab" type="button" role="tab" data-game="duel" aria-selected="false">Duels</button>
@@ -37,7 +37,7 @@
     </div>
 
     <section id="game-guess" class="game" role="tabpanel">
-      <div class="grid grid--metrics" aria-label="Score">
+      <div class="grid grid--metrics" aria-label="Résultats">
         <div class="card metric"><span>Bonnes réponses</span><strong id="guess-score" data-no-translate>0 / 0</strong></div>
         <div class="card metric"><span>Série en cours</span><strong id="guess-streak" data-no-translate>0</strong></div>
         <div class="card metric"><span>Meilleure série</span><strong id="guess-best" data-no-translate>0</strong></div>
@@ -77,7 +77,7 @@
           <button class="button button--primary" type="submit">Valider ma réponse</button>
         </form>
         <p id="daily-guest" class="toolbar" hidden>
-          <a class="button button--primary" href="./login.html?next=jeux.html">Se connecter pour jouer</a>
+          <a class="button button--primary" href="./login.html?next=jeux.html">Se connecter pour participer</a>
         </p>
         <p class="note">Le même graphique pour tout le monde, un seul essai par jour. Tu entres au dernier prix affiché : le résultat vaut −1 R au stop, objectif ÷ stop à l’objectif, sinon le résultat en cours après 40 bougies. Si une bougie touche les deux niveaux, le stop compte. Nouveau défi chaque jour à minuit UTC.</p>
       </div>

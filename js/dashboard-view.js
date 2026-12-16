@@ -1,7 +1,7 @@
 import { renderHistoryCharts } from './history-charts.js';
 
-const currency = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
-const priceFormat = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: Math.abs(Number(value)) < 10 ? 5 : 2 }).format(Number(value));
+const currency = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2 });
+const priceFormat = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: Math.abs(Number(value)) < 10 ? 5 : 2 }).format(Number(value));
 const quantity = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 });
 const dateTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const signed = (value) => `${Number(value) > 0 ? '+' : ''}${currency.format(Number(value))}`;

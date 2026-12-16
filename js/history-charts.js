@@ -7,7 +7,7 @@ const charts = new WeakMap();
 
 const baseOptions = {
     autoSize: true,
-    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#aaa1b3', attributionLogo: false },
+    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#a0a5b0', attributionLogo: false },
     grid: { vertLines: { color: 'rgba(148, 163, 184, 0.08)' }, horzLines: { color: 'rgba(148, 163, 184, 0.08)' } },
     rightPriceScale: { borderVisible: false },
     timeScale: { borderVisible: false, timeVisible: true },
@@ -97,7 +97,7 @@ export const renderHistoryCharts = ({ equityHost, pnlHost, history, initialBalan
     const area = equityChart.addSeries(AreaSeries, {
         lineColor: rising ? UP : DOWN,
         topColor: rising ? 'rgba(52, 211, 153, 0.28)' : 'rgba(248, 113, 113, 0.28)',
-        bottomColor: 'rgba(21, 17, 27, 0)',
+        bottomColor: 'rgba(16, 18, 22, 0)',
         lineWidth: 2,
         priceLineVisible: false
     });

@@ -45,7 +45,7 @@ for (const [part, label] of PARTS) {
 const exit = document.createElement('button');
 exit.type = 'button';
 exit.className = 'full-bar__button full-bar__button--exit';
-exit.textContent = '✕ Quitter';
+exit.textContent = 'Quitter';
 exit.title = 'Quitter le plein écran (Maj + F)';
 bar.append(exit);
 document.body.append(bar);

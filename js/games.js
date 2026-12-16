@@ -14,12 +14,12 @@ const tone = (node, value) => {
     node.classList.toggle('is-negative', value < 0);
 };
 const dateOnly = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'UTC' });
-const priceFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+const priceFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2 });
 
 async function arena(body) {
     const { data, error } = await supabase.functions.invoke('arena', { body });
     if (error) {
-        let message = 'Les jeux sont indisponibles pour le moment.';
+        let message = 'Les exercices sont indisponibles pour le moment.';
         if (error.context instanceof Response) {
             try {
                 const payload = await error.context.clone().json();
@@ -227,7 +227,7 @@ async function newGuess() {
             candles: rows.map((row) => [...[1, 2, 3, 4].map((column) => Number(row[column]) * scale), Number(row[5]) / topVolume * 1000])
         };
         renderGuess();
-        guessStatus.textContent = 'À toi de jouer.';
+        guessStatus.textContent = 'Analyse le graphique, puis réponds.';
         guessUp.disabled = guessDown.disabled = false;
     } catch (error) {
         console.error('Unable to load a chart for the guessing game:', error);
@@ -253,7 +253,7 @@ function answerGuess(choice) {
     renderGuess();
 
     const verdict = element('strong', right ? 'is-positive' : 'is-negative', right ? 'Bonne réponse.' : 'Raté.');
-    const detail = element('span', '', ` ${guessRound.pair} · ${signed(move, 2, '%')} · ${dateOnly.format(guessRound.from)} → ${dateOnly.format(guessRound.to)} · `);
+    const detail = element('span', '', ` ${guessRound.pair} · ${signed(move, 2, '%')} · ${dateOnly.format(guessRound.from)} – ${dateOnly.format(guessRound.to)} · `);
     detail.dataset.noTranslate = '';
     guessStatus.replaceChildren(verdict, detail, element('span', '', `bougies de ${guessRound.label}`));
     guessUp.hidden = guessDown.hidden = true;
@@ -321,7 +321,7 @@ function showDaily(view) {
     if (view.entry) {
         const result = element('strong', view.entry.result_r > 0 ? 'is-positive' : view.entry.result_r < 0 ? 'is-negative' : '', signed(view.entry.result_r, 2, 'R'));
         result.dataset.noTranslate = '';
-        const detail = element('span', '', ` · ${view.reveal.pair} · ${dateOnly.format(new Date(view.reveal.from))} → ${dateOnly.format(new Date(view.reveal.to))}`);
+        const detail = element('span', '', ` · ${view.reveal.pair} · ${dateOnly.format(new Date(view.reveal.from))} – ${dateOnly.format(new Date(view.reveal.to))}`);
         detail.dataset.noTranslate = '';
         dailyStatus.replaceChildren(element('span', '', 'Ton résultat du jour : '), result, detail);
         byId('daily-board').replaceChildren(...view.board.map((row) => {

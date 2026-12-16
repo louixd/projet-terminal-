@@ -2,7 +2,7 @@
     width: min(100%, 64rem);
     padding: clamp(1.25rem, 3vw, 2rem);
     border-color: #40354c;
-    background: #211b29;
+    background: #17191f;
     box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 28%);
     --profile-accent: var(--accent-strong);
     --profile-accent-hover: var(--accent);
@@ -47,7 +47,7 @@
     margin: 0 0 0.45rem;
     color: #b6b6b6;
     font-size: 0.7rem;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.12em;
 }
 
@@ -150,9 +150,9 @@
     gap: 1rem;
     padding: 0.75rem 0.9rem;
     border: 1px solid var(--profile-border);
-    border-radius: 0.65rem;
+    border-radius: 6px;
     color: var(--profile-text);
-    background: #30283a;
+    background: #292c35;
     cursor: pointer;
 }
 
@@ -183,7 +183,7 @@
     position: absolute;
     inset: 0;
     border-radius: 999px;
-    background: #51465d;
+    background: #3d424e;
     transition: background-color 160ms ease;
 }
 
@@ -230,7 +230,7 @@
     height: 6.5rem;
     place-items: center;
     overflow: hidden;
-    border: 2px solid #51465d;
+    border: 2px solid #3d424e;
     border-radius: 50%;
     color: #aaa;
     background: var(--profile-photo-bg);
@@ -256,7 +256,7 @@
 
 .profile-photo-details small,
 .profile-field small {
-    color: #b2a8ba;
+    color: #a0a5b0;
     font-size: 0.8rem;
 }
 
@@ -288,15 +288,15 @@
 }
 
 .profile-field label {
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .profile-field input {
     width: 100%;
     min-height: 3rem;
     padding: 0.8rem 0.9rem;
-    border: 1px solid #51465d;
-    border-radius: 0.65rem;
+    border: 1px solid #3d424e;
+    border-radius: 6px;
     outline: none;
     color: var(--profile-text);
     background: var(--profile-field-bg);
@@ -319,10 +319,10 @@
     justify-content: center;
     padding: 0.7rem 1rem;
     border: 1px solid transparent;
-    border-radius: 0.6rem;
+    border-radius: 6px;
     font: inherit;
     font-size: 0.9rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.25;
     text-align: center;
     text-decoration: none;
@@ -346,9 +346,9 @@
 }
 
 .profile-container .profile-button--secondary {
-    border-color: #51465d;
+    border-color: #3d424e;
     color: #f5f5f5;
-    background: #30283a;
+    background: #292c35;
 }
 
 .profile-container .profile-button--secondary:hover {
@@ -454,7 +454,7 @@
 }
 
 .profile-container small {
-    color: #b2a8ba;
+    color: #a0a5b0;
 }
 
 html[data-theme="light"] {
@@ -462,15 +462,15 @@ html[data-theme="light"] {
 }
 
 html[data-theme="light"] body {
-    color: #2c2533;
-    background: #f1eef5;
+    color: #1f232b;
+    background: #f1f2f5;
 }
 
 html[data-theme="light"] .profile-container {
-    border-color: #ded7e6;
-    color: #2c2533;
+    border-color: #d8dce3;
+    color: #1f232b;
     background: #fff;
-    box-shadow: 0 1.25rem 3rem rgb(39 24 54 / 10%);
+    box-shadow: 0 1.25rem 3rem rgb(16 18 22 / 10%);
     --profile-accent: var(--accent-strong);
     --profile-accent-hover: var(--accent);
     --profile-border: var(--border);
@@ -493,7 +493,7 @@ html[data-theme="light"] .profile-heading .profile-eyebrow {
 }
 
 html[data-theme="light"] .profile-field input {
-    border-color: #d7cfdf;
+    border-color: #ccd1da;
 }
 
 html[data-theme="light"] .profile-field input[readonly] {
@@ -507,7 +507,7 @@ html[data-theme="light"] .profile-field input:focus-visible {
 }
 
 html[data-theme="light"] .profile-photo-preview {
-    border-color: #d7cfdf;
+    border-color: #ccd1da;
     color: #746a7c;
 }
 
@@ -518,8 +518,8 @@ html[data-theme="light"] .profile-container small {
 }
 
 html[data-theme="light"] .profile-container .profile-button--secondary {
-    border-color: #d7cfdf;
-    color: #3c3148;
+    border-color: #ccd1da;
+    color: #353a45;
     background: #f2edf7;
 }
 
@@ -543,8 +543,8 @@ html[data-theme="light"] .profile-container .profile-button--reset {
 }
 
 html[data-theme="light"] .profile-theme-setting {
-    border-color: #ded7e6;
-    color: #3c3148;
+    border-color: #d8dce3;
+    color: #353a45;
     background: #f7f3fa;
 }
 
@@ -556,6 +556,6 @@ html[data-theme="light"] .profile-theme-switch input:checked + .profile-theme-sw
     background: #7c3aed;
 }
 
-.language-select { padding: 6px 10px; border: 1px solid #36303d; border-radius: 8px; background: #1f1a27; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.language-select { padding: 6px 10px; border: 1px solid #2d313a; border-radius: 8px; background: #1f1a27; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .language-select:hover, .language-select:focus-visible { border-color: #8b5cf6; outline: none; }
-:root[data-theme="light"] .language-select { background: #fff; border-color: #ded7e6; }
+:root[data-theme="light"] .language-select { background: #fff; border-color: #d8dce3; }

@@ -33,9 +33,9 @@ export const CHART_DEF = {
             { value: 'line', label: 'Ligne' },
             { value: 'area', label: 'Aire' }
         ]),
-        color('background', 'Fond', '#15111b'),
+        color('background', 'Fond', '#101216'),
         toggle('gradient', 'Fond en dégradé', false),
-        color('backgroundBottom', 'Bas du dégradé', '#251f2e'),
+        color('backgroundBottom', 'Bas du dégradé', '#1f2229'),
         color('up', 'Corps haussier', '#34d399'),
         color('down', 'Corps baissier', '#f87171'),
         color('borderUp', 'Bordure haussière', '#34d399'),
@@ -139,7 +139,7 @@ export const INDICATOR_DEFS = {
             color('color', 'Couleur', '#a78bfa'),
             number('overbought', 'Surachat', 70, 50, 100),
             number('oversold', 'Survente', 30, 0, 50),
-            color('levelColor', 'Couleur des niveaux', '#aaa1b3'),
+            color('levelColor', 'Couleur des niveaux', '#a0a5b0'),
             lineWidth(1)
         ]
     },
@@ -450,7 +450,7 @@ export const INDICATOR_DEFS = {
             toggle('showOpen', 'Ouverture du jour', true),
             toggle('showWeek', 'Plus haut et plus bas de la semaine précédente', true),
             color('color', 'Veille', '#facc15'),
-            color('openColor', 'Ouverture du jour', '#aaa1b3'),
+            color('openColor', 'Ouverture du jour', '#a0a5b0'),
             color('weekColor', 'Semaine précédente', '#fb923c'),
             lineWidth(1)
         ]
@@ -577,7 +577,7 @@ export const TOOL_DEFS = {
         label: 'Texte',
         params: [
             { key: 'text', label: 'Texte', type: 'text', default: 'Note' },
-            color('color', 'Couleur', '#f2eef6'),
+            color('color', 'Couleur', '#eceef2'),
             number('size', 'Taille', 14, 8, 40),
             toggle('background', 'Fond', true)
         ]
@@ -616,7 +616,7 @@ export const defaultsOf = (definition) => Object.fromEntries(definition.params.m
 
 // ── Colour choice: ready-made swatches first, then the user's own colours (picker or #code) ──
 const COLOR_PRESETS = [
-    '#ffffff', '#d1d4dc', '#9598a1', '#5d606b', '#2a2e39', '#15111b', '#0b0e14', '#000000',
+    '#ffffff', '#d1d4dc', '#9598a1', '#5d606b', '#2a2e39', '#101216', '#0b0e14', '#000000',
     '#26a69a', '#34d399', '#22c55e', '#2dd4bf', '#38bdf8', '#60a5fa', '#2962ff', '#8b5cf6',
     '#ef5350', '#f87171', '#f23645', '#fb923c', '#f59e0b', '#facc15', '#f472b6', '#a78bfa'
 ];
@@ -749,6 +749,8 @@ export const loadSettings = () => {
         key,
         { ...(withEnabled ? { enabled: definition.enabled } : {}), ...defaultsOf(definition), ...saved[key] }
     ]));
+    // The former default background, saved with the settings, follows the current one.
+    if (stored.chart?.background === '#15111b') stored.chart.background = CHART_DEF.params.find((param) => param.key === 'background').default;
     return {
         chart: { ...defaultsOf(CHART_DEF), ...stored.chart, ...(stored.zoneVersion === 2 ? {} : { timezone: 'ny' }) },
         zoneVersion: 2,

@@ -3,17 +3,17 @@
  * One background, three surface levels, one accent used sparingly, and green / red
  * reserved for rising and falling prices. Text colours meet WCAG AA on every surface.
  */
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
   color-scheme: dark;
-  --bg: #15111b;
-  --surface: #1c1724;
-  --surface-2: #251f2e;
-  --surface-3: #2f2839;
-  --border: #36303d;
-  --text: #f2eef6;
-  --muted: #aaa1b3;
+  --bg: #101216;
+  --surface: #17191f;
+  --surface-2: #1f2229;
+  --surface-3: #292c35;
+  --border: #2d313a;
+  --text: #eceef2;
+  --muted: #a0a5b0;
   --accent: #8b5cf6;
   --accent-strong: #7c3aed;
   --accent-text: #b79cfb;
@@ -22,9 +22,9 @@
   --up: #34d399;
   --down: #f87171;
 
-  --radius-s: 8px;
-  --radius-m: 12px;
-  --radius-l: 16px;
+  --radius-s: 5px;
+  --radius-m: 8px;
+  --radius-l: 10px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -32,24 +32,24 @@
   --space-5: 24px;
   --space-6: 40px;
   --space-7: 64px;
-  --font: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --shadow: 0 16px 40px -24px rgba(0, 0, 0, 0.7);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f4f9;
+  --bg: #f5f6f8;
   --surface: #ffffff;
-  --surface-2: #eeeaf3;
-  --surface-3: #e4deec;
-  --border: #ded7e6;
-  --text: #2d2635;
-  --muted: #5b5266;
+  --surface-2: #eceef2;
+  --surface-3: #dfe2e8;
+  --border: #d8dce3;
+  --text: #1f232b;
+  --muted: #535965;
   --accent: #6d28d9;
   --accent-strong: #6d28d9;
   --accent-text: #6d28d9;
   --accent-soft: #6d28d9;
   --up: #047857;
   --down: #b91c1c;
-  --shadow: 0 16px 40px -28px rgba(45, 38, 53, 0.35);
+  --shadow: 0 16px 40px -28px rgba(16, 18, 22, 0.35);
 }

@@ -25,7 +25,7 @@ export const TEMPLATE = `indicator({
     return {
       plots: [
         { type: 'line', values: ta.sma(closes, inputs.fast), color: inputs.color },
-        { type: 'line', values: ta.sma(closes, inputs.slow), color: '#aaa1b3' }
+        { type: 'line', values: ta.sma(closes, inputs.slow), color: '#a0a5b0' }
       ]
     };
   }
@@ -238,7 +238,7 @@ export const validateResult = (result, length) => {
         if (plot.type === 'band') return { type: 'band', title, upper: series(plot.upper, length, `${label} (upper)`), lower: series(plot.lower, length, `${label} (lower)`), color: color(plot.color), opacity: Math.min(0.6, Math.max(0.02, Number(plot.opacity) || 0.12)) };
         if (plot.type === 'hline') {
             if (!Number.isFinite(plot.value)) throw new Error(`${label} : « value » doit être un nombre.`);
-            return { type: 'hline', title, value: plot.value, color: color(plot.color, '#aaa1b3') };
+            return { type: 'hline', title, value: plot.value, color: color(plot.color, '#a0a5b0') };
         }
         if (plot.type === 'markers') {
             if (!Array.isArray(plot.markers)) throw new Error(`${label} : « markers » doit être un tableau.`);

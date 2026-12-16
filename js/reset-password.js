@@ -50,7 +50,7 @@ form.addEventListener('submit', async (event) => {
 
         message.textContent = error instanceof Error
             ? error.message
-            : 'Impossible de modifier le mot de passe. Veuillez réessayer.';
+            : 'Impossible de modifier le mot de passe. Réessaie.';
 
     }
 

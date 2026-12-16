@@ -16,7 +16,7 @@ export const HistogramSeries = 'histogram';
 const DASHES = { 0: [], 1: [2, 3], 2: [6, 4], 3: [10, 6], 4: [2, 8] };
 const TIME_AXIS = 26;
 const MIN_AXIS = 62;
-const FONT = '11px "Nunito", system-ui, sans-serif';
+const FONT = '11px Inter, system-ui, sans-serif';
 
 const DEFAULTS = {
     candlestick: { upColor: '#34d399', downColor: '#f87171', borderUpColor: '#34d399', borderDownColor: '#f87171', wickUpColor: '#34d399', wickDownColor: '#f87171' },
@@ -57,7 +57,7 @@ export const createChart = (host, initialOptions = {}) => {
     const context = canvas.getContext('2d');
 
     const options = {
-        layout: { background: { type: 'solid', color: '#15111b' }, textColor: '#aaa1b3' },
+        layout: { background: { type: 'solid', color: '#101216' }, textColor: '#a0a5b0' },
         grid: { vertLines: { color: 'rgba(148, 163, 184, 0.12)' }, horzLines: { color: 'rgba(148, 163, 184, 0.12)' } },
         crosshair: { mode: CrosshairMode.Normal },
         localization: { timeFormatter: (time) => new Date(time * 1000).toISOString().slice(0, 16).replace('T', ' ') },
@@ -288,7 +288,7 @@ export const createChart = (host, initialOptions = {}) => {
             priceToCoordinate: (price) => (Number.isFinite(price) ? yOf(series, price) : null),
             coordinateToPrice: (y) => (Number.isFinite(y) ? valueAt(series, y) : null),
             createPriceLine(lineOptions) {
-                const line = { options: { color: '#aaa1b3', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '', ...lineOptions } };
+                const line = { options: { color: '#a0a5b0', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '', ...lineOptions } };
                 line.api = {
                     options: () => line.options,
                     applyOptions(next) {
@@ -457,7 +457,7 @@ export const createChart = (host, initialOptions = {}) => {
 
     const lastValueColor = (series) => {
         const point = series.points.at(-1);
-        if (!point) return '#aaa1b3';
+        if (!point) return '#a0a5b0';
         if (isOhlc(series)) {
             const rising = point.close >= point.open;
             const tone = series.type === 'bar' ? (rising ? series.options.upColor : series.options.downColor) : (rising ? series.options.borderUpColor : series.options.borderDownColor);
@@ -740,7 +740,7 @@ export const createChart = (host, initialOptions = {}) => {
             const pane = panes.find((item) => crosshair.y >= item.top && crosshair.y < item.top + item.height);
             if (pane?.reference) {
                 const value = valueAt(pane.reference, crosshair.y - pane.top);
-                context.fillStyle = '#3f3849';
+                context.fillStyle = '#363a45';
                 context.fillRect(plotWidth(), crosshair.y - 9, axisWidth, 18);
                 context.fillStyle = '#ffffff';
                 context.fillText(percentOf(pane, value) ?? formatPrice(value), plotWidth() + 6, crosshair.y + 4);
@@ -749,7 +749,7 @@ export const createChart = (host, initialOptions = {}) => {
                 const label = options.localization.timeFormatter(crosshair.time);
                 const labelWidth = context.measureText(label).width + 12;
                 const left = Math.max(0, Math.min(plotWidth() - labelWidth, crosshair.snapX - labelWidth / 2));
-                context.fillStyle = '#3f3849';
+                context.fillStyle = '#363a45';
                 context.fillRect(left, plotHeight() + 3, labelWidth, 19);
                 context.fillStyle = '#ffffff';
                 context.fillText(label, left + 6, plotHeight() + 17);

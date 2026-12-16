@@ -23,27 +23,27 @@ let currentUser;
 let currentAvatarPath = null;
 let previewObjectUrl = null;
 
-function updateThemeLabel(theme) {
-    themeLabel.textContent = theme === 'light' ? 'Mode clair' : 'Mode sombre';
+function updateThemeLabel() {
+    themeLabel.textContent = 'Mode sombre';
 }
 
 const currentTheme = getTheme();
-themeToggleButton.checked = currentTheme === 'light';
-updateThemeLabel(currentTheme);
+themeToggleButton.checked = currentTheme === 'dark';
+updateThemeLabel();
 
 themeToggleButton.addEventListener('change', () => {
-    const nextTheme = themeToggleButton.checked ? 'light' : 'dark';
+    const nextTheme = themeToggleButton.checked ? 'dark' : 'light';
 
     try {
         setTheme(nextTheme);
-        updateThemeLabel(nextTheme);
+        updateThemeLabel();
         message.textContent = nextTheme === 'light'
             ? 'Le mode clair est activé sur Tradio.'
             : 'Le mode sombre est activé sur Tradio.';
     } catch (error) {
         const theme = getTheme();
-        themeToggleButton.checked = theme === 'light';
-        updateThemeLabel(theme);
+        themeToggleButton.checked = theme === 'dark';
+        updateThemeLabel();
         message.textContent = error instanceof Error
             ? error.message
             : 'Impossible d’enregistrer le thème choisi.';
@@ -89,7 +89,7 @@ avatarFileInput.addEventListener('change', () => {
 
     if (!allowedTypes.has(file.type) || file.size > maxAvatarSize) {
         avatarFileInput.value = '';
-        message.textContent = 'Choisissez une image PNG, JPEG ou WebP de moins de 5 Mo.';
+        message.textContent = 'Choisis une image PNG, JPEG ou WebP de moins de 5 Mo.';
         return;
     }
 
@@ -113,7 +113,7 @@ form.addEventListener('submit', async (event) => {
 
     const avatarFile = avatarFileInput.files?.[0];
     if (avatarFile && (!allowedTypes.has(avatarFile.type) || avatarFile.size > maxAvatarSize)) {
-        message.textContent = 'Choisissez une image PNG, JPEG ou WebP de moins de 5 Mo.';
+        message.textContent = 'Choisis une image PNG, JPEG ou WebP de moins de 5 Mo.';
         return;
     }
 
@@ -161,7 +161,7 @@ form.addEventListener('submit', async (event) => {
             ? 'Ce nom d’utilisateur est déjà pris.'
             : error instanceof Error
                 ? error.message
-                : 'Impossible d’enregistrer le profil. Veuillez réessayer.';
+                : 'Impossible d’enregistrer le profil. Réessaie.';
     } finally {
         saveButton.disabled = false;
     }
@@ -178,11 +178,11 @@ changePasswordButton.addEventListener('click', async () => {
 
     try {
         await forgotPassword(currentUser.email);
-        message.textContent = 'Lien envoyé. Consultez votre boîte e-mail pour vérifier votre adresse et choisir un nouveau mot de passe.';
+        message.textContent = 'Lien envoyé. Consulte ta boîte e-mail pour vérifier ton adresse et choisir un nouveau mot de passe.';
     } catch (error) {
         message.textContent = error instanceof Error
             ? error.message
-            : 'Impossible d’envoyer le lien. Veuillez réessayer.';
+            : 'Impossible d’envoyer le lien. Réessaie.';
     } finally {
         changePasswordButton.disabled = false;
     }
@@ -199,7 +199,7 @@ async function signOutAndNavigate(destination) {
     } catch (error) {
         message.textContent = error instanceof Error
             ? error.message
-            : 'Impossible de vous déconnecter. Veuillez réessayer.';
+            : 'Impossible de te déconnecter. Réessaie.';
         logoutButton.disabled = false;
         switchAccountButton.disabled = false;
     }
@@ -214,7 +214,7 @@ switchAccountButton.addEventListener('click', () => {
 });
 
 deleteAccountButton.addEventListener('click', async () => {
-    if (!currentUser || !window.confirm('Supprimer définitivement votre compte ? Cette action est irréversible.')) return;
+    if (!currentUser || !window.confirm('Supprimer définitivement ton compte ? Cette action est irréversible.')) return;
 
     deleteAccountButton.disabled = true;
     logoutButton.disabled = true;
@@ -234,7 +234,7 @@ deleteAccountButton.addEventListener('click', async () => {
 
         const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
         if (signOutError) {
-            message.textContent = 'Votre compte a été supprimé, mais la session locale n’a pas pu être effacée. Fermez cette page.';
+            message.textContent = 'Ton compte a été supprimé, mais la session locale n’a pas pu être effacée. Ferme cette page.';
             return;
         }
 
@@ -242,7 +242,7 @@ deleteAccountButton.addEventListener('click', async () => {
     } catch (error) {
         message.textContent = error instanceof Error
             ? error.message
-            : 'Impossible de supprimer le compte. Veuillez réessayer.';
+            : 'Impossible de supprimer le compte. Réessaie.';
         deleteAccountButton.disabled = false;
         logoutButton.disabled = false;
         switchAccountButton.disabled = false;
@@ -251,7 +251,7 @@ deleteAccountButton.addEventListener('click', async () => {
 
 removeAvatarButton.addEventListener('click', async () => {
     if (!currentUser || !currentAvatarPath) return;
-    if (!window.confirm('Supprimer votre photo de profil ?')) return;
+    if (!window.confirm('Supprimer ta photo de profil ?')) return;
 
     removeAvatarButton.disabled = true;
     saveButton.disabled = true;
@@ -290,7 +290,7 @@ removeAvatarButton.addEventListener('click', async () => {
         }
         message.textContent = error instanceof Error
             ? error.message
-            : 'Impossible de supprimer la photo de profil. Veuillez réessayer.';
+            : 'Impossible de supprimer la photo de profil. Réessaie.';
     } finally {
         removeAvatarButton.disabled = false;
         saveButton.disabled = false;

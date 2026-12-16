@@ -11,7 +11,7 @@ const plansHost = document.getElementById('prop-plans');
 const endedBody = document.getElementById('prop-ended');
 const payoutsBody = document.getElementById('prop-payouts');
 
-const money = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const money = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const percent = (rate) => `${Number((Number(rate) * 100).toFixed(1))} %`;
 const sizeLabel = (size) => (Number(size) >= 1e6 ? `${Number(size) / 1e6} M$` : `${Number(size) / 1e3} k$`);

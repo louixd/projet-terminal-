@@ -7,7 +7,7 @@ const status = document.getElementById('markets-status');
 const gainers = document.getElementById('markets-gainers');
 const losers = document.getElementById('markets-losers');
 
-const formatPrice = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: value < 1 ? 5 : 2 }).format(value);
+const formatPrice = (value) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: value < 1 ? 5 : 2 }).format(value);
 const formatCompact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 const labels = Object.fromEntries(CATEGORIES);
 const pairOf = (symbol) => `${symbol.split('/')[0]}USDT`;
@@ -72,7 +72,7 @@ const renderTable = () => {
         if (sparklines.has(item.symbol)) trend.append(sparkline(sparklines.get(item.symbol)));
         else trend.textContent = '—';
         const action = element('td');
-        const open = element('a', 'table__link', 'Graphique →');
+        const open = element('a', 'table__link', 'Graphique');
         open.href = chartUrl(item.symbol);
         action.append(open);
         row.append(
@@ -152,7 +152,7 @@ const connectLive = () => {
     const socket = new WebSocket(`wss://data-stream.binance.vision/stream?streams=${streams}`);
     let pending = false;
     socket.onopen = () => {
-        status.textContent = '● Cryptos en temps réel';
+        status.textContent = 'Cryptos en temps réel';
         status.className = 'note is-positive';
     };
     socket.onmessage = (event) => {
@@ -171,7 +171,7 @@ const connectLive = () => {
         }, 1500);
     };
     socket.onclose = () => {
-        status.textContent = '○ Hors ligne';
+        status.textContent = 'Hors ligne';
         status.className = 'note';
         window.setTimeout(connectLive, 5000);
     };
