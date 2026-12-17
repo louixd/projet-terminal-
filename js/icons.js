@@ -15,6 +15,12 @@ const PATHS = {
     close: '<path d="m4 4 8 8M12 4l-8 8"/>',
     edit: '<path d="M3 13l.7-2.9 7-7a1.3 1.3 0 0 1 1.9 0l.3.3a1.3 1.3 0 0 1 0 1.9l-7 7z"/>',
     down: '<path d="m4 6 4 4 4-4"/>',
+    candles: '<path d="M5 2v2.5M5 11v3M11 2.5V5M11 10v2.5"/><rect fill="currentColor" x="3.4" y="4.5" width="3.2" height="6.5"/><rect fill="currentColor" x="9.4" y="5" width="3.2" height="5"/>',
+    hollow: '<path d="M5 2v2.5M5 11v3M11 2.5V5M11 10v2.5"/><rect x="3.4" y="4.5" width="3.2" height="6.5"/><rect x="9.4" y="5" width="3.2" height="5"/>',
+    heikin: '<path d="M4 7v7M8 4.5v7M12 2v7"/><rect fill="currentColor" x="2.8" y="9" width="2.4" height="3.5"/><rect fill="currentColor" x="6.8" y="6" width="2.4" height="3.8"/><rect fill="currentColor" x="10.8" y="3.4" width="2.4" height="3.6"/>',
+    bars: '<path d="M4.5 3v10M4.5 10.5h-2M4.5 5h2M11 2.5v9M11 9.5H9M11 4.5h2"/>',
+    line: '<path d="m2 12 3.5-4.5L8.5 10 14 3.5"/>',
+    area: '<path d="m2 11 3.5-4 3 2.5L14 3.5"/><path fill="currentColor" fill-opacity=".3" stroke="none" d="m2 11 3.5-4 3 2.5L14 3.5V14H2z"/>',
     right: '<path d="m6 4 4 4-4 4"/>'
 };
 

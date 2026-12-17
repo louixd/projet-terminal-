@@ -7,37 +7,39 @@
   <meta name="theme-color" content="#101216">
   <title>Graphiques — Tradio</title>
   <link rel="stylesheet" href="../css/chartpage.css">
+  <link rel="stylesheet" href="../css/chart-shell.css">
 </head>
 <body>
   <main class="terminal">
     <header class="topbar">
-      <a class="brand" href="../index.html" aria-label="Tradio, accueil">
-        <span class="brand__mark" aria-hidden="true">T</span>
-        <span>tradio</span>
-      </a>
-      <nav class="topbar__nav" aria-label="Navigation principale">
-        <a class="topbar__link topbar__link--active" href="./graphique.html" aria-current="page">Graphiques</a>
-        <a class="topbar__link" href="./marches.html">Marchés</a>
-        <a class="topbar__link" href="./dashboard.html">Tableau de bord</a>
-        <a class="topbar__link" href="./propfirm.html">Prop firms</a>
-        <a class="topbar__link" href="./jeux.html">Entraînement</a>
-        <a class="topbar__link" href="./profile.html">Mon profil</a>
-        <a class="topbar__link" href="../index.html">Accueil</a>
-      </nav>
-      <div class="topbar__tools" role="group" aria-label="Actions du graphique">
-        <button id="open-history" class="chart-tool" type="button">Historique</button>
-        <button id="open-options" class="chart-tool" type="button" title="Flux d’options, GEX et volatilité implicite (BTC et ETH)">Options</button>
-        <div class="chart-layout" role="group" aria-label="Disposition des graphiques">
-          <button class="chart-tool" type="button" data-layout="1" title="Un graphique" aria-label="Un graphique"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/></svg></button>
-          <button class="chart-tool" type="button" data-layout="2" title="Deux graphiques côte à côte" aria-label="Deux graphiques côte à côte"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M14 6v16"/></svg></button>
-          <button class="chart-tool" type="button" data-layout="3" title="Trois graphiques" aria-label="Trois graphiques"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M11 6v16M17 6v16"/></svg></button>
-          <button class="chart-tool" type="button" data-layout="4" title="Quatre graphiques" aria-label="Quatre graphiques"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M14 6v16M5 14h18"/></svg></button>
+      <details class="chart-menu site-menu">
+        <summary class="site-menu__button" title="Menu Tradio" aria-label="Menu Tradio"><span class="brand__mark" aria-hidden="true">T</span><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+        <div class="chart-menu__panel site-menu__panel">
+          <nav class="topbar__nav" aria-label="Navigation principale">
+            <a class="topbar__link topbar__link--active" href="./graphique.html" aria-current="page">Graphiques</a>
+            <a class="topbar__link" href="./marches.html">Marchés</a>
+            <a class="topbar__link" href="./dashboard.html">Tableau de bord</a>
+            <a class="topbar__link" href="./propfirm.html">Prop firms</a>
+            <a class="topbar__link" href="./jeux.html">Entraînement</a>
+            <a class="topbar__link" href="./profile.html">Mon profil</a>
+            <a class="topbar__link" href="../index.html">Accueil</a>
+          </nav>
+          <label class="site-menu__language"><span>Langue</span><select class="language-select" data-language-select data-no-translate aria-label="Langue"></select></label>
         </div>
-        <button class="chart-tool" type="button" data-chart-help data-hint="Glisse l’entrée vers le haut (TP) ou le bas (SL) · double-clic sur un dessin pour le paramétrer · compte démo 100 000 $" title="Aide et raccourcis clavier" aria-label="Aide et raccourcis clavier">?</button>
+      </details>
+      <div class="topbar__chart" data-slot="toolbar"></div>
+      <div class="topbar__tools" role="group" aria-label="Actions du graphique">
+        <details class="chart-menu layout-menu">
+          <summary class="chart-tool" data-layout-current title="Disposition des graphiques" aria-label="Disposition des graphiques"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/></svg></summary>
+          <div class="chart-menu__panel chart-menu__panel--right chart-menu__panel--list" role="group" aria-label="Disposition des graphiques">
+            <button class="menu-item" type="button" data-layout="1"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/></svg><span>Un graphique</span></button>
+            <button class="menu-item" type="button" data-layout="2"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M14 6v16"/></svg><span>Deux graphiques côte à côte</span></button>
+            <button class="menu-item" type="button" data-layout="3"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M11 6v16M17 6v16"/></svg><span>Trois graphiques</span></button>
+            <button class="menu-item" type="button" data-layout="4"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="6" width="18" height="16" rx="2"/><path d="M14 6v16M5 14h18"/></svg><span>Quatre graphiques</span></button>
+          </div>
+        </details>
         <button class="chart-tool" type="button" data-chart-full aria-pressed="false" title="Plein écran épuré (Maj + F)" aria-label="Plein écran épuré (Maj + F)"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 11V5h6M17 5h6v6M23 17v6h-6M11 23H5v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
-      <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
-      <span id="account-label" class="topbar__label">Compte démo</span>
     </header>
 
     <section class="chart-section" aria-label="Graphique de marché">
@@ -52,70 +54,72 @@
             <button id="quick-flatten" class="chart-quick__mini" type="button" title="Clôturer toutes les positions du compte" aria-label="Clôturer toutes les positions du compte"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
           </div>
         </div>
+        <div class="chart-tools" data-slot="tools"></div>
         <div class="chart-panel">
           <div id="market-chart" class="market-chart">
             <div class="chart-toolbar" role="toolbar" aria-label="Outils du graphique">
               <form class="chart-toolbar__group" data-chart-symbol-form>
-                <button class="chart-input chart-input--symbol symbol-trigger" type="button" data-chart-symbol title="Rechercher un symbole"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg> <strong data-chart-symbol-label>AAPL</strong></button>
-                <select class="chart-input" data-chart-interval aria-label="Unité de temps">
-                  <option value="1s">1s</option>
-                  <option value="5s">5s</option>
-                  <option value="15s">15s</option>
-                  <option value="1min">1m</option>
-                  <option value="3min">3m</option>
-                  <option value="5min">5m</option>
-                  <option value="15min">15m</option>
-                  <option value="30min">30m</option>
-                  <option value="1h">1h</option>
-                  <option value="4h">4h</option>
-                  <option value="1day" selected>1J</option>
-                  <option value="1week">1S</option>
-                  <option value="1month">1M</option>
-                </select>
-                <select class="chart-input" data-chart-type aria-label="Type de graphique">
-                  <option value="candles">Bougies</option>
-                  <option value="hollow">Bougies creuses</option>
-                  <option value="heikin">Heikin Ashi</option>
-                  <option value="bars">Barres</option>
-                  <option value="line">Ligne</option>
-                  <option value="area">Aire</option>
-                </select>
+                <button class="chart-tool symbol-trigger" type="button" data-chart-symbol title="Rechercher un symbole"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg><strong data-chart-symbol-label>AAPL</strong></button>
+                <button class="chart-tool chart-tool--icon" type="button" data-chart-compare title="Comparer avec un autre actif" aria-label="Comparer avec un autre actif"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M8 5.2v5.6M5.2 8h5.6"/></svg></button>
               </form>
-                            <div class="chart-toolbar__group chart-toolbar__selection" data-selection-actions hidden>
-                <span>Dessin sélectionné</span>
-                <button class="chart-tool" type="button" data-edit-selection>Paramètres</button>
-                <button class="chart-tool chart-tool--danger" type="button" data-delete-selection>Supprimer</button>
+              <div class="chart-toolbar__group interval-bar" data-interval-bar role="group" aria-label="Unité de temps">
+                <select data-chart-interval aria-label="Unité de temps" hidden>
+                    <option value="1s">1s</option>
+                    <option value="5s">5s</option>
+                    <option value="15s">15s</option>
+                    <option value="1min">1m</option>
+                    <option value="3min">3m</option>
+                    <option value="5min">5m</option>
+                    <option value="15min">15m</option>
+                    <option value="30min">30m</option>
+                    <option value="1h">1h</option>
+                    <option value="4h">4h</option>
+                    <option value="1day" selected>1J</option>
+                    <option value="1week">1S</option>
+                    <option value="1month">1M</option>
+                  </select>
+                <div class="interval-bar__pinned" data-interval-pinned></div>
+                <details class="chart-menu" data-interval-menu>
+                  <summary class="chart-tool chart-tool--caret" title="Toutes les unités de temps" aria-label="Toutes les unités de temps"><span data-interval-current></span><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+                  <div class="chart-menu__panel interval-menu" data-interval-list></div>
+                </details>
+              </div>
+              <div class="chart-toolbar__group">
+                <details class="chart-menu" data-type-menu>
+                  <summary class="chart-tool chart-tool--icon" data-type-current title="Type de graphique" aria-label="Type de graphique"></summary>
+                  <div class="chart-menu__panel chart-menu__panel--list">
+                    <select data-chart-type aria-label="Type de graphique" hidden>
+                      <option value="candles">Bougies</option>
+                      <option value="hollow">Bougies creuses</option>
+                      <option value="heikin">Heikin Ashi</option>
+                      <option value="bars">Barres</option>
+                      <option value="line">Ligne</option>
+                      <option value="area">Aire</option>
+                    </select>
+                    <div class="type-menu" data-type-list></div>
+                    <button class="menu-item menu-item--separated" type="button" data-chart-footprint aria-pressed="false" title="Footprint : achats et ventes par niveau de prix dans chaque bougie (cryptos)"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 4h4M2.8 8h2.6M2.8 12h3.4M9.2 4h2.6M9.2 8h4M9.2 12h3"/><path d="M8 2v12"/></svg><span>Footprint</span></button>
+                  </div>
+                </details>
+              </div>
+              <div class="chart-toolbar__group">
+                <button class="chart-tool" type="button" data-chart-indicators title="Indicateurs" aria-label="Indicateurs"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11.5c1.6 0 2-7 4-7s2.2 5 4 5 2-3.5 4-3.5"/><path d="M2 14h12"/></svg><span class="chart-tool__label">Indicateurs</span></button>
+                <details class="chart-menu">
+                  <summary class="chart-tool" title="Modèles" aria-label="Modèles"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg><span class="chart-tool__label">Modèles</span></summary>
+                  <div class="chart-menu__panel chart-menu__panel--templates" data-template-list></div>
+                </details>
+              </div>
+              <div class="chart-toolbar__group">
+                <button class="chart-tool" type="button" data-replay aria-pressed="false" title="Mode replay : rejouer l’historique bougie par bougie" aria-label="Mode replay"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8a5.2 5.2 0 1 0 1.7-3.9"/><path d="M2.6 2.6v2.9h2.9"/><path d="M8 5.2V8l2 1.3"/></svg><span class="chart-tool__label">Replay</span></button>
               </div>
               <span class="chart-toolbar__spacer"></span>
-              <span class="chart-live" data-history-note></span>
-              <span class="chart-live" data-live-badge data-state="off">Hors ligne</span>
-              <button class="chart-tool" type="button" data-replay aria-pressed="false" title="Mode replay : rejouer l’historique bougie par bougie"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8a5.2 5.2 0 1 0 1.7-3.9"/><path d="M2.6 2.6v2.9h2.9"/><path d="M8 5.2V8l2 1.3"/></svg>Replay</button>
-              <details class="chart-menu" data-watch-menu>
-                <summary class="chart-tool" title="Liste de surveillance"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m8 2.2 1.75 3.6 3.95.55-2.87 2.77.7 3.93L8 11.2l-3.53 1.85.7-3.93L2.3 6.35l3.95-.55z"/></svg>Liste</summary>
-                <div class="chart-menu__panel chart-menu__panel--right watch-panel" data-watch-panel></div>
-              </details>
-              <details class="chart-menu" data-alert-menu>
-                <summary class="chart-tool" title="Alertes de prix"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 11.2V7a3.8 3.8 0 0 1 7.6 0v4.2l1.1 1.1H3.1z"/><path d="M6.8 14h2.4"/></svg>Alertes</summary>
-                <div class="chart-menu__panel chart-menu__panel--right watch-panel" data-alert-panel></div>
-              </details>
-              <details class="chart-menu">
-                <summary class="chart-tool">Modèles</summary>
-                <div class="chart-menu__panel chart-menu__panel--right" data-template-list></div>
-              </details>
-              <details class="chart-menu">
-                <summary class="chart-tool">Indicateurs</summary>
-                <div class="chart-menu__panel chart-menu__panel--right" data-indicator-list></div>
-              </details>
-              <button class="chart-tool" type="button" data-chart-footprint aria-pressed="false" title="Footprint : achats et ventes par niveau de prix dans chaque bougie (cryptos)"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 4h4M2.8 8h2.6M2.8 12h3.4M9.2 4h2.6M9.2 8h4M9.2 12h3"/><path d="M8 2v12"/></svg>Footprint</button>
               <details class="chart-menu" data-more-menu>
-                <summary class="chart-tool" title="Plus d’options" aria-label="Plus d’options">⋯</summary>
+                <summary class="chart-tool chart-tool--icon" title="Réglages du graphique" aria-label="Réglages du graphique"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h5M11.5 4.5h2M2.5 11.5h2M8.5 11.5h5"/><circle cx="9.5" cy="4.5" r="1.8"/><circle cx="6.5" cy="11.5" r="1.8"/></svg></summary>
                 <div class="chart-menu__panel chart-menu__panel--right chart-menu__panel--list">
-                  <button class="chart-tool" type="button" data-chart-compare title="Comparer avec un autre actif"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13"/></svg>Comparer</button>
-                  <button class="chart-tool" type="button" data-chart-settings title="Apparence du graphique"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h5M11.5 4.5h2M2.5 11.5h2M8.5 11.5h5"/><circle cx="9.5" cy="4.5" r="1.8"/><circle cx="6.5" cy="11.5" r="1.8"/></svg>Apparence</button>
+                  <button class="menu-item" type="button" data-chart-settings><span>Apparence du graphique…</span></button>
                   <select class="chart-input" data-chart-engine aria-label="Moteur de graphique" title="Moteur de graphique">
-                    <option value="tradio">Moteur : Tradio</option>
-                    <option value="lightweight">Moteur : Lightweight</option>
-                  </select>
+                        <option value="tradio">Moteur : Tradio</option>
+                        <option value="lightweight">Moteur : Lightweight</option>
+                      </select>
                 </div>
               </details>
             </div>
@@ -164,15 +168,31 @@
                 <button class="chart-tool" type="button" data-clear-drawings title="Effacer tous les dessins du ticker" aria-label="Effacer tous les dessins du ticker"><svg class="chart-tool__icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M6 8h16M11 8V5.5h6V8M8 8l1 14.5h10L20 8M12 12v7M16 12v7"/></svg></button>
               </div>
               <div class="market-chart__canvas">
-              <div class="chart-ohlc" data-chart-ohlc></div>
-              <div class="chart-legend" data-chart-legend></div>
+                <div class="chart-info">
+                  <div class="chart-ohlc" data-chart-ohlc></div>
+                  <div class="chart-legend" data-chart-legend></div>
+                </div>
               <div class="market-chart__host" data-chart-host></div>
               <canvas class="market-chart__overlay" data-chart-overlay></canvas>
               <p class="market-chart__status" data-chart-status hidden></p>
             </div>
             </div>
+            <div class="chart-state">
+              <span class="chart-live" data-live-badge data-state="off">Hors ligne</span>
+              <span class="chart-live" data-history-note></span>
+            </div>
+            <section class="watch-panel" data-watch-panel hidden></section>
+            <section class="watch-panel" data-alert-panel hidden></section>
           </div>
         </div>
+
+        <aside class="side-dock" data-side-dock aria-labelledby="side-dock-title" hidden>
+          <header class="side-dock__header">
+            <h2 id="side-dock-title" data-side-title></h2>
+            <button class="side-dock__close" type="button" data-side-close aria-label="Fermer le panneau"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+          </header>
+          <div class="side-dock__body" data-slot="side"></div>
+        </aside>
 
         <aside id="paper-panel" class="paper-panel" aria-labelledby="paper-title" aria-hidden="true" hidden>
           <header class="paper-panel__header">
@@ -300,8 +320,24 @@
             </details>
           </div>
         </aside>
+
+        <nav class="side-rail" aria-label="Panneaux">
+          <button class="side-rail__button" type="button" data-panel="watch" aria-pressed="false" title="Liste de surveillance" aria-label="Liste de surveillance"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h7M2.5 8h5M2.5 12h7"/><path d="m12 5.6.8 1.6 1.7.2-1.2 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.2-1.2 1.7-.2z"/></svg></button>
+          <button class="side-rail__button" type="button" data-panel="alerts" aria-pressed="false" title="Alertes de prix" aria-label="Alertes de prix"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 11.2V7a3.8 3.8 0 0 1 7.6 0v4.2l1.1 1.1H3.1z"/><path d="M6.8 14h2.4"/></svg></button>
+          <button class="side-rail__button" type="button" data-panel="orders" aria-pressed="false" title="Ordres et positions" aria-label="Ordres et positions"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.2" width="10" height="11.6" rx="1.2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg></button>
+          <span class="side-rail__separator" aria-hidden="true"></span>
+          <button class="side-rail__button" type="button" id="open-history" title="Historique des trades" aria-label="Historique des trades"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.3 1.5"/></svg></button>
+          <button class="side-rail__button" type="button" id="open-options" title="Flux d’options, GEX et volatilité implicite (BTC et ETH)" aria-label="Flux d’options, GEX et volatilité implicite (BTC et ETH)"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4 11V7.5M7 11V3.5M10 11V5.5M13 11V8.5"/></svg></button>
+          <span class="side-rail__spacer"></span>
+          <button class="side-rail__button" type="button" data-chart-help data-hint="Glisse l’entrée vers le haut (TP) ou le bas (SL) · double-clic sur un dessin pour le paramétrer · compte démo 100 000 $" title="Aide et raccourcis clavier" aria-label="Aide et raccourcis clavier"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M6.3 6.4a1.8 1.8 0 1 1 2.5 1.7c-.6.3-.8.6-.8 1.2"/><path d="M8 11.3v.1"/></svg></button>
+        </nav>
       </div>
     </section>
+
+    <footer class="state-bar">
+      <div data-slot="state"></div>
+      <span id="account-label">Compte démo</span>
+    </footer>
 
     <dialog id="trade-history" class="chart-dialog trade-history" aria-labelledby="trade-history-title">
       <header class="trade-history__header">

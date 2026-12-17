@@ -6,9 +6,13 @@ import { setIcon } from './icons.js';
 import { createOrderBook } from './order-book.js';
 import { OPTION_CURRENCIES, loadOptionChain, computeGex } from './options-data.js';
 import { createFootprint, BIG_TRADE_FLOOR } from './footprint.js';
+import { rowMultiple, readRows, isComplete, findStacks, zoneEnd, findAbsorption, absorptionHeld, findUnfinished, sessionPocs } from './orderflow-signals.js';
+import { createPerpetualCandles } from './perpetual-candles.js';
 import { readAlerts, addAlert, removeAlert, checkAlerts, startAlertPolling, readWatchlist, isWatched, toggleWatched, loadQuote, notificationsState, askNotifications } from './price-alerts.js';
 import { TEMPLATE, MAX_CODE_LENGTH, MAX_INDICATORS, describeIndicator, runIndicator, inputValues, openIndicatorEditor } from './custom-indicators.js';
-import { CHART_DEF, INDICATOR_DEFS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
+import { openIndicatorDialog } from './indicator-dialog.js';
+import { INTERVAL_LABELS } from './chart-shell.js';
+import { CHART_DEF, INDICATOR_DEFS, INDICATOR_GROUPS, TOOL_DEFS, loadSettings, saveSettings, openSettingsDialog } from './chart-settings.js';
 
 // Two interchangeable chart engines: Tradio's own (js/tradio-chart.js) and Lightweight Charts.
 // The choice is kept in the browser; "?engine=tradio" or "?engine=lightweight" in the address switches it.
@@ -669,8 +673,16 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const overlay = container.querySelector('[data-chart-overlay]');
     const statusElement = container.querySelector('[data-chart-status]');
     const legend = container.querySelector('[data-chart-legend]');
-    const indicatorList = container.querySelector('[data-indicator-list]');
-    const selectionGroup = container.querySelector('[data-selection-actions]');
+    // The page frame moves these controls out of the chart once it is created: they are looked up only here.
+    const intervalPicker = container.querySelector('[data-chart-interval]');
+    const typePicker = container.querySelector('[data-chart-type]');
+    const settingsButton = container.querySelector('[data-chart-settings]');
+    const historyNote = container.querySelector('[data-history-note]');
+    const toolButtons = [...container.querySelectorAll('[data-tool]')];
+    const setPicker = (picker, value) => {
+        picker.value = value;
+        picker.dispatchEvent(new Event('tradio-sync'));
+    };
     const visibilityButton = container.querySelector('[data-toggle-drawings]');
     const context = overlay.getContext('2d');
 
@@ -694,10 +706,12 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const supertrendSeries = chart.addSeries(LineSeries, lineOptions);
     const donchianSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
     const keltnerSeries = [0, 1, 2].map(() => chart.addSeries(LineSeries, lineOptions));
-    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr', 'delta', 'cvd', 'obv', 'openInterest', 'funding', 'longShort'];
+    const PANE_KEYS = ['rsi', 'macd', 'stochastic', 'atr', 'delta', 'cvd', 'cvdCompare', 'obv', 'openInterest', 'funding', 'longShort'];
     const HISTOGRAM_PANES = new Set(['delta', 'funding']);
     let futuresData = { key: '', openInterest: [], funding: [], longShort: [] };
     let cvdBackfill = { key: '', pages: 0 };
+    const perpetuals = createPerpetualCandles(() => renderFlowIndicators());
+    let cvdCompared = null;
     const paneOptions = { ...lineOptions, lastValueVisible: true };
     let paneSeries = {};
     let rsiGuides = [];
@@ -710,7 +724,13 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const formatVolume = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
     // Open, high, low, close and volume of the candle under the crosshair (the latest one otherwise).
     const renderOhlc = (candle) => {
-        ohlcElement.replaceChildren();
+        const name = document.createElement('strong');
+        name.className = 'chart-ohlc__symbol';
+        name.dataset.noTranslate = '';
+        name.textContent = symbol;
+        const unit = document.createElement('span');
+        unit.className = 'chart-ohlc__unit';
+        unit.textContent = INTERVAL_LABELS[interval] ?? '';
         const toggle = document.createElement('button');
         toggle.type = 'button';
         toggle.className = 'chart-ohlc__toggle';
@@ -724,7 +744,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             legend.hidden = settings.legendCollapsed;
             renderOhlc(candle);
         });
-        ohlcElement.append(toggle);
+        ohlcElement.replaceChildren(...(challenge ? [] : [name, unit]), toggle);
         if (!candle) return;
         const tone = candle.close >= candle.open ? 'is-up' : 'is-down';
         const item = (label, value) => {
@@ -747,6 +767,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             item('', `${change >= 0 ? '+' : ''}${change.toFixed(2).replace('.', ',')} %`)
         );
         if (candle.volume != null) ohlcElement.append(item('Vol', formatVolume.format(candle.volume)));
+        ohlcElement.append(toggle);
         // Crypto prices come from an exchange pair that is not always quoted in dollars: say which one.
         const pair = /^([A-Z0-9]{2,10})\/USDT?$/.exec(symbol);
         if (pair && (quoteSource === 'binance' || quoteSource === 'bitstamp')) {
@@ -781,9 +802,10 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     // One trade feed serves both the footprint and the bubbles of the liquidity map.
     const syncFootprint = () => {
         const { footprint: cells, orderflow: bubbles, bigTrades: orders, orderBook: ladderPane } = settings.indicators;
+        const signals = SIGNAL_KEYS.map((name) => settings.indicators[name]).filter((config) => config.enabled).map((config) => Math.max(10, Number(config.history) || 180));
         const tape = ladderPane.enabled && ladderPane.showTape;
         footprintButton?.setAttribute('aria-pressed', String(cells.enabled));
-        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled || flowRecording ? Math.max(10, Number(bubbles.history) || 120) : 0, orders.enabled || tape ? Math.max(10, Number(orders.history) || 120) : 0);
+        const wanted = Math.max(cells.enabled ? cells.history : 0, bubbles.enabled || flowRecording ? Math.max(10, Number(bubbles.history) || 120) : 0, orders.enabled || tape ? Math.max(10, Number(orders.history) || 120) : 0, ...signals);
         const base = wanted > 0 && !replay ? cryptoBase(symbol) : null;
         if (!base) {
             if (footprint.base) footprint.stop();
@@ -791,6 +813,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         if (footprint.base !== base || footprint.history !== wanted) footprint.start(base, wanted);
     };
+    const SIGNAL_KEYS = ['stacks', 'absorption', 'unfinished'];
     const liquidations = createLiquidations();
     const book = createOrderBook();
     // Once the map has been opened, the book keeps being recorded for this symbol even with the window closed.
@@ -817,6 +840,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     let symbol = initialSymbol;
     let interval = initialInterval;
     let candles = [];
+    // Symbol and interval of the candles on screen: they lag behind the two above while new ones load.
+    let candlesView = '';
+    const candlesReady = () => candlesView === `${symbol}|${interval}`;
     let bands = null;
     let positions = [];
     let orders = [];
@@ -833,7 +859,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     // A pane opened in its own browser window shows that pane alone and never saves settings.
     // Exercise mode: the page is embedded in the learning exercises, which hand it anonymous candles.
     // The chart keeps its zoom, its drawing tools and its indicators, but loads nothing and trades nothing.
-    const CHALLENGE_HIDDEN = ['footprint', 'bigTrades', 'orderBook', 'orderflow', 'gex', 'delta', 'cvd', 'openInterest', 'funding', 'longShort', 'liquidations'];
+    const CHALLENGE_HIDDEN = ['footprint', 'stacks', 'absorption', 'unfinished', 'cvdCompare', 'bigTrades', 'orderBook', 'orderflow', 'gex', 'delta', 'cvd', 'openInterest', 'funding', 'longShort', 'liquidations'];
     const challenge = container.id === 'market-chart' && new URLSearchParams(window.location.search).has('challenge')
         ? { base: 946857600, step: 3600, round: null, from: null, lines: [], timer: null }
         : null;
@@ -1023,8 +1049,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 : type === 'line' ? { color: up, lineWidth: 2 }
                     : { lineColor: up, lineWidth: 2, topColor: hexToRgba(up, 0.3), bottomColor: hexToRgba(up, 0) });
         }
-        const typeSelect = container.querySelector('[data-chart-type]');
-        if (typeSelect) typeSelect.value = type;
+        setPicker(typePicker, type);
         setMainData();
         renderIndicators();
         renderTradeLines();
@@ -1046,7 +1071,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const pane = index + 1;
             paneSeries[key] = key === 'macd'
                 ? [chart.addSeries(HistogramSeries, { ...paneOptions, lastValueVisible: false }, pane), chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
-                : key === 'stochastic'
+                : key === 'stochastic' || key === 'cvdCompare'
                     ? [chart.addSeries(LineSeries, paneOptions, pane), chart.addSeries(LineSeries, paneOptions, pane)]
                     : HISTOGRAM_PANES.has(key)
                         ? [chart.addSeries(HistogramSeries, paneOptions, pane)]
@@ -1121,9 +1146,35 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         drawCompare();
     };
 
+    // A reset shorter than two candles would only repeat the delta of each candle.
+    const usableReset = (reset) => {
+        const candleSeconds = INTERVAL_SECONDS[interval] ?? 60;
+        return (reset === 'day' && candleSeconds >= 43200) || (reset === 'week' && candleSeconds >= 302400) ? 'none' : reset;
+    };
+    // Cumulative delta of the spot market and of the perpetual contract, counted over the same candles.
+    const renderCvdCompare = (config) => {
+        const [spotSeries, perpSeries] = paneSeries.cvdCompare;
+        spotSeries.applyOptions({ color: config.spotColor, lineWidth: config.width });
+        perpSeries.applyOptions({ color: config.perpColor, lineWidth: config.width, priceScaleId: config.scale === 'own' ? 'perpetual' : 'right' });
+        const base = cryptoBase(symbol);
+        const seconds = INTERVAL_SECONDS[interval] ?? 60;
+        let spot = [];
+        let perpetual = [];
+        if (base && seconds >= 60 && candles.length && candlesReady()) {
+            perpetuals.follow(base, BINANCE_INTERVALS[interval], seconds, allCandles[0].time, Boolean(replay));
+            const shared = candles.filter((candle) => perpetuals.at(candle.time));
+            const reset = usableReset(config.reset);
+            spot = cumulativeDelta(shared, reset);
+            perpetual = cumulativeDelta(shared.map((candle) => perpetuals.at(candle.time)), reset);
+        } else perpetuals.stop();
+        spotSeries.setData(spot);
+        perpSeries.setData(perpetual);
+        cvdCompared = { base, seconds, spot: spot.at(-1)?.value ?? null, perpetual: perpetual.at(-1)?.value ?? null };
+    };
+
     // Order flow panes, automatic levels and trend channels.
     const renderFlowIndicators = () => {
-        const { delta, cvd, obv, openInterest, funding, longShort, levels, supertrend, donchian, keltner } = settings.indicators;
+        const { delta, cvd, cvdCompare, obv, openInterest, funding, longShort, levels, supertrend, donchian, keltner } = settings.indicators;
         if (paneSeries.delta) {
             paneSeries.delta[0].applyOptions({ color: delta.upColor });
             paneSeries.delta[0].setData(candles.flatMap((candle) => {
@@ -1133,11 +1184,17 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
         if (paneSeries.cvd) {
             paneSeries.cvd[0].applyOptions({ color: cvd.color, lineWidth: cvd.width });
-            // A reset shorter than two candles would only repeat the delta of each candle.
-            const candleSeconds = INTERVAL_SECONDS[interval] ?? 60;
-            const reset = (cvd.reset === 'day' && candleSeconds >= 43200) || (cvd.reset === 'week' && candleSeconds >= 302400) ? 'none' : cvd.reset;
-            paneSeries.cvd[0].setData(cumulativeDelta(candles, reset));
+            paneSeries.cvd[0].setData(cumulativeDelta(candles, usableReset(cvd.reset)));
+        }
+        if (paneSeries.cvdCompare) renderCvdCompare(cvdCompare);
+        else {
+            cvdCompared = null;
+            perpetuals.stop();
+        }
+        const resets = [paneSeries.cvd && cvd.reset, paneSeries.cvdCompare && cvdCompare.reset].filter(Boolean).map(usableReset);
+        if (resets.length > 0) {
             // The current day or week must be loaded from its start: fetch older candles until it is.
+            const reset = resets.includes('week') ? 'week' : resets.includes('day') ? 'day' : 'none';
             const backfillKey = `${symbol}:${interval}:${reset}`;
             if (backfillKey !== cvdBackfill.key) cvdBackfill = { key: backfillKey, pages: 0 };
             const cut = reset !== 'none' && candles.length > 0 && resetKey(candles[0].time, reset) === resetKey(candles.at(-1).time, reset);
@@ -1237,8 +1294,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         // A footprint needs short candles, wide enough to hold the numbers.
         if ((INTERVAL_SECONDS[interval] ?? 60) > 900) {
             interval = '1min';
-            const picker = container.querySelector('[data-chart-interval]');
-            if (picker) picker.value = interval;
+            setPicker(intervalPicker, interval);
             loadCandles();
         } else {
             showRecent();
@@ -1592,7 +1648,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             row.className = 'chart-legend__row';
             const swatch = document.createElement('span');
             swatch.className = 'chart-legend__swatch';
-            swatch.style.background = config.color ?? config.upColor ?? settings.chart.up;
+            swatch.style.background = config.color ?? config.upColor ?? config.spotColor ?? config.highColor ?? config.buyColor ?? settings.chart.up;
             const name = document.createElement('span');
             name.className = 'chart-legend__name';
             name.textContent = definition.short ?? definition.label;
@@ -1611,56 +1667,47 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
     };
 
+    let indicatorDialog = null;
     const renderIndicatorList = () => {
-        indicatorList.replaceChildren();
-        for (const [key, definition] of Object.entries(INDICATOR_DEFS)) {
-            if (challenge && CHALLENGE_HIDDEN.includes(key)) continue;
-            const row = document.createElement('div');
-            row.className = 'chart-menu__row';
-            const label = document.createElement('label');
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.checked = settings.indicators[key].enabled;
-            checkbox.addEventListener('change', () => setIndicatorEnabled(key, checkbox.checked));
-            label.append(checkbox, ` ${definition.label}`);
-            row.append(label, iconButton('gear', `Paramètres : ${definition.label}`, () => openIndicatorSettings(key)));
-            indicatorList.append(row);
-        }
-        const heading = document.createElement('p');
-        heading.className = 'chart-menu__heading';
-        heading.textContent = 'Mes indicateurs';
-        indicatorList.append(heading);
-        for (const entry of settings.customIndicators) {
-            const row = document.createElement('div');
-            row.className = 'chart-menu__row';
-            const label = document.createElement('label');
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.checked = entry.enabled;
-            checkbox.addEventListener('change', () => {
-                entry.enabled = checkbox.checked;
+        if (indicatorDialog?.open) indicatorDialog.refresh();
+    };
+    const indicatorEntries = () => [
+        ...INDICATOR_GROUPS.flatMap(([group, , keys]) => keys.filter((key) => !challenge || !CHALLENGE_HIDDEN.includes(key)).map((key) => {
+            const { label, short } = INDICATOR_DEFS[key];
+            return {
+                id: key,
+                group,
+                name: short ?? label,
+                detail: short && short !== label ? label : null,
+                enabled: settings.indicators[key].enabled,
+                toggle: (enabled) => setIndicatorEnabled(key, enabled),
+                settings: () => openIndicatorSettings(key)
+            };
+        })),
+        ...settings.customIndicators.map((entry) => ({
+            id: entry.id,
+            group: 'own',
+            own: true,
+            name: entry.name,
+            enabled: entry.enabled,
+            toggle: (enabled) => {
+                entry.enabled = enabled;
                 persist();
                 scheduleCustom(true);
-                renderLegend();
-            });
-            const text = document.createElement('span');
-            text.textContent = ` ${entry.name}`;
-            label.append(checkbox, text);
-            row.append(label, iconButton('gear', `Paramètres : ${entry.name}`, () => openCustomSettings(entry)), iconButton('edit', `Modifier le code : ${entry.name}`, () => openCustomEditor(entry)));
-            indicatorList.append(row);
-        }
-        const create = document.createElement('button');
-        create.type = 'button';
-        create.className = 'chart-menu__action';
-        create.textContent = 'Nouvel indicateur…';
-        create.addEventListener('click', () => openCustomEditor(null));
-        const importer = document.createElement('button');
-        importer.type = 'button';
-        importer.className = 'chart-menu__action';
-        importer.textContent = 'Importer un fichier .js…';
-        importer.addEventListener('click', importCustomFile);
-        indicatorList.append(create, importer);
-    };
+                refreshCustomUi();
+            },
+            settings: () => openCustomSettings(entry),
+            edit: () => openCustomEditor(entry)
+        }))
+    ];
+    container.querySelector('[data-chart-indicators]').addEventListener('click', () => {
+        indicatorDialog = openIndicatorDialog({
+            groups: [...INDICATOR_GROUPS, ['own', 'Mes indicateurs']],
+            entries: indicatorEntries,
+            onCreate: () => openCustomEditor(null),
+            onImport: importCustomFile
+        });
+    });
 
     const BINANCE_INTERVALS = { '1s': '1s', '5s': '1s', '15s': '1s', '1min': '1m', '3min': '3m', '1month': '1M', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1h', '4h': '4h', '1day': '1d', '1week': '1w' };
     const FIAT_BASES = new Set(['EUR', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'JPY', 'USD', 'XAU', 'XAG', 'XPT', 'XPD', 'WTI', 'CNY', 'SEK', 'NOK', 'MXN', 'SGD', 'HKD']);
@@ -1892,8 +1939,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         const fellBack = (INTERVAL_SECONDS[interval] ?? 60) < 60 && !cryptoBase(symbol);
         if (fellBack) {
             interval = '1min';
-            const picker = container.querySelector('[data-chart-interval]');
-            if (picker) picker.value = interval;
+            setPicker(intervalPicker, interval);
             onViewChange?.();
         }
         const requested = symbol;
@@ -1932,6 +1978,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         dataSource = source;
         quoteSource = source;
         allCandles = data.closeOnly ? closeToClose(data.candles) : data.candles;
+        candlesView = `${symbol}|${interval}`;
         closeOnlySeries = Boolean(data.closeOnly);
         candles = allCandles;
         setHistoryNote();
@@ -2076,8 +2123,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const loadOlder = async () => {
         if (challenge || loadingOlder || historyComplete || replay || allCandles.length === 0) return false;
         loadingOlder = true;
-        const historyNote = container.querySelector('[data-history-note]');
-        if (historyNote) historyNote.textContent = 'Chargement de l’historique…';
+        historyNote.textContent = 'Chargement de l’historique…';
         const requested = symbol;
         const requestedInterval = interval;
         const before = allCandles[0].time;
@@ -2130,10 +2176,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
     };
     const setHistoryNote = () => {
-        const note = container.querySelector('[data-history-note]');
-        if (!note || allCandles.length === 0) return;
+        if (allCandles.length === 0) return;
         const first = new Date(allCandles[0].time * 1000).toISOString().slice(0, 10);
-        note.textContent = historyComplete ? `Historique complet depuis le ${first}` : `Historique depuis le ${first}`;
+        historyNote.textContent = historyComplete ? `Historique complet depuis le ${first}` : `Historique depuis le ${first}`;
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
         if (range && range.from < 40) loadOlder();
@@ -2474,7 +2519,6 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     const select = (shape) => {
         const changed = selected !== shape;
         selected = shape;
-        selectionGroup.hidden = !shape;
         if (changed) renderQuickBar();
     };
 
@@ -2734,7 +2778,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         entries.push(['Annuler  (Ctrl+Z)', undoDrawing, undoStack.length === 0]);
         entries.push(['Rétablir  (Ctrl+Y)', redoDrawing, redoStack.length === 0]);
         entries.push(null);
-        entries.push(['Apparence du graphique…', () => container.querySelector('[data-chart-settings]').click()]);
+        entries.push(['Apparence du graphique…', () => settingsButton.click()]);
         contextMenu.replaceChildren();
         for (const entry of entries) {
             if (!entry) {
@@ -3532,6 +3576,258 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         });
         context.restore();
         return null;
+    };
+
+    // ── Stacked imbalances, absorption and unfinished auctions: read from the footprint of closed candles ──
+    let signalFlows = { owner: null, key: '', multiples: new Map(), byMultiple: new Map() };
+    const signalResults = new Map();
+    // Footprint rows of every closed candle covered by the trade feed, at the price step of the tool.
+    const closedFlows = (tick) => {
+        const { minutes, step, from } = footprint.state;
+        const key = `${symbol}|${interval}|${step}`;
+        // The feed replaces its map when it restarts: everything read from the former one is dropped.
+        if (signalFlows.owner !== minutes || signalFlows.key !== key) {
+            signalFlows = { owner: minutes, key, multiples: new Map(), byMultiple: new Map() };
+            signalResults.clear();
+        }
+        let multiple = signalFlows.multiples.get(tick);
+        if (!multiple) {
+            multiple = tick > 0 ? Math.max(1, Math.round(tick / step)) : rowMultiple(candles.slice(-301, -1), step);
+            // The automatic step is settled once, so the zones do not move while the chart is open.
+            if (tick > 0 || candles.length > 30) signalFlows.multiples.set(tick, multiple);
+        }
+        let flows = signalFlows.byMultiple.get(multiple);
+        if (!flows) {
+            flows = new Map();
+            signalFlows.byMultiple.set(multiple, flows);
+        }
+        const seconds = INTERVAL_SECONDS[interval] ?? 60;
+        for (let index = candles.length - 2; index >= 0 && candles[index].time >= from; index -= 1) {
+            const candle = candles[index];
+            if (flows.has(candle.time)) continue;
+            const rows = footprint.candleRows(candle.time, candle.time + seconds, multiple);
+            if (rows.size === 0) continue;
+            const flow = readRows(rows);
+            if (isComplete(flow, candle.volume)) flows.set(candle.time, { rows, flow });
+        }
+        return { flows, rowSize: step * multiple };
+    };
+    // Computes a tool again only when a candle closes, when older trades arrive or when a setting changes.
+    const signalsOf = (name, compute) => {
+        const config = settings.indicators[name];
+        const { flows, rowSize } = closedFlows(Math.max(0, Number(config.tick) || 0));
+        const key = [flows.size, candles.length, candles[0].time, rowSize, JSON.stringify(config)].join('|');
+        const known = signalResults.get(name);
+        if (known?.key === key) return known.list;
+        const closed = candles.slice(0, -1);
+        const entries = [];
+        closed.forEach((candle, index) => {
+            const entry = flows.get(candle.time);
+            if (entry) entries.push({ ...entry, candle, index });
+        });
+        const list = compute(entries, closed, rowSize, config);
+        signalResults.set(name, { key, list });
+        return list;
+    };
+    const stackZones = (entries, closed, rowSize, config) => entries.flatMap(({ rows, flow, index }) => findStacks(rows, flow, config).map((run) => {
+        const zone = { side: run.side, bottom: run.low * rowSize, top: (run.high + 1) * rowSize, index };
+        return { ...zone, end: zoneEnd(zone, closed, index, config.until) };
+    }));
+    const absorptions = (entries, closed, rowSize, config) => {
+        const lookback = Math.max(5, Number(config.lookback) || 20);
+        const confirm = Math.max(0, Number(config.confirm) || 0);
+        return entries.flatMap(({ flow, candle, index }, position) => {
+            const before = entries.slice(Math.max(0, position - lookback), position);
+            if (before.length < 5 || index + confirm >= closed.length) return [];
+            const usual = {
+                bought: before.reduce((sum, entry) => sum + entry.flow.topBuy.volume, 0) / before.length,
+                sold: before.reduce((sum, entry) => sum + entry.flow.topSell.volume, 0) / before.length
+            };
+            const following = closed.slice(index + 1, index + 1 + confirm);
+            return findAbsorption(flow, usual, candle, rowSize, config.factor)
+                .filter((signal) => absorptionHeld(signal, following, rowSize))
+                .map((signal) => ({ ...signal, index, candle, bottom: signal.row * rowSize, top: (signal.row + 1) * rowSize, usd: signal.volume * (signal.row + 0.5) * rowSize }));
+        });
+    };
+    const unfinishedLevels = (entries, closed, rowSize, config) => entries.flatMap(({ rows, flow, candle, index }) => {
+        const ends = findUnfinished(rows, flow, config.minShare);
+        const after = closed.slice(index + 1);
+        return [
+            ends.high && !after.some((item) => item.high >= candle.high) ? { side: 'high', price: candle.high, index } : null,
+            ends.low && !after.some((item) => item.low <= candle.low) ? { side: 'low', price: candle.low, index } : null
+        ].filter(Boolean);
+    });
+    const drawSignals = (width) => {
+        const { stacks, absorption, unfinished } = settings.indicators;
+        const note = (text) => overlayNote(`${width < 700 ? 'Order flow' : SIGNAL_KEYS.filter((name) => settings.indicators[name].enabled).map((name) => INDICATOR_DEFS[name].short).join(', ')} : ${text}`, width, 62);
+        if (replay) return note('indisponible pendant le replay');
+        if (!cryptoBase(symbol)) return note('disponible uniquement sur les cryptos (transactions gratuites)');
+        const { step, from, loading } = footprint.state;
+        if (!step || from == null || candles.length < 2 || !candlesReady()) return note('chargement des transactions…');
+        if (!loading && candles.length > 8 && candles.at(-8).time < from) return note('trop peu de bougies couvertes par l’historique, choisis une unité de temps plus courte');
+        const { plotWidth, plotHeight } = plotArea(width);
+        const half = chart.timeScale().options().barSpacing / 2;
+        const yOf = (price) => candleSeries.priceToCoordinate(price);
+        clipPlot(plotWidth, plotHeight);
+        if (stacks.enabled) {
+            for (const zone of signalsOf('stacks', stackZones)) {
+                if (zone.end != null && !stacks.showEnded) continue;
+                const left = candleX(zone.index);
+                const right = zone.end == null ? plotWidth : candleX(zone.end);
+                const top = yOf(zone.top);
+                const bottom = yOf(zone.bottom);
+                if (left == null || right == null || top == null || bottom == null || right < 0 || left > plotWidth) continue;
+                const tone = zone.side === 'buy' ? stacks.buyColor : stacks.sellColor;
+                context.fillStyle = hexToRgba(tone, stacks.opacity * (zone.end == null ? 1 : 0.4));
+                context.fillRect(left - half, top, right - left + half, Math.max(1, bottom - top));
+                if (zone.end != null) continue;
+                context.strokeStyle = hexToRgba(tone, 0.9);
+                context.lineWidth = 1;
+                context.strokeRect(left - half + 0.5, top, right - left + half + 2, Math.max(1, bottom - top));
+            }
+        }
+        if (unfinished.enabled) {
+            context.lineWidth = unfinished.width;
+            for (const level of signalsOf('unfinished', unfinishedLevels)) {
+                const x = candleX(level.index);
+                const y = yOf(level.price);
+                if (x == null || y == null || x > plotWidth) continue;
+                context.strokeStyle = level.side === 'high' ? unfinished.highColor : unfinished.lowColor;
+                strokeLine({ x: x - half, y }, { x: plotWidth, y }, { style: 'dotted' });
+            }
+        }
+        if (absorption.enabled) {
+            context.textAlign = 'center';
+            for (const signal of signalsOf('absorption', absorptions)) {
+                const x = candleX(signal.index);
+                const top = yOf(signal.top);
+                const bottom = yOf(signal.bottom);
+                const extreme = yOf(signal.side === 'sell' ? signal.candle.low : signal.candle.high);
+                if (x == null || top == null || bottom == null || extreme == null || x < -20 || x > plotWidth + 20) continue;
+                const reach = Math.max(5, half);
+                context.strokeStyle = signal.side === 'sell' ? absorption.buyColor : absorption.sellColor;
+                context.fillStyle = context.strokeStyle;
+                context.lineWidth = 2;
+                context.strokeRect(x - reach, top, reach * 2, Math.max(2, bottom - top));
+                // The arrow points to where the price was pushed back: up when sales were absorbed.
+                const away = signal.side === 'sell' ? 1 : -1;
+                context.beginPath();
+                context.moveTo(x, extreme + away * 5);
+                context.lineTo(x - 5, extreme + away * 13);
+                context.lineTo(x + 5, extreme + away * 13);
+                context.fill();
+                if (absorption.showVolume) context.fillText(flowMoney(signal.usd), x, extreme + away * 13 + (away > 0 ? 12 : -4));
+            }
+            context.textAlign = 'left';
+        }
+        context.restore();
+        if (loading) note('chargement de l’historique des transactions…');
+        return null;
+    };
+
+    // ── Points of control of past sessions that the price never came back to ──
+    const POC_PAGE = 1000;
+    const POC_INTERVAL = 300;
+    let pocHistory = { key: '', candles: [], loading: false, until: 0 };
+    let pocCache = { key: '', list: [] };
+    // Cryptos use their own five-minute candles, so the levels are the same on every timeframe.
+    const loadPocHistory = async (base, sessions) => {
+        const key = `${base}|${sessions}`;
+        const stale = pocHistory.key === key && Date.now() > pocHistory.until;
+        if (pocHistory.loading && pocHistory.key === key) return;
+        if (pocHistory.key === key && !stale) return;
+        const request = { key, candles: stale ? pocHistory.candles : [], loading: true, until: 0 };
+        pocHistory = request;
+        const start = (Math.floor(Date.now() / 86400000) - sessions - 2) * 86400000;
+        const list = [];
+        let failed = false;
+        try {
+            for (let time = start; time < Date.now(); ) {
+                const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${base}USDT&interval=5m&limit=${POC_PAGE}&startTime=${time}`);
+                if (!response.ok) throw new Error(`klines ${response.status}`);
+                const rows = await response.json();
+                if (pocHistory !== request) return;
+                for (const row of rows) list.push({ time: row[0] / 1000, high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) });
+                if (rows.length < POC_PAGE) break;
+                time = rows.at(-1)[0] + 1;
+            }
+        } catch (error) {
+            failed = true;
+            console.error('Unable to load the past sessions:', error);
+        }
+        if (pocHistory !== request) return;
+        pocHistory = { key, candles: failed ? request.candles : list, loading: false, until: Date.now() + (failed ? 60000 : POC_INTERVAL * 1000) };
+    };
+    const pocDay = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+    const drawNakedPoc = (width) => {
+        const config = settings.indicators.nakedPoc;
+        const note = (text) => overlayNote(`POC non retestés : ${text}`, width, 142);
+        const sessions = Math.max(2, Math.min(60, Math.round(Number(config.sessions) || 20)));
+        const base = replay || challenge ? null : cryptoBase(symbol);
+        const last = candles.at(-1);
+        if (!last) return null;
+        if (base) loadPocHistory(base, sessions);
+        else if ((INTERVAL_SECONDS[interval] ?? 86400) >= 86400) return note('choisis une unité de temps inférieure à 1 jour');
+        const source = base ? pocHistory.candles : candles;
+        if (source.length === 0) return note(pocHistory.loading ? 'chargement des séances passées…' : 'données indisponibles pour le moment');
+        const key = [symbol, base ? '' : interval, source.length, source[0].time, source.at(-1).time, JSON.stringify(config)].join('|');
+        if (key !== pocCache.key) {
+            const shift = Number(config.start) * 3600;
+            pocCache = { key, list: sessionPocs(source, (time) => Math.floor((time + nyOffset(time) - shift) / 86400)).slice(-sessions) };
+        }
+        // The latest candles may be newer than the history the levels come from.
+        const edge = source.at(-1).time;
+        let recent = candles.length;
+        while (recent > 0 && candles[recent - 1].time >= edge) recent -= 1;
+        const touched = (price) => {
+            for (let index = recent; index < candles.length; index += 1) if (candles[index].low <= price && candles[index].high >= price) return candles[index].time;
+            return null;
+        };
+        const { plotWidth, plotHeight } = plotArea(width);
+        clipPlot(plotWidth, plotHeight);
+        context.lineWidth = config.width;
+        for (const level of pocCache.list) {
+            const tested = level.tested ?? touched(level.price);
+            if (tested != null && !config.showTested) continue;
+            const y = candleSeries.priceToCoordinate(level.price);
+            const start = Math.max(0, level.from < candles[0].time ? 0 : timeToX(level.from) ?? 0);
+            const end = tested == null ? plotWidth : tested < candles[0].time ? null : timeToX(tested);
+            if (y == null || end == null || end < 0 || start > plotWidth) continue;
+            context.strokeStyle = hexToRgba(config.color, tested == null ? 0.95 : 0.4);
+            strokeLine({ x: start, y }, { x: end, y }, { style: tested == null ? 'solid' : 'dotted' });
+            if (tested != null) continue;
+            const label = `POC ${pocDay.format(new Date(level.id * 86400000))} · ${formatQuote(level.price)}`;
+            context.fillStyle = config.color;
+            context.fillText(label, plotWidth - context.measureText(label).width - 6, y - 4);
+        }
+        context.restore();
+        return null;
+    };
+
+    // Names and latest values of the two curves, written in their own pane.
+    const drawCvdCompare = () => {
+        const position = Object.keys(paneSeries).indexOf('cvdCompare') + 1;
+        if (position === 0 || !cvdCompared) return;
+        const config = settings.indicators.cvdCompare;
+        const panes = chart.panes();
+        let top = 16;
+        for (let index = 0; index < position; index += 1) top += panes[index]?.getHeight?.() ?? 0;
+        const { base, seconds } = cvdCompared;
+        const text = !base ? 'CVD comptant / perpétuels : disponible uniquement sur les cryptos'
+            : seconds < 60 ? 'CVD comptant / perpétuels : à partir de bougies de 1 minute'
+            : perpetuals.missing ? `Pas de contrat perpétuel Binance pour ${base}`
+            : cvdCompared.spot == null || cvdCompared.perpetual == null ? 'CVD comptant / perpétuels : chargement…' : null;
+        if (text) {
+            context.fillStyle = '#a0a5b0';
+            context.fillText(text, 8, top);
+            return;
+        }
+        const signed = (value) => `${value < 0 ? '−' : '+'}${formatVolume.format(Math.abs(value))} ${base}`;
+        const spot = `Comptant ${signed(cvdCompared.spot)}`;
+        context.fillStyle = config.spotColor;
+        context.fillText(spot, 8, top);
+        context.fillStyle = config.perpColor;
+        context.fillText(`Perpétuels ${signed(cvdCompared.perpetual)}`, 20 + context.measureText(spot).width, top);
     };
 
     // ── Large aggressive orders as bubbles on the price chart ──
@@ -5150,7 +5446,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
                 flowFailed = true;
             }
         }
+        context.textAlign = 'left';
         if (settings.indicators.footprint.enabled) drawFootprint(width, height);
+        if (SIGNAL_KEYS.some((name) => settings.indicators[name].enabled)) drawSignals(width);
+        if (settings.indicators.nakedPoc.enabled) drawNakedPoc(width);
+        if (paneSeries.cvdCompare) drawCvdCompare();
         if (settings.indicators.bigTrades.enabled) {
             context.font = '11px Inter, system-ui, sans-serif';
             context.textAlign = 'left';
@@ -5181,7 +5481,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         pendingPoint = null;
         overlay.style.pointerEvents = tool === 'cursor' ? 'none' : 'auto';
         overlay.style.cursor = tool === 'cursor' ? '' : 'crosshair';
-        container.querySelectorAll('[data-tool]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
+        toolButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
     };
 
     const updateVisibilityButton = () => {
@@ -5200,12 +5500,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         select(null);
         onSymbolChange?.(symbol);
         onViewChange?.();
+        refreshPanels();
         loadCandles();
     };
-    // ── Watchlist and price alerts (toolbar menus) ──
-    const watchMenu = container.querySelector('[data-watch-menu]');
+    // ── Watchlist and price alerts (side panel) ──
     const watchPanel = container.querySelector('[data-watch-panel]');
-    const alertMenu = container.querySelector('[data-alert-menu]');
     const alertPanel = container.querySelector('[data-alert-panel]');
     const menuElement = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -5216,7 +5515,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     };
     const watchPercent = (value) => (value == null ? '' : `${value > 0 ? '+' : ''}${value.toFixed(2).replace('.', ',')} %`);
     const refreshWatchQuotes = () => {
-        for (const row of watchPanel?.querySelectorAll('.watch-row') ?? []) {
+        for (const row of watchPanel.querySelectorAll('.watch-row')) {
             const item = row.dataset.symbol;
             loadQuote(item).then((quote) => {
                 row.querySelector('.watch-row__price').textContent = formatQuote(quote.price);
@@ -5231,7 +5530,6 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         }
     };
     const renderWatch = () => {
-        if (!watchPanel) return;
         const toggle = menuElement('button', 'chart-tool watch-panel__toggle', null);
         setIcon(toggle, isWatched(symbol) ? 'starFilled' : 'star', isWatched(symbol) ? `Retirer ${symbol} de la liste` : `Ajouter ${symbol} à la liste`);
         toggle.addEventListener('click', () => toggleWatched(symbol));
@@ -5240,10 +5538,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             row.dataset.symbol = item;
             const name = menuElement('button', 'watch-row__symbol', item);
             name.title = `Afficher ${item}`;
-            name.addEventListener('click', () => {
-                watchMenu.open = false;
-                changeSymbol(item);
-            });
+            name.addEventListener('click', () => changeSymbol(item));
             const remove = menuElement('button', 'watch-row__remove', '×');
             remove.title = 'Retirer de la liste';
             remove.setAttribute('aria-label', `Retirer ${item} de la liste`);
@@ -5257,7 +5552,6 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         refreshWatchQuotes();
     };
     const renderAlerts = () => {
-        if (!alertPanel) return;
         const last = allCandles.at(-1)?.close;
         const form = menuElement('form', 'alert-form');
         const input = menuElement('input', 'chart-input');
@@ -5276,7 +5570,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             event.preventDefault();
             try {
                 addAlert(symbol, Number(input.value), allCandles.at(-1)?.close);
-                askNotifications().then(() => alertMenu.open && renderAlerts());
+                askNotifications().then(() => !alertPanel.hidden && renderAlerts());
             } catch (caught) {
                 error.textContent = caught.message;
                 error.hidden = false;
@@ -5286,10 +5580,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             const row = menuElement('div', 'watch-row');
             const name = menuElement('button', 'watch-row__symbol', alert.symbol);
             name.dataset.noTranslate = '';
-            name.addEventListener('click', () => {
-                alertMenu.open = false;
-                changeSymbol(alert.symbol);
-            });
+            name.addEventListener('click', () => changeSymbol(alert.symbol));
             const level = menuElement('span', 'watch-row__price', `${alert.direction === 'above' ? '≥' : '≤'} ${formatQuote(alert.price)}`);
             level.dataset.noTranslate = '';
             const remove = menuElement('button', 'watch-row__remove', '×');
@@ -5310,17 +5601,18 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             menuElement('p', 'chart-menu__note', 'Vérifiées tant qu’une page Graphiques est ouverte : en continu pour les actifs affichés, toutes les 20 s pour les cryptos.'));
     };
     let watchTimer = null;
-    watchMenu?.addEventListener('toggle', () => {
+    const refreshPanels = () => {
+        if (!watchPanel.hidden) renderWatch();
+        if (!alertPanel.hidden) renderAlerts();
+    };
+    const showPanel = (view) => {
         window.clearInterval(watchTimer);
-        if (!watchMenu.open) return;
-        renderWatch();
-        watchTimer = window.setInterval(refreshWatchQuotes, 15000);
-    });
-    alertMenu?.addEventListener('toggle', () => alertMenu.open && renderAlerts());
-    window.addEventListener('tradio-lists-change', () => {
-        if (watchMenu?.open) renderWatch();
-        if (alertMenu?.open) renderAlerts();
-    });
+        watchPanel.hidden = view !== 'watch';
+        alertPanel.hidden = view !== 'alerts';
+        refreshPanels();
+        if (view === 'watch') watchTimer = window.setInterval(refreshWatchQuotes, 15000);
+    };
+    window.addEventListener('tradio-lists-change', refreshPanels);
     // The price of the chart on screen is checked against the alerts as it moves.
     if (!challenge) {
         startAlertPolling();
@@ -5333,7 +5625,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
     container.querySelector('[data-chart-symbol]').addEventListener('click', () => openSymbolSearch({ current: symbol, onPick: changeSymbol }));
     footprintButton?.addEventListener('click', () => setIndicatorEnabled('footprint', !settings.indicators.footprint.enabled));
     container.querySelector('[data-chart-compare]')?.addEventListener('click', () => openSymbolSearch({ current: settings.compareSymbol || symbol, onPick: setCompare }));
-    container.querySelector('[data-chart-interval]').addEventListener('change', (event) => {
+    intervalPicker.addEventListener('change', (event) => {
         interval = event.target.value;
         onViewChange?.();
         loadCandles();
@@ -5409,7 +5701,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         sidebar.addEventListener('scroll', closeToolMenu);
     }
 
-    container.querySelectorAll('[data-tool]').forEach((button) => {
+    toolButtons.forEach((button) => {
         button.addEventListener('click', () => setTool(button.dataset.tool));
         if (TOOL_DEFS[button.dataset.tool]) {
             const openDefaults = (event) => {
@@ -5432,9 +5724,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         saveDrawings();
         select(null);
     });
-    container.querySelector('[data-edit-selection]').addEventListener('click', () => selected && openDrawingSettings(selected));
-    container.querySelector('[data-delete-selection]').addEventListener('click', () => selected && deleteDrawing(selected));
-    container.querySelector('[data-chart-settings]').addEventListener('click', () => openSettingsDialog({
+    settingsButton.addEventListener('click', () => openSettingsDialog({
         title: CHART_DEF.label,
         params: CHART_DEF.params,
         values: settings.chart,
@@ -5443,18 +5733,12 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             applyChartSettings();
         }
     }));
-    document.addEventListener('click', (event) => {
-        for (const menu of container.querySelectorAll('.chart-menu[open]')) {
-            if (!menu.contains(event.target) && !event.target.closest('dialog')) menu.open = false;
-        }
-    });
-
     container.querySelector('[data-more-menu]')?.addEventListener('click', (event) => {
         if (event.target.closest('button')) event.currentTarget.open = false;
     });
 
     symbolLabel.textContent = symbol;
-    container.querySelector('[data-chart-interval]').value = interval;
+    setPicker(intervalPicker, interval);
     replayButton.addEventListener('click', toggleReplay);
     replayPlayButton.addEventListener('click', playReplay);
     container.querySelector('[data-replay-step]').addEventListener('click', () => {
@@ -5482,7 +5766,7 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
             window.location.href = address.toString();
         });
     }
-    container.querySelector('[data-chart-type]')?.addEventListener('change', (event) => {
+    typePicker.addEventListener('change', (event) => {
         settings.chart.type = event.target.value;
         persist();
         applyChartSettings();
@@ -5494,10 +5778,9 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         templateList.replaceChildren();
         // Ready-made workspaces: a time unit and the tools that go with it.
         const applyInterval = (value) => {
-            const picker = container.querySelector('[data-chart-interval]');
-            if (!value || !picker || picker.value === value || ![...picker.options].some((option) => option.value === value)) return;
-            picker.value = value;
-            picker.dispatchEvent(new Event('change', { bubbles: true }));
+            if (!value || intervalPicker.value === value || ![...intervalPicker.options].some((option) => option.value === value)) return;
+            intervalPicker.value = value;
+            intervalPicker.dispatchEvent(new Event('change', { bubbles: true }));
         };
         const heading = document.createElement('p');
         heading.className = 'chart-menu__empty';
@@ -5589,6 +5872,11 @@ export const createMarketChart = ({ container, initialSymbol = 'AAPL', initialIn
         get replayPrice() {
             return replay ? candles.at(-1)?.close ?? null : null;
         },
+        get tool() {
+            return activeTool;
+        },
+        setTool,
+        showPanel,
         get closeOnly() {
             return closeOnlySeries;
         },

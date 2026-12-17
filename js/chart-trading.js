@@ -5,6 +5,7 @@ import { pullWorkspace, scheduleWorkspacePush } from './workspace-sync.js';
 import { tradeStatistics } from './history-charts.js';
 import { openOptionsPanel } from './options-panel.js';
 import { createReplayAccount, FEE_RATE } from './replay-trading.js';
+import { createChartShell } from './chart-shell.js';
 
 const authNotice = document.getElementById('paper-auth-notice');
 const content = document.getElementById('paper-content');
@@ -77,7 +78,7 @@ const primaryChartElement = document.getElementById('market-chart');
 const chartTemplate = primaryChartElement.innerHTML;
 const chartPanel = primaryChartElement.parentElement;
 const quickTrade = document.getElementById('chart-quick');
-primaryChartElement.querySelector('.market-chart__canvas').append(quickTrade);
+primaryChartElement.querySelector('[data-chart-ohlc]').after(quickTrade);
 const LAYOUT_KEY = 'tradio-chart-layout';
 // Extra charts open on cryptos: they load without any data key.
 const EXTRA_SYMBOLS = ['ETH/USD', 'SOL/USD', 'XRP/USD'];
@@ -256,6 +257,14 @@ const marketChart = createMarketChart({
     },
     onReplayEnd: () => endReplaySession()
 });
+const shell = createChartShell({
+    ticket: panel,
+    openTicket: (trigger) => openPanel(orderSide === 'short' ? 'sell' : 'buy', trigger),
+    closeTicket: () => closePanel(),
+    remember: !exerciseMode
+});
+shell.mount(primaryChartElement, marketChart);
+shell.restorePanel();
 const currentPrice = () => (replayAccount ? marketChart.replayPrice : marketChart.lastPrice);
 
 let lastPositions = [];
@@ -281,20 +290,23 @@ const applyLayout = (count) => {
         const chart = createMarketChart({ container: element, initialSymbol: savedView[extraCharts.length + 1]?.symbol ?? EXTRA_SYMBOLS[extraCharts.length], initialInterval: savedView[extraCharts.length + 1]?.interval ?? '1day', onViewChange: saveView, onBracketsChange: bracketsHandler, onClosePosition: closeHandler, onLimitOrder: limitOrderHandler, onOrderMove: orderMoveHandler, onRiskTool: (plan) => useRiskPlan(plan) });
         chart.setPositions(lastPositions);
         chart.setOrders(lastOrders);
+        shell.mount(element, chart);
         extraCharts.push({ element, chart });
     }
     extraCharts.forEach((item, index) => {
         item.element.hidden = index >= layout - 1;
     });
     chartPanel.dataset.layout = String(layout);
-    document.querySelectorAll('[data-layout]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.layout) === layout)));
+    if (extraCharts.some((item) => item.element.hidden && shell.isActive(item.element))) shell.activate(primaryChartElement);
+    shell.setLayout(layout);
+    document.querySelectorAll('button[data-layout]').forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.layout) === layout)));
     if (exerciseMode) return;
     try {
         localStorage.setItem(LAYOUT_KEY, String(layout));
         scheduleWorkspacePush();
     } catch {}
 };
-document.querySelectorAll('[data-layout]').forEach((button) => button.addEventListener('click', () => applyLayout(Number(button.dataset.layout))));
+document.querySelectorAll('button[data-layout]').forEach((button) => button.addEventListener('click', () => applyLayout(Number(button.dataset.layout))));
 let savedLayout = 1;
 try {
     savedLayout = Number(localStorage.getItem(LAYOUT_KEY)) || 1;
@@ -1203,7 +1215,7 @@ document.getElementById('quick-reverse').addEventListener('click', reversePositi
 // ── Keyboard shortcuts, each one can be changed in the help window ──
 const HOTKEYS_KEY = 'tradio-hotkeys';
 const stepInterval = (direction) => {
-    const picker = primaryChartElement.querySelector('[data-chart-interval]');
+    const picker = document.querySelector('.chart-toolbar:not(.is-idle) [data-chart-interval]');
     const next = picker.selectedIndex + direction;
     if (next < 0 || next >= picker.options.length) return;
     picker.selectedIndex = next;

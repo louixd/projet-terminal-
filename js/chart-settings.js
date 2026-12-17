@@ -61,6 +61,16 @@ export const CHART_DEF = {
     ]
 };
 
+// Families of the indicator window, in display order.
+export const INDICATOR_GROUPS = [
+    ['trend', 'Tendance', ['sma', 'ema', 'vwap', 'bollinger', 'supertrend', 'donchian', 'keltner']],
+    ['oscillators', 'Oscillateurs', ['rsi', 'macd', 'stochastic', 'atr']],
+    ['volume', 'Volume et profils', ['volume', 'obv', 'volumeProfile', 'sessionProfile', 'tpo', 'developingVa', 'nakedPoc']],
+    ['flow', 'Order flow', ['footprint', 'stacks', 'absorption', 'unfinished', 'delta', 'cvd', 'cvdCompare', 'barStats', 'bigTrades', 'orderBook', 'orderflow']],
+    ['derivatives', 'Dérivés et options', ['liquidations', 'openInterest', 'funding', 'longShort', 'gex']],
+    ['levels', 'Niveaux et séances', ['levels', 'sessions']]
+];
+
 export const INDICATOR_DEFS = {
     volume: {
         label: 'Volume',
@@ -193,6 +203,74 @@ export const INDICATOR_DEFS = {
             toggle('customText', 'Utiliser une couleur de texte personnalisée', false),
             color('textColor', 'Couleur du texte', '#ffffff'),
             number('opacity', 'Opacité du fond des bougies', 0.88, 0.3, 1, 0.02)
+        ]
+    },
+    stacks: {
+        label: 'Order flow · Déséquilibres empilés (zones, cryptos)',
+        short: 'Déséquilibres empilés',
+        enabled: false,
+        summary: (values) => `≥ ${values.stack} · × ${String(values.ratio).replace('.', ',')}`,
+        params: [
+            number('stack', 'Déséquilibres à la suite pour former une zone', 3, 2, 10),
+            number('ratio', 'Seuil de déséquilibre (×)', 3, 1.5, 10, 0.5),
+            number('minShare', 'Volume minimal d’une ligne (% d’une ligne moyenne)', 50, 0, 200, 5),
+            number('tick', 'Palier de prix (0 = automatique)', 0, 0, 100000, 0.0001),
+            select('until', 'Fin de la zone', 'touch', [
+                { value: 'touch', label: 'Au premier retour du prix' },
+                { value: 'cross', label: 'Quand une bougie clôture au-delà' }
+            ]),
+            toggle('showEnded', 'Garder la trace des zones terminées', true),
+            number('history', 'Historique des transactions chargé (minutes)', 180, 10, 720, 10),
+            number('opacity', 'Opacité', 0.22, 0.05, 0.8, 0.01),
+            color('buyColor', 'Acheteurs dominants', '#34d399'),
+            color('sellColor', 'Vendeurs dominants', '#f87171')
+        ]
+    },
+    absorption: {
+        label: 'Order flow · Absorption (cryptos)',
+        short: 'Absorption',
+        enabled: false,
+        summary: (values) => `× ${String(values.factor).replace('.', ',')}`,
+        params: [
+            number('factor', 'Volume du niveau : fois le plus gros niveau habituel', 1.5, 1, 10, 0.1),
+            number('lookback', 'Bougies servant de référence', 20, 5, 100),
+            number('confirm', 'Bougies suivantes qui doivent tenir le niveau', 1, 0, 10),
+            number('tick', 'Palier de prix (0 = automatique)', 0, 0, 100000, 0.0001),
+            toggle('showVolume', 'Afficher le montant absorbé', true),
+            number('history', 'Historique des transactions chargé (minutes)', 180, 10, 720, 10),
+            color('buyColor', 'Ventes absorbées', '#2dd4bf'),
+            color('sellColor', 'Achats absorbés', '#f472b6')
+        ]
+    },
+    unfinished: {
+        label: 'Order flow · Enchères non terminées (cryptos)',
+        short: 'Enchères non terminées',
+        enabled: false,
+        summary: (values) => `${values.minShare} %`,
+        params: [
+            number('minShare', 'Volume minimal de chaque côté à l’extrême (% d’une ligne moyenne)', 25, 5, 200, 5),
+            number('tick', 'Palier de prix (0 = automatique)', 0, 0, 100000, 0.0001),
+            number('history', 'Historique des transactions chargé (minutes)', 180, 10, 720, 10),
+            color('highColor', 'Plus haut non terminé', '#fb923c'),
+            color('lowColor', 'Plus bas non terminé', '#38bdf8'),
+            lineWidth(1)
+        ]
+    },
+    nakedPoc: {
+        label: 'POC jamais retestés des séances passées',
+        short: 'POC non retestés',
+        enabled: false,
+        summary: (values) => `${values.sessions} séances`,
+        params: [
+            number('sessions', 'Séances passées prises en compte', 20, 2, 60),
+            select('start', 'Début de la séance (heure de New York)', '0', [
+                { value: '0', label: 'Minuit' },
+                { value: '9.5', label: '9 h 30 (ouverture de Wall Street)' },
+                { value: '18', label: '18 h (ouverture des futures)' }
+            ]),
+            toggle('showTested', 'Garder la trace des POC déjà retestés', false),
+            color('color', 'Couleur', '#facc15'),
+            lineWidth(1)
         ]
     },
     bigTrades: {
@@ -405,6 +483,23 @@ export const INDICATOR_DEFS = {
         params: [
             select('reset', 'Remise à zéro', 'day', [{ value: 'none', label: 'Jamais' }, { value: 'day', label: 'Chaque jour' }, { value: 'week', label: 'Chaque semaine' }]),
             color('color', 'Couleur', '#38bdf8'),
+            lineWidth(2)
+        ]
+    },
+    cvdCompare: {
+        label: 'Order flow · CVD comptant et perpétuels (cryptos)',
+        short: 'CVD comptant / perpétuels',
+        enabled: false,
+        pane: true,
+        summary: () => '',
+        params: [
+            select('reset', 'Remise à zéro', 'day', [{ value: 'none', label: 'Jamais' }, { value: 'day', label: 'Chaque jour' }, { value: 'week', label: 'Chaque semaine' }]),
+            select('scale', 'Échelle', 'own', [
+                { value: 'own', label: 'Une par courbe (compare les formes)' },
+                { value: 'same', label: 'La même (compare les tailles)' }
+            ]),
+            color('spotColor', 'Comptant (Binance)', '#38bdf8'),
+            color('perpColor', 'Perpétuels (Binance)', '#f59e0b'),
             lineWidth(2)
         ]
     },
