@@ -3,10 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#101216">
+    <meta name="theme-color" content="#08080a">
     <meta name="description" content="Tradio : entraîne-toi à trader actions, indices, cryptos et forex avec un compte démo de 100 000 $.">
     <title>Tradio — trading simulé</title>
-    <script src="js/theme-init.js"></script>
     <link rel="stylesheet" href="css/app.css">
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -41,54 +40,82 @@
     </header>
 
     <main class="home">
-        <section class="hero">
-            <div class="hero__copy">
-                <p class="hero__eyebrow">Compte démo · 100 000 $ virtuels</p>
-                <h1 class="hero__title">Apprends à trader sans risquer ton argent.</h1>
-                <p class="hero__lead">Entraîne-toi à trader actions, indices, crypto et forex avec un compte démo de 100 000 $, puis compare ton P&amp;L à celui des autres traders.</p>
-                <div class="hero__actions">
-                    <a class="button button--primary" href="pages/graphique.html">Ouvrir les graphiques</a>
-                    <a class="button" href="pages/register.html">Créer un compte gratuit</a>
-                </div>
-                <dl class="hero__stats">
-                    <div><dt>solde de départ</dt><dd>100 000 $</dd></div>
-                    <div><dt>classes d’actifs</dt><dd>5</dd></div>
-                    <div><dt>levier maximum</dt><dd>10×</dd></div>
-                </dl>
-            </div>
+        <canvas class="home__light" id="home-light" aria-hidden="true"></canvas>
 
-            <section class="leaderboard card" aria-labelledby="leaderboard-title">
-                <header class="leaderboard__head">
-                    <h2 id="leaderboard-title">Classement de la semaine</h2>
-                    <div class="tabs" role="group" aria-label="Classement affiché">
-                        <button type="button" class="tab card-10__filter-btn" data-period="week" aria-pressed="true" title="P&amp;L du compte démo de 100 000 $ sur 7 jours">Compte démo</button>
-                        <button type="button" class="tab card-10__filter-btn" data-period="prop" aria-pressed="false" title="P&amp;L des comptes prop firm financés sur 7 jours">Prop firms</button>
+        <section class="chapter" data-chapter>
+            <div class="chapter__body">
+                <h1 class="chapter__title chapter__title--large" data-move="1">Apprends à trader sans risquer ton argent.</h1>
+                <div class="chapter__foot" data-move="2">
+                    <p>Entraîne-toi sur les actions, les indices, les cryptos et le forex avec un compte démo de 100 000 $, puis compare tes résultats à ceux des autres traders.</p>
+                    <div class="chapter__actions">
+                        <a class="button button--primary" href="pages/graphique.html">Ouvrir les graphiques</a>
+                        <a class="button" href="pages/register.html">Créer un compte gratuit</a>
                     </div>
-                </header>
-                <ol class="leaderboard__list" id="leaderboard-list" aria-label="Classement" aria-live="polite"></ol>
-            </section>
+                </div>
+            </div>
         </section>
 
-        <section class="features" aria-label="Fonctionnalités">
-            <a class="feature card" href="pages/graphique.html">
-                <svg class="feature__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
-                <h3>Graphiques et indicateurs</h3>
-                <p>Volume, volume profile, moyennes mobiles, bandes de Bollinger et Fibonacci, chacun avec ses réglages.</p>
-            </a>
-            <a class="feature card" href="pages/marches.html">
-                <svg class="feature__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
-                <h3>Plusieurs marchés</h3>
-                <p>Actions et ETF américains, indices, cryptos comme BTC/USD et paires forex comme EUR/USD.</p>
-            </a>
-            <a class="feature card" href="pages/graphique.html">
-                <svg class="feature__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/></svg>
-                <h3>Mode replay</h3>
-                <p>Rejoue l’historique bougie par bougie et entraîne-toi sur un compte séparé, sans attendre le marché.</p>
-            </a>
+        <section class="chapter" data-chapter>
+            <div class="chapter__body chapter__body--split">
+                <h2 class="chapter__title" data-move="1">Les outils pour apprendre à lire un marché.</h2>
+                <ul class="tools">
+                    <li data-move="1.5"><a href="pages/graphique.html"><strong>Graphiques et indicateurs</strong><span>Volume profile, moyennes mobiles, bandes de Bollinger et Fibonacci, chacun avec ses réglages.</span></a></li>
+                    <li data-move="2.2"><a href="pages/marches.html"><strong>Plusieurs marchés</strong><span>Actions et ETF américains, indices, cryptos et paires forex.</span></a></li>
+                    <li data-move="2.9"><a href="pages/graphique.html"><strong>Mode replay</strong><span>Rejoue l’historique et entraîne-toi sur un compte séparé, sans attendre le marché.</span></a></li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="chapter" data-chapter>
+            <div class="chapter__body">
+                <h2 class="chapter__title" data-move="1">Choisis par où commencer.</h2>
+                <nav class="doors" aria-label="Pages du site">
+                    <a href="pages/graphique.html" data-move="1.5"><strong>Graphiques</strong><span>Analyser et passer des ordres</span></a>
+                    <a href="pages/marches.html" data-move="1.8"><strong>Marchés</strong><span>Voir ce qui bouge aujourd’hui</span></a>
+                    <a href="pages/dashboard.html" data-move="2.1"><strong>Tableau de bord</strong><span>Suivre tes positions</span></a>
+                    <a href="pages/propfirm.html" data-move="2.4"><strong>Prop firms</strong><span>Passer une évaluation simulée</span></a>
+                    <a href="pages/jeux.html" data-move="2.7"><strong>Entraînement</strong><span>Faire les exercices</span></a>
+                    <a href="pages/about.html" data-move="3"><strong>À propos</strong><span>Découvrir le projet</span></a>
+                </nav>
+            </div>
+        </section>
+
+        <section class="chapter" data-chapter>
+            <div class="chapter__body chapter__body--split">
+                <div data-move="1">
+                    <h2 class="chapter__title">Mesure-toi aux autres traders.</h2>
+                    <p>Le classement compare les gains et les pertes des sept derniers jours, sur le compte démo ou sur les comptes prop firm.</p>
+                </div>
+                <section class="leaderboard card" aria-labelledby="leaderboard-title" data-move="2">
+                    <header class="leaderboard__head">
+                        <h3 id="leaderboard-title">Classement de la semaine</h3>
+                        <div class="tabs" role="group" aria-label="Classement affiché">
+                            <button type="button" class="tab card-10__filter-btn" data-period="week" aria-pressed="true" title="P&amp;L du compte démo de 100 000 $ sur 7 jours">Compte démo</button>
+                            <button type="button" class="tab card-10__filter-btn" data-period="prop" aria-pressed="false" title="P&amp;L des comptes prop firm financés sur 7 jours">Prop firms</button>
+                        </div>
+                    </header>
+                    <ol class="leaderboard__list" id="leaderboard-list" aria-label="Classement" aria-live="polite"></ol>
+                </section>
+            </div>
+        </section>
+
+        <section class="chapter" data-chapter>
+            <div class="chapter__body">
+                <h2 class="chapter__title chapter__title--closing" data-move="1">Ton compte démo de 100 000 $ t’attend.</h2>
+                <div class="chapter__foot" data-move="2">
+                    <p>Gratuit, sans argent réel, avec un levier jusqu’à 10×.</p>
+                    <div class="chapter__actions">
+                        <a class="button button--primary" href="pages/register.html">Créer un compte gratuit</a>
+                        <a class="button" href="pages/login.html">Se connecter</a>
+                        <a class="button" href="pages/graphique.html">Essayer sans compte</a>
+                    </div>
+                </div>
+            </div>
         </section>
     </main>
 
-    <script type="module" src="js/theme.js"></script>
+    <script type="module" src="js/i18n.js"></script>
     <script type="module" src="js/home.js"></script>
+    <script type="module" src="js/home-scroll.js"></script>
 </body>
 </html>

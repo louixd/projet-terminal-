@@ -1,4 +1,17 @@
-/* Home page. Colours, spacing and shared components come from tokens.css and app.css. */
+/* Home page. Spacing and shared components come from tokens.css and app.css. */
+
+/* The home page is always dark, deeper than the rest of the site. */
+:root {
+  --bg: #08080a;
+  --surface: #131316;
+  --surface-2: #1b1b1f;
+  --surface-3: #28282d;
+  --border: #323238;
+  --text: #f4f4f5;
+  --muted: #b0b1b7;
+}
+body { background: #060607; }
+.app-bar { position: fixed; inset: 0 0 auto; }
 
 .app-bar__toggle { display: none; flex-direction: column; gap: 4px; padding: 8px; border: 0; background: none; cursor: pointer; }
 .app-bar__toggle span { display: block; width: 20px; height: 2px; border-radius: 2px; background: var(--text); }
@@ -7,26 +20,44 @@
 .account-link__avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .account-link__edit { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accent-strong); color: var(--on-accent); }
 
-.home { max-width: 1180px; margin: 0 auto; padding: var(--space-7) var(--space-5); }
+/* Each chapter holds still for half a screen, then gives way to the next one (js/home-scroll.js). */
+.home { position: relative; overflow: clip; }
+.home__light { position: fixed; z-index: -1; inset: 0; display: block; width: 100%; height: 100vh; height: 100lvh; background: linear-gradient(#050506 40%, #1c1826); }
+.chapter { min-height: 150vh; }
+.chapter:last-child { min-height: 0; }
+.chapter__body { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center; width: min(1240px, 100%); min-height: 100vh; min-height: 100svh; margin: 0 auto; padding: 85px var(--space-5) var(--space-6); }
+.chapter__body--split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; align-items: center; gap: clamp(40px, 8vw, 120px); }
+.chapter__title { margin: 0; font-size: clamp(2.1rem, 4.2vw, 3.6rem); line-height: 1.04; letter-spacing: -0.036em; text-wrap: balance; }
+.chapter__title--large { max-width: 15ch; font-size: clamp(2.7rem, 7.4vw, 6rem); line-height: .99; letter-spacing: -0.04em; }
+.chapter__title--closing { max-width: 16ch; font-size: clamp(2.5rem, 6.2vw, 5rem); line-height: 1; letter-spacing: -0.04em; }
+.chapter p { max-width: 33rem; margin: 0; color: var(--muted); font-size: 1.12rem; text-wrap: pretty; }
+.chapter__title + p { margin-top: var(--space-5); }
+.chapter__foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-5) var(--space-7); margin-top: clamp(28px, 5vh, 52px); }
+.chapter__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.chapter__actions .button { padding: 13px 21px; font-size: 15px; }
 
-.hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 420px); gap: var(--space-7); align-items: center; }
-.hero__eyebrow { margin: 0 0 var(--space-4); color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: .02em; }
-.hero__title { margin: 0 0 var(--space-4); font-size: clamp(2.2rem, 4.6vw, 3.6rem); line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
-.hero__lead { max-width: 34rem; margin: 0 0 var(--space-5); color: var(--muted); font-size: 1.1rem; }
-.hero__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.hero__actions .button { padding: 12px 20px; font-size: 15px; }
-.hero__stats { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: var(--space-6) 0 0; padding-top: var(--space-5); border-top: 1px solid var(--border); }
-.hero__stats div { display: flex; flex-direction: column-reverse; }
-.hero__stats dt { color: var(--muted); font-size: 13px; }
-.hero__stats dd { margin: 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tools { list-style: none; margin: 0; padding: 0; }
+.tools a { display: block; padding: 22px 0; border-top: 1px solid var(--border); transition: padding-left .4s cubic-bezier(.16, 1, .3, 1); }
+.tools li:last-child a { border-bottom: 1px solid var(--border); }
+.tools a:hover { padding-left: 14px; }
+.tools strong, .doors strong { display: block; font-weight: 600; letter-spacing: -0.015em; }
+.tools strong { margin-bottom: 4px; font-size: 1.25rem; }
+.tools span, .doors span { color: var(--muted); }
 
-.leaderboard { padding: var(--space-5); box-shadow: var(--shadow); }
+.doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: var(--space-6); }
+.doors a { display: flex; flex-direction: column; justify-content: flex-end; min-height: 146px; padding: 20px 22px; border-radius: var(--radius-l); background: rgb(255 255 255 / 5%); box-shadow: 0 22px 40px -24px rgb(0 0 0 / 75%); transition: background-color .25s, color .25s; }
+.doors strong { font-size: 1.35rem; }
+.doors span { transition: color .25s; }
+.doors a:hover, .doors a:focus-visible { background: #6d28d9; color: #fff; }
+.doors a:hover span, .doors a:focus-visible span { color: #e4dafd; }
+
+.leaderboard { padding: var(--space-5); border-color: rgb(255 255 255 / 7%); background: rgb(22 22 25 / 78%); box-shadow: 0 30px 60px -30px rgb(0 0 0 / 80%); }
 .leaderboard__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
-.leaderboard__head h2 { margin: 0; font-size: 16px; white-space: nowrap; }
+.leaderboard__head h3 { margin: 0; font-size: 16px; white-space: nowrap; }
 .leaderboard__head .tabs { flex-wrap: nowrap; gap: 4px; }
 .leaderboard__head .tab { padding: 5px 9px; font-size: 12px; white-space: nowrap; }
 .leaderboard .tab[aria-pressed="true"] { border-color: var(--border); background: var(--surface-3); color: var(--text); }
-.leaderboard__list { list-style: none; margin: 0; padding: 0; min-height: 300px; }
+.leaderboard__list { list-style: none; margin: 0; padding: 0; min-height: 250px; }
 .card-10__empty { padding: var(--space-6) 0; color: var(--muted); font-size: 14px; text-align: center; }
 .card-10__row { display: grid; grid-template-columns: 28px 34px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 10px 0; }
 .card-10__row + .card-10__row { border-top: 1px solid var(--border); }
@@ -44,20 +75,22 @@
 .card-10__delta--down { color: var(--down); }
 .card-10__delta--flat { color: var(--muted); }
 
-.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-7); }
-.feature { display: block; padding: var(--space-5); transition: border-color .2s; }
-.feature:hover { border-color: var(--accent); }
-.feature__icon { width: 24px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s; }
-.feature:hover .feature__icon { stroke: var(--accent-text); }
-.feature h3 { margin: var(--space-4) 0 var(--space-2); font-size: 16px; }
-.feature p { margin: 0; color: var(--muted); font-size: 14px; }
-
 @media (max-width: 900px) {
-  .home { padding: var(--space-6) var(--space-4); }
-  .hero { grid-template-columns: 1fr; gap: var(--space-6); }
-  .features { grid-template-columns: 1fr; }
   .app-bar__toggle { display: flex; margin-left: auto; }
   .app-bar__nav { display: none; flex-basis: 100%; flex-direction: column; order: 5; }
   .app-bar__nav.is-active { display: flex; }
 }
-@media (prefers-reduced-motion: reduce) { .feature, .feature__icon { transition: none; } }
+@media (max-width: 820px) {
+  .chapter__body { padding: 81px var(--space-4) var(--space-5); }
+  .chapter__body--split { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .chapter p { font-size: 1rem; }
+  .tools a { padding: 15px 0; }
+  .tools strong { font-size: 1.1rem; }
+  .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 26px; }
+  .doors a { min-height: 116px; padding: 14px 15px; }
+  .doors strong { font-size: 1.08rem; }
+  .doors span { font-size: 13.5px; line-height: 1.35; }
+  .leaderboard { padding: var(--space-4); }
+  .leaderboard__list { min-height: 150px; }
+}
+@media (prefers-reduced-motion: reduce) { .tools a, .doors a, .doors span { transition: none; } }
