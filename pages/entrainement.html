@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Exercice d'analyse sur de vrais graphiques : le prix montera-t-il ou baissera-t-il ? Sans argent réel.">
+  <meta name="theme-color" content="#101216">
+  <title>Entraînement — Tradio</title>
+  <script src="../js/theme-init.js"></script>
+  <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+  <header class="app-bar">
+    <a class="app-bar__brand" href="../index.html" aria-label="Tradio, accueil"><span class="app-bar__mark" aria-hidden="true">T</span><span>tradio</span></a>
+    <nav class="app-bar__nav" aria-label="Navigation principale">
+      <a class="app-bar__link" href="./graphique.html">Graphiques</a>
+      <a class="app-bar__link" href="./marches.html">Marchés</a>
+      <a class="app-bar__link" href="./dashboard.html">Tableau de bord</a>
+      <a class="app-bar__link" href="./propfirm.html">Prop firms</a>
+      <a class="app-bar__link" href="./entrainement.html" aria-current="page">Entraînement</a>
+      <a class="app-bar__link" href="./profile.html">Mon profil</a>
+    </nav>
+    <select class="language-select" data-language-select data-no-translate aria-label="Langue"></select>
+  </header>
+
+  <main class="page">
+    <div class="page__header">
+      <div>
+        <h1>Entraînement</h1>
+        <p>De vrais graphiques, aucun argent réel.</p>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>Le prix sera-t-il plus haut ou plus bas 20 bougies plus tard ?</h2>
+      <p class="note">Analyse avant de répondre : zoome, déplace le graphique, trace tes niveaux et ajoute tes indicateurs, comme en replay.</p>
+      <iframe id="exercise-chart" class="exercise-frame" title="Graphique masqué" src="./graphique.html?challenge=1"></iframe>
+      <p id="exercise-status" class="exercise-status" role="status">Chargement du graphique…</p>
+      <div class="toolbar exercise-actions">
+        <button id="exercise-up" class="button exercise-button exercise-button--up" type="button" disabled>Plus haut</button>
+        <button id="exercise-down" class="button exercise-button exercise-button--down" type="button" disabled>Plus bas</button>
+        <button id="exercise-next" class="button button--primary" type="button" hidden>Graphique suivant</button>
+      </div>
+      <p class="note">Un actif et une période réels tirés au hasard sur Binance. Les prix sont ramenés à une base 100 et les dates sont masquées jusqu’à la réponse.</p>
+    </section>
+  </main>
+
+  <script type="module" src="../js/theme.js"></script>
+  <script type="module" src="../js/training.js"></script>
+</body>
+</html>
