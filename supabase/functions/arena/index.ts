@@ -1,5 +1,5 @@
 // @ts-nocheck Deno resolves npm: imports and its own globals at runtime.
-// Games server: the daily challenge and the duels. Every price and every result is computed here.
+// Games server: the daily challenge. Every price and every result is computed here.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -10,7 +10,6 @@ const corsHeaders = {
 const jsonResponse = (body, status = 200) => Response.json(body, { status, headers: corsHeaders });
 
 const BINANCE = 'https://data-api.binance.vision/api/v3';
-const DUEL_PAIRS = { 'BTC/USD': 'BTCUSDT', 'ETH/USD': 'ETHUSDT', 'SOL/USD': 'SOLUSDT' };
 const DAILY_PAIRS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'LINKUSDT'];
 const VISIBLE = 120;
 const HIDDEN = 40;
@@ -18,11 +17,6 @@ const QUARTER_HOUR = 15 * 60 * 1000;
 const STOPS = [0.005, 0.01, 0.02];
 const TARGETS = [0.01, 0.02, 0.04];
 // Each change of position costs this share of the stake, so that switching all the time does not pay.
-const MOVE_COST = 0.0002;
-const MOVE_PAUSE_MS = 1500;
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
 
 async function sha256Hex(text) {
@@ -79,34 +73,6 @@ export function scoreTrade(entry, hidden, side, stop, target) {
   return Number((direction * (last / entry - 1) / stop).toFixed(3));
 }
 
-// Result of one duel player in percent: the stake follows the price while a position is held.
-export function duelResult(moves, endPrice) {
-  let equity = 1;
-  let position = 'flat';
-  let entry = 0;
-  const settle = (price) => {
-    if (position !== 'flat') equity *= 1 + (position === 'short' ? -1 : 1) * (price / entry - 1);
-  };
-  for (const move of moves) {
-    if (move.position === position) continue;
-    const price = Number(move.price);
-    settle(price);
-    if (move.position !== 'flat') equity *= 1 - MOVE_COST;
-    position = move.position;
-    entry = price;
-  }
-  settle(endPrice);
-  return Number(((equity - 1) * 100).toFixed(4));
-}
-
-async function livePrice(symbol) {
-  const response = await fetch(`${BINANCE}/ticker/price?symbol=${DUEL_PAIRS[symbol]}`, { signal: AbortSignal.timeout(4000) });
-  if (!response.ok) throw new Error('Price unavailable');
-  const price = Number((await response.json()).price);
-  if (!Number.isFinite(price) || price <= 0) throw new Error('Price unavailable');
-  return price;
-}
-
 async function usernames(admin, ids) {
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return {};
@@ -146,59 +112,6 @@ async function dailyView(admin, user, secret) {
     view.board = await dailyBoard(admin, day);
   }
   return { view, candles };
-}
-
-function randomCode() {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return [...bytes].map((byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('');
-}
-
-async function duelView(admin, duel, user) {
-  const { data: moves } = await admin.from('duel_moves').select('user_id, position, price').eq('duel_id', duel.id).order('id');
-  const names = await usernames(admin, [duel.host_id, duel.guest_id]);
-  const mine = (moves ?? []).filter((move) => move.user_id === user.id);
-  const view = {
-    id: duel.id, code: duel.code, symbol: duel.symbol, minutes: duel.minutes, status: duel.status,
-    start_at: duel.start_at, end_at: duel.end_at, start_price: duel.start_price == null ? null : Number(duel.start_price),
-    end_price: duel.end_price == null ? null : Number(duel.end_price),
-    host: names[duel.host_id] ?? null, guest: duel.guest_id ? names[duel.guest_id] ?? null : null,
-    me: duel.host_id === user.id ? 'host' : 'guest',
-    my_position: mine.length ? mine[mine.length - 1].position : 'flat',
-    server_now: new Date().toISOString()
-  };
-  if (duel.status === 'live') {
-    const price = await livePrice(duel.symbol);
-    view.price = price;
-    view.host_result = duelResult((moves ?? []).filter((move) => move.user_id === duel.host_id), price);
-    view.guest_result = duelResult((moves ?? []).filter((move) => move.user_id === duel.guest_id), price);
-  } else if (duel.status === 'finished') {
-    view.host_result = Number(duel.host_result);
-    view.guest_result = Number(duel.guest_result);
-    view.winner = duel.winner_id == null ? 'draw' : duel.winner_id === duel.host_id ? 'host' : 'guest';
-  }
-  return view;
-}
-
-// Ends a duel whose time is over. The update is conditional, so two players asking at once settle it only once.
-async function finishDuel(admin, duel) {
-  const price = await livePrice(duel.symbol);
-  const { data: moves } = await admin.from('duel_moves').select('user_id, position, price').eq('duel_id', duel.id).order('id');
-  const hostResult = duelResult((moves ?? []).filter((move) => move.user_id === duel.host_id), price);
-  const guestResult = duelResult((moves ?? []).filter((move) => move.user_id === duel.guest_id), price);
-  const winner = hostResult === guestResult ? null : hostResult > guestResult ? duel.host_id : duel.guest_id;
-  const { data } = await admin.from('duels')
-    .update({ status: 'finished', end_price: price, host_result: hostResult, guest_result: guestResult, winner_id: winner })
-    .eq('id', duel.id).eq('status', 'live').select().maybeSingle();
-  if (data) return data;
-  const { data: current } = await admin.from('duels').select().eq('id', duel.id).single();
-  return current;
-}
-
-async function loadDuel(admin, id, user) {
-  if (typeof id !== 'string' || !UUID.test(id)) return null;
-  const { data: duel } = await admin.from('duels').select().eq('id', id).maybeSingle();
-  if (!duel || (duel.host_id !== user.id && duel.guest_id !== user.id)) return null;
-  return duel;
 }
 
 export async function handle(request, env) {
@@ -242,83 +155,6 @@ export async function handle(request, env) {
         .insert({ day: view.day, user_id: user.id, side: body.side, stop_pct: stop, target_pct: target, result_r: result });
       if (error) return jsonResponse({ error: error.code === '23505' ? 'Tu as déjà joué le défi du jour.' : 'Impossible d’enregistrer ta réponse.' }, 409);
       return jsonResponse((await dailyView(admin, user, serviceRoleKey)).view);
-    }
-
-    if (action === 'duel_list') {
-      const [{ data: open }, { data: mine }] = await Promise.all([
-        admin.from('duels').select('id, code, symbol, minutes, host_id, created_at').eq('status', 'waiting')
-          .neq('host_id', user.id).gte('created_at', new Date(Date.now() - 30 * 60 * 1000).toISOString())
-          .order('created_at', { ascending: false }).limit(10),
-        admin.from('duels').select().or(`host_id.eq.${user.id},guest_id.eq.${user.id}`).neq('status', 'cancelled')
-          .order('created_at', { ascending: false }).limit(10)
-      ]);
-      const names = await usernames(admin, [...(open ?? []).map((duel) => duel.host_id), ...(mine ?? []).flatMap((duel) => [duel.host_id, duel.guest_id])]);
-      return jsonResponse({
-        open: (open ?? []).map((duel) => ({ code: duel.code, symbol: duel.symbol, minutes: duel.minutes, host: names[duel.host_id] ?? null })),
-        mine: (mine ?? []).map((duel) => ({
-          id: duel.id, code: duel.code, symbol: duel.symbol, minutes: duel.minutes, status: duel.status,
-          opponent: names[duel.host_id === user.id ? duel.guest_id : duel.host_id] ?? null,
-          my_result: duel.status === 'finished' ? Number(duel.host_id === user.id ? duel.host_result : duel.guest_result) : null,
-          their_result: duel.status === 'finished' ? Number(duel.host_id === user.id ? duel.guest_result : duel.host_result) : null,
-          outcome: duel.status !== 'finished' ? null : duel.winner_id == null ? 'draw' : duel.winner_id === user.id ? 'won' : 'lost'
-        }))
-      });
-    }
-
-    if (action === 'duel_create') {
-      const minutes = Number(body.minutes);
-      if (!DUEL_PAIRS[body.symbol] || (minutes !== 5 && minutes !== 15)) return jsonResponse({ error: 'Choisis un actif et une durée proposés.' }, 400);
-      // One waiting duel per player: a new one replaces the previous.
-      await admin.from('duels').update({ status: 'cancelled' }).eq('host_id', user.id).eq('status', 'waiting');
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const { data, error } = await admin.from('duels')
-          .insert({ code: randomCode(), symbol: body.symbol, minutes, host_id: user.id }).select().single();
-        if (!error) return jsonResponse({ duel: await duelView(admin, data, user) });
-        if (error.code !== '23505') break;
-      }
-      return jsonResponse({ error: 'Impossible de créer le duel.' }, 500);
-    }
-
-    if (action === 'duel_join') {
-      const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
-      if (!/^[A-Z2-9]{6}$/.test(code)) return jsonResponse({ error: 'Code de duel invalide.' }, 400);
-      const { data: waiting } = await admin.from('duels').select().eq('code', code).maybeSingle();
-      if (!waiting || waiting.status !== 'waiting') return jsonResponse({ error: 'Ce duel n’est plus disponible.' }, 404);
-      if (waiting.host_id === user.id) return jsonResponse({ error: 'Tu ne peux pas rejoindre ton propre duel.' }, 400);
-      const price = await livePrice(waiting.symbol);
-      const now = Date.now();
-      const { data: started } = await admin.from('duels').update({
-        guest_id: user.id, status: 'live', start_price: price,
-        start_at: new Date(now).toISOString(), end_at: new Date(now + waiting.minutes * 60 * 1000).toISOString()
-      }).eq('id', waiting.id).eq('status', 'waiting').select().maybeSingle();
-      if (!started) return jsonResponse({ error: 'Ce duel n’est plus disponible.' }, 409);
-      return jsonResponse({ duel: await duelView(admin, started, user) });
-    }
-
-    if (action === 'duel_state' || action === 'duel_move' || action === 'duel_cancel') {
-      let duel = await loadDuel(admin, body.duel_id, user);
-      if (!duel) return jsonResponse({ error: 'Duel introuvable.' }, 404);
-
-      if (action === 'duel_cancel') {
-        if (duel.host_id !== user.id || duel.status !== 'waiting') return jsonResponse({ error: 'Ce duel ne peut plus être annulé.' }, 409);
-        await admin.from('duels').update({ status: 'cancelled' }).eq('id', duel.id).eq('status', 'waiting');
-        return jsonResponse({ cancelled: true });
-      }
-
-      if (duel.status === 'live' && Date.now() >= Date.parse(duel.end_at)) duel = await finishDuel(admin, duel);
-
-      if (action === 'duel_move') {
-        if (duel.status !== 'live') return jsonResponse({ error: duel.status === 'waiting' ? 'Le duel n’a pas encore commencé.' : 'Le duel est terminé.' }, 409);
-        if (!['long', 'short', 'flat'].includes(body.position)) return jsonResponse({ error: 'Position invalide.' }, 400);
-        const { data: last } = await admin.from('duel_moves').select('position, created_at')
-          .eq('duel_id', duel.id).eq('user_id', user.id).order('id', { ascending: false }).limit(1).maybeSingle();
-        if ((last?.position ?? 'flat') !== body.position) {
-          if (last && Date.now() - Date.parse(last.created_at) < MOVE_PAUSE_MS) return jsonResponse({ error: 'Attends une seconde entre deux changements.' }, 429);
-          const price = await livePrice(duel.symbol);
-          await admin.from('duel_moves').insert({ duel_id: duel.id, user_id: user.id, position: body.position, price });
-        }
-      }
-      return jsonResponse({ duel: await duelView(admin, duel, user) });
     }
 
     return jsonResponse({ error: 'Action inconnue.' }, 400);

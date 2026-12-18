@@ -117,10 +117,8 @@ a.heat-tile:hover, a.heat-tile:focus-visible { z-index: 1; outline: 2px solid va
 .prop-odds__verdict { margin: 12px 0 0; font-weight: 600; }
 
 .game-block { margin-top: 14px; }
-.game-chart { display: block; width: 100%; height: 380px; margin: 4px 0 12px; }
 .game-frame--loading { opacity: 0; }
 .game-frame { display: block; transition: opacity 0.2s; width: 100%; height: min(72vh, 620px); min-height: 420px; margin: 4px 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, transparent); }
-.game-chart--small { height: 220px; }
 .game-status { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 .game-status strong { font-weight: 600; }
 .game-actions { gap: 10px; }
@@ -133,14 +131,6 @@ a.heat-tile:hover, a.heat-tile:focus-visible { z-index: 1; outline: 2px solid va
 .game-form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 .game-form select, .game-form input { min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2, transparent); color: var(--text); font: inherit; font-size: 14px; }
 .game-form input { width: 120px; letter-spacing: 0.12em; text-transform: uppercase; }
-.game-list { display: grid; gap: 8px; }
-.game-list__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
-.game-list__row:last-child { border-bottom: 0; }
-.game-room__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.game-timer { font-size: 26px; font-variant-numeric: tabular-nums; }
-.game-code { display: grid; gap: 2px; margin: 0 0 14px; }
-.game-code span { color: var(--muted); font-size: 12px; }
-.game-code strong { font-size: 30px; letter-spacing: 0.16em; }
 
 /* Markets page: headlines and economic calendar */
 .market-news-grid { align-items: start; }

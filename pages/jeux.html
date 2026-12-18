@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Exercices de trading sur de vrais graphiques : devine la suite, défi du jour et duels en temps réel, sans argent réel.">
+  <meta name="description" content="Exercices de trading sur de vrais graphiques : devine la suite et défi du jour, sans argent réel.">
   <meta name="theme-color" content="#101216">
   <title>Entraînement — Tradio</title>
   <script src="../js/theme-init.js"></script>
@@ -32,7 +32,6 @@
       <div class="tabs" role="tablist" aria-label="Exercices">
         <button class="tab" type="button" role="tab" data-game="guess" aria-selected="true">Devine la suite</button>
         <button class="tab" type="button" role="tab" data-game="daily" aria-selected="false">Défi du jour</button>
-        <button class="tab" type="button" role="tab" data-game="duel" aria-selected="false">Duels</button>
       </div>
     </div>
 
@@ -89,95 +88,6 @@
             <tbody id="daily-board"></tbody>
           </table>
         </div>
-      </div>
-    </section>
-
-    <section id="game-duel" class="game" role="tabpanel" hidden>
-      <section id="duel-guest" class="card" hidden>
-        <h2>Connexion requise</h2>
-        <p class="card__empty">Connecte-toi pour lancer ou rejoindre un duel.</p>
-        <p class="toolbar" style="margin-top: 14px;">
-          <a class="button button--primary" href="./login.html?next=jeux.html">Se connecter</a>
-          <a class="button" href="./register.html">Créer un compte</a>
-        </p>
-      </section>
-
-      <p id="duel-message" class="card card__empty game-block" role="status" hidden></p>
-
-      <div id="duel-lobby" hidden>
-        <div class="grid grid--split">
-          <div class="card">
-            <h2>Créer un duel</h2>
-            <form id="duel-create" class="game-form">
-              <label>Actif
-                <select id="duel-symbol" data-no-translate>
-                  <option>BTC/USD</option>
-                  <option>ETH/USD</option>
-                  <option>SOL/USD</option>
-                </select>
-              </label>
-              <label>Durée
-                <select id="duel-minutes">
-                  <option value="5">5 minutes</option>
-                  <option value="15" selected>15 minutes</option>
-                </select>
-              </label>
-              <button class="button button--primary" type="submit">Créer le duel</button>
-            </form>
-            <p class="note">Deux joueurs, le même actif, le même temps. Chacun passe long, short ou sort quand il veut, au cours réel. Le meilleur résultat en % gagne. Chaque entrée coûte 0,02 %.</p>
-          </div>
-          <div class="card">
-            <h2>Rejoindre avec un code</h2>
-            <form id="duel-join" class="game-form">
-              <label>Code
-                <input id="duel-code" type="text" autocomplete="off" maxlength="6" placeholder="ABC234" data-no-translate required>
-              </label>
-              <button class="button" type="submit">Rejoindre</button>
-            </form>
-          </div>
-        </div>
-        <div class="card game-block">
-          <h2>Duels en attente d’un adversaire</h2>
-          <div id="duel-open" class="game-list"></div>
-          <p id="duel-open-empty" class="card__empty" hidden>Aucun duel en attente. Crée le tien et partage le code.</p>
-        </div>
-        <div class="card game-block">
-          <h2>Mes derniers duels</h2>
-          <div class="table-wrap" style="border: 0;">
-            <table class="table">
-              <thead><tr><th>Actif</th><th>Adversaire</th><th>Moi</th><th>Lui</th><th>Issue</th></tr></thead>
-              <tbody id="duel-history"></tbody>
-            </table>
-          </div>
-          <p id="duel-history-empty" class="card__empty" hidden>Aucun duel pour le moment.</p>
-        </div>
-      </div>
-
-      <div id="duel-room" class="card" hidden>
-        <div class="game-room__head">
-          <h2 id="duel-title" data-no-translate></h2>
-          <strong id="duel-timer" class="game-timer" data-no-translate></strong>
-        </div>
-        <p id="duel-state" class="game-status" role="status"></p>
-        <div id="duel-waiting" hidden>
-          <p class="game-code"><span>Code à partager</span><strong id="duel-share" data-no-translate></strong></p>
-          <button id="duel-cancel" class="button" type="button">Annuler le duel</button>
-        </div>
-        <div id="duel-live" hidden>
-          <div class="grid grid--metrics">
-            <div class="card metric"><span>Cours</span><strong id="duel-price" data-no-translate>—</strong></div>
-            <div class="card metric"><span id="duel-me-name" data-no-translate>Moi</span><strong id="duel-me-result" data-no-translate>—</strong></div>
-            <div class="card metric"><span id="duel-them-name" data-no-translate>Adversaire</span><strong id="duel-them-result" data-no-translate>—</strong></div>
-            <div class="card metric"><span>Ma position</span><strong id="duel-position">—</strong></div>
-          </div>
-          <canvas id="duel-chart" class="game-chart game-chart--small" role="img" aria-label="Cours pendant le duel"></canvas>
-          <div id="duel-buttons" class="toolbar game-actions">
-            <button class="button game-button game-button--up" type="button" data-position="long">Long</button>
-            <button class="button game-button game-button--down" type="button" data-position="short">Short</button>
-            <button class="button game-button" type="button" data-position="flat">Sortir</button>
-          </div>
-        </div>
-        <p id="duel-back" class="toolbar" hidden><button id="duel-leave" class="button button--primary" type="button">Retour aux duels</button></p>
       </div>
     </section>
   </main>
